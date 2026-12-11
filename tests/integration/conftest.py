@@ -1,0 +1,74 @@
+import re
+from collections.abc import Iterator
+
+import pytest
+from pydantic import PostgresDsn
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL, Engine, make_url, text
+from sqlalchemy.orm import Session
+
+from tests.integration.database import (
+    PROJECT_ROOT,
+    alembic,
+    engine_for,
+    recreate_database,
+)
+
+
+class IntegrationSettings(BaseSettings):
+    # Read like the app's settings: real environment variables, then .env.
+    model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
+
+    test_database_url: PostgresDsn
+
+
+@pytest.fixture(scope="session")
+def test_database_url() -> URL:
+    url = make_url(str(IntegrationSettings().test_database_url))
+    # The fixtures DROP this database and others named after it, so refuse
+    # anything that is not plainly a throwaway one, such as the app's own URL
+    # pasted by mistake. The pattern also makes the name safe to put in
+    # DROP/CREATE DATABASE, which take no bind parameters.
+    if not re.fullmatch(r"[a-z0-9_]+_test", url.database or ""):
+        pytest.fail(
+            "TEST_DATABASE_URL must name a database ending in _test "
+            f"(lowercase letters, digits and _), got {url.database!r}",
+            pytrace=False,
+        )
+    return url
+
+
+@pytest.fixture(scope="session")
+def sync_engine(test_database_url: URL) -> Iterator[Engine]:
+    """A migrated database of its own, built once per test session.
+
+    Not TEST_DATABASE_URL itself: the migration tests drop and recreate that
+    one in every test.
+    """
+    name = test_database_url.database or ""
+    url = test_database_url.set(database=name.removesuffix("_test") + "_sync_test")
+    recreate_database(url)
+    alembic(url, "upgrade", "head")
+    engine = engine_for(url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session(sync_engine: Engine) -> Iterator[Session]:
+    """A session on the sync database, emptied of postings and runs.
+
+    Emptied with TRUNCATE, not by rolling back a transaction around the test:
+    inside one transaction now() never moves, and the sync relies on each of
+    its transactions getting a later now() than the one before. The seeded
+    sources and search profiles stay.
+    """
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text(
+                "TRUNCATE job_postings, job_posting_sources, sync_runs, applications"
+                " RESTART IDENTITY"
+            )
+        )
+    with Session(sync_engine) as session:
+        yield session

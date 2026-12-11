@@ -5,27 +5,12 @@ criteria, pointed at TEST_DATABASE_URL. Every test drops and recreates that
 database first, so each one starts from an empty database.
 """
 
-import os
-import re
-import subprocess
-import sys
-from collections.abc import Iterator
-from contextlib import contextmanager
-from pathlib import Path
-from typing import Any
-
 import pytest
-from pydantic import PostgresDsn
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL, Connection, Engine, create_engine, make_url, text
-from sqlalchemy.pool import NullPool
+from sqlalchemy import URL, text
 
-from jobradar.adapters.persistence.db import CONNECT_TIMEOUT_SECONDS
 from jobradar.adapters.persistence.models import Base
 from jobradar.adapters.sources import SOURCES
-
-# Where alembic.ini and .env are, whatever directory pytest runs from.
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+from tests.integration.database import alembic, connect, engine_for, recreate_database
 
 POSTINGS_TABLES = {
     "sources",
@@ -35,78 +20,6 @@ POSTINGS_TABLES = {
     "search_profiles",
     "applications",
 }
-
-
-class IntegrationSettings(BaseSettings):
-    # Read like the app's settings: real environment variables, then .env.
-    model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
-
-    test_database_url: PostgresDsn
-
-
-@pytest.fixture(scope="session")
-def test_database_url() -> URL:
-    url = make_url(str(IntegrationSettings().test_database_url))
-    # The fixtures below DROP this database, so refuse anything that is not
-    # plainly a throwaway one, such as the app's own URL pasted by mistake.
-    # The pattern also makes the name safe to put in DROP/CREATE DATABASE,
-    # which take no bind parameters.
-    if not re.fullmatch(r"[a-z0-9_]+_test", url.database or ""):
-        pytest.fail(
-            "TEST_DATABASE_URL must name a database ending in _test "
-            f"(lowercase letters, digits and _), got {url.database!r}",
-            pytrace=False,
-        )
-    return url
-
-
-def engine_for(url: URL, **kwargs: Any) -> Engine:
-    return create_engine(
-        url,
-        poolclass=NullPool,
-        connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
-        **kwargs,
-    )
-
-
-def recreate_database(url: URL) -> None:
-    """Drop the database that url names, if it exists, and create it empty."""
-    # CREATE and DROP DATABASE cannot run inside a transaction, and need a
-    # connection to another database: postgres always exists.
-    server = engine_for(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
-    try:
-        with server.connect() as conn:
-            # FORCE closes connections left open by an interrupted run.
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
-            conn.execute(text(f'CREATE DATABASE "{url.database}"'))
-    finally:
-        server.dispose()
-
-
-@contextmanager
-def connect(url: URL) -> Iterator[Connection]:
-    engine = engine_for(url)
-    try:
-        with engine.connect() as conn:
-            yield conn
-    finally:
-        engine.dispose()
-
-
-def alembic(url: URL, *args: str) -> str:
-    """Run the alembic CLI against url and return its log."""
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=PROJECT_ROOT,
-        # A real environment variable wins over .env in jobradar.config.
-        # render_as_string: str(url) would replace the password with ***.
-        env={**os.environ, "DATABASE_URL": url.render_as_string(hide_password=False)},
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr
-    # alembic.ini sends Alembic's log to stderr.
-    return result.stderr
 
 
 def tables(url: URL) -> set[str]:
