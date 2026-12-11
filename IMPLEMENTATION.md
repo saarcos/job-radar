@@ -44,7 +44,7 @@ Cron / scheduler · deploy en la nube · multiusuario · auth · scoring de ofer
 | Fuente | Endpoint | Formato | Notas |
 |---|---|---|---|
 | **Get on Board** | `https://www.getonbrd.com/api/v0/search/jobs?query=...` y `/api/v0/categories/{id}/jobs` | JSON | La mejor del conjunto. Pública, sin auth. Trae descripción completa, modalidad, países, rango salarial y **número de postulaciones**. LATAM + España, ofertas mayormente en español pero también en inglés; su campo `lang` suele venir `lang_not_specified` y tampoco es confiable cuando viene (27 de las 95 ofertas con `en` estaban en español), por eso el idioma siempre se detecta (B3). El nombre de la empresa y el seniority solo vienen pidiendo `expand=["company","seniority"]`. **No publica fecha de vencimiento**: su único indicador de cierre es la ausencia. Doc: `api-doc.getonbrd.com` |
-| **We Work Remotely** | Cuatro feeds por categoría: `remote-full-stack-programming-jobs`, `remote-back-end-programming-jobs`, `remote-front-end-programming-jobs`, `remote-devops-sysadmin-jobs` (`.rss`) | RSS | **No** usar `remote-jobs.rss` ni el viejo `remote-programming-jobs.rss`. El general trae los mismos elementos, `expires_at` incluido, pero es una ventana: las últimas 10 ofertas de cada categoría (100 el 13-nov). El viejo no trae `expires_at`, `skills`, `type`, `country` ni `state`. Entre los cuatro de categoría suman ~180 ofertas únicas (184 el 14-nov). Se deduplican por `guid` dentro del adaptador, aunque el 14-nov no se repitió ninguna entre feeds. Sin elemento `<company>`: empresa y puesto vienen juntos en `<title>` como `"Empresa: Puesto"`. Elementos propios fuera del estándar RSS: `<region>`, `<country>`, `<state>`, `<skills>`, `<category>`, `<type>`, `<expires_at>` y `<media:content>`. Descripción en HTML, con un `To apply: <url>` al final que es boilerplate del sitio |
+| **We Work Remotely** | Cuatro feeds por categoría: `remote-full-stack-programming-jobs`, `remote-back-end-programming-jobs`, `remote-front-end-programming-jobs`, `remote-devops-sysadmin-jobs` (`.rss`) | RSS | **No** usar `remote-jobs.rss` ni el viejo `remote-programming-jobs.rss`. El general trae los mismos elementos, `expires_at` incluido, pero es una ventana: las últimas 10 ofertas de cada categoría (100 el 13-nov). El viejo no trae `expires_at`, `skills`, `type`, `country` ni `state`. Entre los cuatro de categoría sumaban ~180 ofertas únicas el 14-nov (184) y 732 el 11-dic (412/44/50/226, en el orden de arriba). Se deduplican por `guid` dentro del adaptador, aunque el 14-nov no se repitió ninguna entre feeds. Sin elemento `<company>`: empresa y puesto vienen juntos en `<title>` como `"Empresa: Puesto"`. Elementos propios fuera del estándar RSS: `<region>`, `<country>`, `<state>`, `<skills>`, `<category>`, `<type>`, `<expires_at>` y `<media:content>`. Descripción en HTML, con un `To apply: <url>` al final que es boilerplate del sitio |
 | ~~**Remotive**~~ | `https://remotive.com/api/remote-jobs` | JSON | **Evaluada y descartada en v1** (14-nov). Detalle abajo |
 
 **Regla de implementación:** verificar la forma real de la respuesta antes de escribir el adaptador. Guardar una respuesta recortada a 2–3 ofertas en `tests/fixtures/<fuente>_sample.<json|xml>`, según el formato de la fuente (`getonboard_sample.json`, `wwr_sample.xml`), y testear el mapeo contra ese archivo. Ningún test sale a la red.
@@ -82,7 +82,7 @@ Ojo con las granularidades mezcladas: `California` es un estado, no una región.
 
 **`<skills>`** viene como texto separado por comas con un "and" antes del último (`"JSON, PostgreSQL, SQL, … and Intercom"`) y **frecuentemente vacío**: sirve de complemento al prefiltro, no de reemplazo. **`<type>`** trae `Full-Time` o `Contract`; se guarda en el payload y no tiene columna hasta que algún filtro la necesite.
 
-**Lo no verificado:** que los feeds por categoría listen *todo* lo activo y no sean una ventana. Los indicios apuntan a que sí (tamaños dispares de 126/30/13/10, y ofertas con `pubDate` de 2024 todavía listadas), pero no hay prueba. De ahí el veto por `expires_at` en §5: si la hipótesis falla, el veto evita cerrar ofertas vivas.
+**Lo no verificado:** que los feeds por categoría listen *todo* lo activo y no sean una ventana. Los indicios apuntan a que sí (tamaños dispares de 126/30/13/10, y ofertas con `pubDate` de 2024 todavía listadas), pero no hay prueba. El 11-dic las 732 tenían `expires_at` futuro: ninguna vencida seguía listada. De ahí el veto por `expires_at` en §5: si la hipótesis falla, el veto evita cerrar ofertas vivas.
 
 ### Remotive: por qué quedó fuera de la v1
 
@@ -301,6 +301,7 @@ job-radar/
 │   │   ├── normalize.py          # company(), title(), canonical_key()
 │   │   ├── html_text.py          # to_markdown()
 │   │   ├── language.py           # detect()
+│   │   ├── merge.py              # merge_by_priority()
 │   │   ├── prefilter.py          # matches(posting, profile) -> bool
 │   │   └── validation.py         # validate(adapted, facts) -> ValidationReport
 │   ├── ports/
@@ -439,39 +440,40 @@ fetch → to_job → upsert postings → guardar avistamientos → cerrar las mu
 ### Orden exacto, en `application/sync_jobs.py`
 
 ```python
-def sync(session, sources: list[JobSource]) -> SyncSummary:
-    collected: list[tuple[int, RawJob, JobData]] = []
+def sync(session, sources: Sequence[JobSource]) -> SyncSummary:
+    # slug -> (id, priority), leídos de la tabla sources: solo las habilitadas.
+    enabled = enabled_sources(session)
 
-    # 1 — traer de cada fuente. Una que falle no corta el resto ni cierra nada.
+    # 1 — traer de cada fuente. Una que falle no corta el resto.
     for source in sources:
-        run = start_run(session, source.slug)  # sync_runs: status='running'
+        run = start_run(session, source_id)  # 'running', con commit propio
+        session.commit()
         try:
             raws = source.fetch()
-            pairs = [(r, source.to_job(r)) for r in raws]
+            sightings = [Sighting(source_id, raw, source.to_job(raw)) for raw in raws]
         except Exception as exc:
-            fail_run(session, run, exc)
-            continue
-        collected.extend((run.source_id, r, j) for r, j in pairs)
-        finish_run(session, run, len(raws))  # status='ok'
+            fail_run(session, run, exc)  # 'failed', con commit propio
+            session.commit()
 
-    # Pasos 2-4 en UNA transacción: si el proceso muere en el medio,
-    # no pueden quedar ofertas reabiertas que debían cerrarse.
-    with session.begin_nested():
-        # 2 — crear/actualizar las ofertas. UNA llamada con todas las fuentes
-        #     juntas: es lo que hace posible el merge por prioridad.
-        key_to_id = upsert_postings(session, [j for _, _, j in collected])
-
-        # 3 — recién ahora los avistamientos: necesitan el job_posting_id,
-        #     que no existe hasta el paso 2 (FK job_posting_sources -> job_postings).
-        save_sightings(session, collected, key_to_id)
-
-        # 4 — cerrar lo que ninguna fuente vigente sigue listando.
-        close_missing(session)
+    # 2-4 en UNA transacción: o se guarda todo, o nada.
+    finish_runs(fetched)  # 'ok' recién acá, junto con sus avistamientos
+    listed = first_per_listing(fetched)  # uno por (source_id, external_id)
+    merged = merge_by_priority(listed, priority)  # uno por canonical_key
+    key_to_id, new_postings = upsert_postings(session, merged)  # 2
+    save_sightings(session, listed, key_to_id)  # 3
+    orphans_closed = close_orphans(session)  # 4a
+    summaries, cutoffs = judge_sources(session, ran)  # 4b
+    closed_postings = close_missing(session, cutoffs)  # 4c
+    session.commit()
 ```
 
 **El paso 3 va después del 2, no antes.** `job_posting_sources.job_posting_id` es una FK: para una oferta nueva, la fila de `job_postings` todavía no existe. Invertir el orden falla por violación de clave foránea en el primer sync.
 
 **Una fuente que falla parcialmente cuenta como fallida.** Si el adaptador de WWR consulta cuatro feeds y uno tira timeout, la corrida entera se marca `failed`: con datos incompletos, la ausencia de una oferta no significa nada. Ese día esa fuente no cierra nada.
+
+**Una corrida es `ok` solo junto con sus datos.** `running` se guarda con commit propio antes del fetch, así una sync que muere a la mitad deja rastro. El `ok` se escribe en la transacción final, con los avistamientos que trajo; si esa transacción falla, se hace rollback y las corridas quedan `failed`. Marcarla `ok` apenas termina el fetch dejaría, ante un guardado fallido, una corrida `ok` sin avistamientos, que después serviría de corte para el cierre.
+
+**Los timestamps son los de Postgres.** `now()` es el comienzo de la transacción, así que el `started_at` de cada corrida es anterior al `last_seen_at` que escribe la transacción final: un avistamiento visto en esta corrida nunca queda viejo respecto de su propio corte. Por eso mismo los tests vacían la base con `TRUNCATE` en lugar de envolver cada test en una transacción: adentro de una, `now()` no avanza.
 
 **Cuidado con las dos columnas homónimas.** Hay dos `last_seen_at`:
 
@@ -480,45 +482,44 @@ def sync(session, sources: list[JobSource]) -> SyncSummary:
 | `job_postings.last_seen_at` | Cualquier fuente que vea la oferta | Mostrar "vista hace X" en la UI |
 | `job_posting_sources.last_seen_at` | Solo esa fuente | **Decidir el cierre** |
 
-`close_missing` lee **siempre** la de `job_posting_sources`. Si lee la de `job_postings`, el upsert del paso 2 acaba de ponerla en `NOW()` y entonces **no se cierra nada nunca** — un bug silencioso: no falla, solo te llena la lista de vacantes muertas.
+`close_missing` compara **siempre** la de `job_posting_sources`, y cada una contra el corte de su propia fuente. La de `job_postings` la refresca cualquier fuente, así que no dice nada de ninguna en particular: comparada con el corte de una fuente, mantiene abierta una oferta cuyos avistamientos murieron en días distintos si después una de las fuentes falla (`test_sightings_that_died_on_different_days_close_the_posting`). Un bug silencioso: no falla, deja vacantes muertas en la lista. Este párrafo decía antes que con esa columna no se cerraba nada nunca; no es así, porque para una oferta que nadie lista también queda vieja, y por eso el test simple de "ninguna fuente la lista" no atrapa el error.
 
-**El upsert y el cierre no compiten**, porque operan sobre conjuntos disjuntos: el upsert toca solo lo que vino en este sync (y por eso `is_open = true, closed_at = null` es correcto — una oferta republicada se reabre), y `close_missing` toca solo lo que no vino.
+**El upsert y el cierre no compiten**, porque operan sobre conjuntos disjuntos: el upsert toca solo lo que vino en este sync (y por eso `is_open = true, closed_at = null` es correcto — una oferta republicada se reabre), y el cierre toca solo lo que no vino.
 
 ### Dedupe y merge
 
-`upsert_postings` se llama **una vez con todas las fuentes juntas**. Eso es lo que hace posible el merge por prioridad:
-
-```python
-ordered = sorted(jobs, key=lambda j: SOURCE_PRIORITY[j.source_slug])
-seen: dict[str, JobData] = {}
-for j in ordered:
-    if j.canonical_key not in seen:
-        # el primero (mejor prioridad) gana los campos centrales
-        seen[j.canonical_key] = j
-    else:
-        seen[j.canonical_key] = coalesce_sparse(seen[j.canonical_key], j)
-```
+El merge corre **una vez con todas las fuentes juntas**, en `domain/merge.py`: `merge_by_priority(jobs, priority)` es pura y devuelve una oferta por `canonical_key`. La prioridad sale de `sources.priority`, que es única, y no de un diccionario en el código, que se desincronizaría de la tabla.
 
 **Dos reglas de merge distintas**, y la diferencia importa:
 
-- **Campos centrales** — `company`, `title`, `url`, `description_md`, `source_slug` — se toman **en bloque** de la mejor fuente. Mezclarlos daría el título de una fuente con la descripción de otra.
+- **Campos centrales** — `company`, `title`, `url`, `description_md`, `language`, `posted_at`, `source_slug` — se toman **en bloque** de la mejor fuente. Mezclarlos daría el título de una fuente con la descripción de otra. `language` se detecta del título y la descripción, así que va con ellos; `posted_at` es la fecha de publicación de ese aviso.
 - **Campos dispersos** — `expires_at`, `seniority_hint`, `remote_modality`, `salary_raw`, `applications_count`, `region_hint` — se resuelven con el **primer valor no nulo en orden de prioridad** (§0.19). Si se tomaran del ganador, se perdería el `expires_at` de WWR cada vez que Get on Board liste la misma oferta.
+
+Dentro de una misma fuente, la primera oferta gana **entera**: dos avisos de una fuente con la misma clave son dos avisos, y mezclar sus campos no describiría a ninguno.
 
 Después:
 
 ```sql
 INSERT ... ON CONFLICT (canonical_key) DO UPDATE SET
-    company        = EXCLUDED.company,
-    title          = EXCLUDED.title,
-    url            = EXCLUDED.url,
-    description_md = EXCLUDED.description_md,
-    source_slug    = EXCLUDED.source_slug,
-    expires_at     = EXCLUDED.expires_at,
-    -- … el resto de los campos dispersos …
-    last_seen_at   = NOW(),
-    is_open        = true,
-    closed_at      = null
+    company            = EXCLUDED.company,
+    title              = EXCLUDED.title,
+    url                = EXCLUDED.url,
+    description_md     = EXCLUDED.description_md,
+    region_hint        = EXCLUDED.region_hint,
+    salary_raw         = EXCLUDED.salary_raw,
+    remote_modality    = EXCLUDED.remote_modality,
+    seniority_hint     = EXCLUDED.seniority_hint,
+    applications_count = EXCLUDED.applications_count,
+    language           = EXCLUDED.language,
+    posted_at          = EXCLUDED.posted_at,
+    expires_at         = EXCLUDED.expires_at,
+    last_seen_at       = NOW(),
+    is_open            = true,
+    closed_at          = null
+RETURNING canonical_key, id, first_seen_at = NOW()   -- true solo para las nuevas
 ```
+
+No toca `status`, que marca el usuario, ni `first_seen_at`. `source_slug` no es una columna: la fuente ganadora se ve en la `url` y en los avistamientos.
 
 **El upsert sobrescribe, no conserva.** Como la deduplicación en Python ya eligió la mejor fuente que vio la oferta **en esta corrida**, la fila que llega al `ON CONFLICT` es siempre la correcta. El significado queda enunciable: *la oferta refleja a la mejor fuente que la listó en la última corrida en que alguien la listó.*
 
@@ -526,36 +527,33 @@ Eso se cura solo. Mientras Get on Board la liste, gana Get on Board; en cuanto d
 
 Lo único que no cubre: una oferta que ninguna fuente lista en esta corrida pero que sigue abierta por un `expires_at` futuro. Esa conserva los datos de la última vez que alguien la publicó, que es lo mejor que hay.
 
-**Deduplicar en Python antes del insert es obligatorio**, no una optimización: Postgres falla con *"cannot affect row a second time"* si un mismo `INSERT` trae dos filas con la misma `canonical_key`.
+**Deduplicar en Python antes del insert es obligatorio**, no una optimización: Postgres falla con *"cannot affect row a second time"* si un mismo `INSERT` trae dos filas con la misma clave. Vale para las ofertas (`canonical_key`) y para los avistamientos (`source_id, external_id`): una fuente que pagina una lista que se corre puede devolver un aviso dos veces. Los avistamientos se deduplican **antes** del merge, así la copia repetida no llega a crear una oferta sin avistamiento.
+
+**Con datos reales (11-dic), ninguna oferta aparece en las dos fuentes.** Los 26 casos de ofertas con más de un avistamiento son de una misma fuente (15 en WWR, 11 en Get on Board, uno de ellos con cuatro avisos). El merge entre fuentes todavía no tiene un caso real.
 
 ### Cierre de ofertas
 
 **La regla, en una línea:**
 
 > Un **avistamiento** muere cuando está ausente desde la última corrida exitosa de su fuente **y** no tiene un `expires_at` futuro.
-> Una **oferta** se cierra cuando todos sus avistamientos están muertos.
+> Una **oferta** se cierra cuando todos sus avistamientos están muertos, o cuando no le queda ninguno.
 
 ```python
-def close_missing(session) -> int:
-    # Paso 1 — por fuente: desde qué momento cuenta la ausencia
+def judge_sources(session, ran) -> dict[int, datetime]:
     cutoffs: dict[int, datetime] = {}
-    for source in enabled_sources(session):
-        last_ok = last_successful_run(session, source.id)
-        if last_ok is None:
-            continue  # nunca corrió bien: no envejece nada
-        stale = count_sightings_older_than(session, source.id, last_ok.started_at)
-        total = count_sightings(session, source.id)
-        if total and stale / total > 0.5:
-            log.warning("skipping staleness for %s: %d/%d", source.slug, stale, total)
-            continue  # cambió el formato, no cerraron todas
-        cutoffs[source.id] = last_ok.started_at
-
-    warn_sightings_without_death_condition(session, cutoffs)
-    return mark_closed_without_live_sightings(session, cutoffs)
+    for source in ran:  # las que corrieron en esta sync, bien o mal
+        cutoff = last_successful_start(session, source.id)
+        if cutoff is None:
+            continue  # 'never_succeeded': su ausencia no dice nada
+        open_sightings, missing = count_open_sightings(session, source.id, cutoff)
+        if missing > MAX_MISSING_SHARE * open_sightings:  # 0.5
+            continue  # 'too_many_missing': cambió el formato, no cerraron todas
+        cutoffs[source.id] = cutoff  # 'evaluated'
+    return cutoffs
 ```
 
 ```sql
--- mark_closed_without_live_sightings, con :cutoffs = {source_id: started_at}
+-- close_missing, con :cutoffs = {source_id: started_at}
 UPDATE job_postings p
    SET is_open = false, closed_at = NOW()
  WHERE p.is_open
@@ -566,12 +564,18 @@ UPDATE job_postings p
    AND NOT EXISTS (
          SELECT 1 FROM job_posting_sources s
           WHERE s.job_posting_id = p.id
-            AND (   s.source_id NOT IN :evaluated          -- fuente sin corrida ok: no sabemos nada
+            AND (   s.source_id NOT IN :evaluated          -- fuente sin evaluar: no sabemos nada
                  OR s.last_seen_at >= :cutoff_of(s.source_id)   -- la sigue listando
-                 OR (s.expires_at IS NOT NULL AND s.expires_at > NOW())  -- el aviso todavía corre
+                 OR s.expires_at > NOW()                   -- el aviso todavía corre
                 )
        )
 ```
+
+Una corrida fallida no cambia nada acá: su fuente se juzga por su última corrida `ok`, que vio lo que listaba entonces.
+
+**El corte del 50% cuenta solo ofertas abiertas.** Los avistamientos de ofertas ya cerradas quedan viejos para siempre; contándolos, se acumulan, y en unas semanas cualquier fuente pasaría el 50% en todas las corridas y no cerraría nada más, con un warning como único rastro. Con 5 corridas de Get on Board que listan `A B`, `A B C D`, `C D E`, `D E F` y `E F G`, la regla vieja veía 4 de 7 avistamientos viejos en la quinta y no cerraba D; la nueva ve 1 de 4 abiertos y la cierra (`test_postings_closed_earlier_do_not_trip_the_cut`). Mientras dura un cambio de formato el corte sigue frenando: esas ofertas no se cierran, así que siguen contando.
+
+**Huérfanas.** Si una fuente cambia la empresa o el título de un aviso, la clave cambia: se crea otra oferta y el avistamiento (mismo `external_id`) pasa a apuntar a ella. La vieja queda sin avistamientos, y como el SQL de arriba exige al menos uno, quedaría abierta para siempre. `close_orphans` cierra las ofertas abiertas sin ningún avistamiento. Solo esas: una que conserve un avistamiento de otra fuente sigue abierta. La vacante sigue visible como la oferta nueva; lo que queda en la vieja es el `status` que hayas marcado y una postulación (pendiente en `NEXT.md`). Si el título vuelve al original, la vieja se reabre y se cierra la nueva.
 
 **Por qué el veto por `expires_at`.** Si los feeds de WWR resultaran ser una ventana y no un listado completo, cerrar por ausencia ocultaría ofertas vivas **en silencio**. El veto cuesta una condición y hace que esa hipótesis —la única sin verificar de §1— deje de ser peligrosa. El precio es que una oferta que la empresa cierra antes de tiempo sobrevive hasta su fecha de vencimiento: un clic de más, contra una oferta perdida. Errores asimétricos, se elige el barato.
 
@@ -579,14 +583,9 @@ UPDATE job_postings p
 
 **Las tres redes de seguridad:** una fuente que falló (o que nunca corrió bien) no envejece nada; el corte del 50% frena el caso de un cambio de formato que vaciaría la lista de golpe; y el veto por vencimiento cubre la hipótesis de la ventana.
 
-**El warning.** `warn_sightings_without_death_condition` registra los avistamientos sin `expires_at` **y** cuya fuente nunca tuvo una corrida exitosa: no tienen ninguna condición de muerte y quedarían abiertos para siempre. Con los feeds actuales no debería pasar; que aparezca en el log es cómo te enterás si WWR deja de publicar el campo, en vez de descubrirlo seis meses después por una lista llena de zombis.
+**El resumen, en vez de un warning.** El diseño preveía registrar "avistamientos sin condición de muerte" (sin `expires_at` y de una fuente que nunca corrió bien). Eso no puede pasar: un avistamiento solo se guarda tras una corrida exitosa de su fuente. Y si WWR dejara de publicar `expires_at`, sus ofertas morirían por ausencia, como las de Get on Board. Lo que sí deja ofertas abiertas para siempre es una fuente que no se evalúa nunca: deshabilitada, o frenada por el corte en cada corrida. Por eso `sync()` devuelve un `SyncSummary`: por fuente, el resultado de la corrida, `closing` (`evaluated`, `never_succeeded` o `too_many_missing`), `open_sightings` y `missing`; y en total, ofertas nuevas, cerradas por ausencia y huérfanas cerradas. Un `too_many_missing` además deja un warning en el log.
 
-**Tests obligatorios del bloque:**
-
-1. Una oferta vista por dos fuentes, una de las cuales deja de listarla, sigue `is_open = true`.
-2. Una oferta que ninguna fuente lista ya **sí** se cierra (atrapa el error de leer el `last_seen_at` equivocado).
-3. Una oferta ausente pero con `expires_at` futuro **no** se cierra.
-4. Una corrida fallida no cierra nada.
+**Tests del bloque** (`tests/integration/test_sync_jobs.py`, contra Postgres): los seis criterios de B7 en §9, las huérfanas, el corte en exactamente la mitad, y que una oferta cerrada que vuelve se reabre. Cada uno de estos errores, introducido a propósito, hace fallar su test: leer `job_postings.last_seen_at` en el cierre, sacar el veto, volver al denominador viejo del 50% y no cerrar huérfanas.
 
 ---
 
@@ -870,8 +869,17 @@ Ajuste a B3 que entra acá: `language.detect()` devuelve `None` cuando ninguna l
 *Listo:* las dos fuentes en la lista `SOURCES`, sin cambios fuera de `adapters/sources/` salvo la migración y el ajuste de `detect()`. El puerto no cambió; `JobData` sumó `expires_at`, que ya figuraba en §4.1, y por eso Get on Board pasa `None` explícito. `SOURCES` se tipa con el puerto, así que mypy verifica cada adaptador en CI.
 
 **B7 · Pipeline de sync**
-`sync_jobs.py` completo: avistamientos, dedupe, merge por prioridad con las dos reglas (campos centrales en bloque, dispersos por coalesce), `sync_runs`, corrida parcial = corrida fallida, `close_missing` con el corte del 50% y el veto por `expires_at`, y el warning de avistamientos sin condición de muerte.
-*Listo, los seis:* dos corridas seguidas no duplican; `count(job_postings) <= count(job_posting_sources)`; una oferta vista por dos fuentes y dejada de listar por una sigue abierta; una oferta ausente con `expires_at` futuro no se cierra; una corrida fallida no cierra nada; y **una oferta que ninguna fuente lista ya sí se cierra**.
+`sync_jobs.py` completo: avistamientos, dedupe, merge por prioridad con las dos reglas (`domain/merge.py`: campos centrales en bloque, dispersos por coalesce), `sync_runs`, corrida parcial = corrida fallida, `close_missing` con el corte del 50% y el veto por `expires_at`, el cierre de huérfanas y un resumen por fuente.
+
+Lo que cambió del diseño al implementarlo (detalle en §5):
+- **El corte del 50% cuenta solo avistamientos de ofertas abiertas.** Contando todos, los de ofertas cerradas se acumulaban y en semanas la fuente no cerraba nada más.
+- **Las ofertas que quedan sin avistamientos se cierran** (la fuente les cambió el título y el avistamiento pasó a la oferta nueva). Sin eso quedaban abiertas para siempre.
+- **El warning de avistamientos sin condición de muerte se reemplazó por el resumen por fuente** que devuelve `sync()`: tal como estaba escrito, no podía pasar.
+- **La corrida queda `ok` en la misma transacción que guarda sus avistamientos**, no apenas termina el fetch.
+- La prioridad sale de `sources.priority`; el upsert no escribe `source_slug`, que no es una columna; `language` y `posted_at` son campos centrales; dentro de una fuente, la primera oferta gana entera.
+- Leer `job_postings.last_seen_at` en el cierre no impide cerrar todo, como decía §5: falla cuando los avistamientos mueren en días distintos y una fuente falla. Tiene su propio test.
+
+*Listo, los seis:* dos corridas seguidas no duplican; `count(job_postings) <= count(job_posting_sources)`; una oferta vista por dos fuentes y dejada de listar por una sigue abierta; una oferta ausente con `expires_at` futuro no se cierra; una corrida fallida no cierra nada; y **una oferta que ninguna fuente lista ya sí se cierra**. Con datos reales (11-dic), siete syncs contra la base de desarrollo: 1148 ofertas (444 de Get on Board, 732 de WWR), la segunda corrida sin nada nuevo ni cerrado, el veto sosteniendo 320 ofertas de WWR ausentes, 40 cerradas y reabiertas en Get on Board, y el corte frenando 403 de 444 ausentes.
 
 **B8 · Prefiltro**
 `prefilter.py` + `domain/region.py` + tests + `GET /api/jobs?profile_id=`.
@@ -951,7 +959,8 @@ Y acá, el primer bloque sin tildar.
 |---|---|
 | Una fuente cambia de formato y rompe el adaptador | Los tests de mapeo lo detectan; `close_missing` tiene el corte del 50% |
 | **Los feeds de WWR resultan ser una ventana y no un listado completo** | El veto por `expires_at` en `close_missing`: una oferta ausente con vencimiento futuro no se cierra |
-| WWR deja de publicar `expires_at` | El warning de avistamientos sin condición de muerte lo hace visible en el log |
+| WWR deja de publicar `expires_at` | Sus ofertas mueren por ausencia, como las de Get on Board: se pierde el veto, no el cierre |
+| Una fuente queda frenada por el corte del 50% en cada corrida | El resumen de `sync()` dice `too_many_missing` para esa fuente, además del warning en el log |
 | Una oferta se cierra antes de su vencimiento y la seguimos mostrando | Asumido. Cuesta un clic; el error inverso cuesta una oferta |
 | Get on Board cambia su API pública | Las otras dos siguen; el puerto aísla el daño a un archivo |
 | El parseo de PDF sale mal | Revisión obligatoria antes de guardar; es parte del flujo |
