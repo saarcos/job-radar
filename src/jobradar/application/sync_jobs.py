@@ -1,12 +1,16 @@
 import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, NamedTuple
 
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import SyncRunRow
 from jobradar.adapters.persistence.repositories.postings import (
+    close_missing,
+    close_orphans,
+    count_open_sightings,
     save_sightings,
     upsert_postings,
 )
@@ -14,6 +18,7 @@ from jobradar.adapters.persistence.repositories.sync_runs import (
     enabled_sources,
     fail_run,
     finish_run,
+    last_successful_start,
     start_run,
 )
 from jobradar.domain.entities import JobData, RawJob
@@ -22,22 +27,38 @@ from jobradar.ports.job_source import JobSource
 
 logger = logging.getLogger(__name__)
 
+# More than this share of a source's open sightings missing at once most likely
+# means the source changed its format, not that half its postings closed.
+MAX_MISSING_SHARE = 0.5
+
+Closing = Literal["evaluated", "never_succeeded", "too_many_missing"]
+
 
 @dataclass(frozen=True)
 class SourceSummary:
-    """What one source's run did.
+    """What one source's run did, and whether its absences could close postings.
 
     Attributes:
         slug: The source.
         run_status: 'ok' or 'failed'.
         postings_seen: How many postings the source returned; 0 if it failed.
         error: Why the run failed; None if it did not.
+        closing: 'evaluated' if its absences counted for closing;
+            'never_succeeded' if it never had an 'ok' run, so absence from it
+            means nothing; 'too_many_missing' if over MAX_MISSING_SHARE of its
+            open sightings were missing at once.
+        open_sightings: Its sightings of open postings, before closing; 0 if
+            it never succeeded.
+        missing: How many of those its latest 'ok' run did not list.
     """
 
     slug: str
     run_status: Literal["ok", "failed"]
     postings_seen: int
     error: str | None
+    closing: Closing
+    open_sightings: int
+    missing: int
 
 
 @dataclass(frozen=True)
@@ -47,10 +68,15 @@ class SyncSummary:
     Attributes:
         sources: One per source that ran, in the order they were given.
         new_postings: Postings no source had listed before.
+        closed_postings: Postings closed because no source lists them anymore.
+        orphans_closed: Postings closed because they were left without any
+            sighting: their source renamed them.
     """
 
     sources: tuple[SourceSummary, ...]
     new_postings: int
+    closed_postings: int
+    orphans_closed: int
 
 
 class Sighting(NamedTuple):
@@ -64,12 +90,21 @@ class _FetchedRun(NamedTuple):
     sightings: list[Sighting]
 
 
+class _Ran(NamedTuple):
+    slug: str
+    source_id: int
+    run_status: Literal["ok", "failed"]
+    postings_seen: int
+    error: str | None
+
+
 def sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
     """Fetch every enabled source and store what it lists.
 
     Commits on its own: each run is stored as 'running' before its fetch, so a
-    sync that dies midway leaves a trace, and everything the fetches brought is
-    stored in one transaction at the end.
+    sync that dies midway leaves a trace. Everything after the fetches happens
+    in one transaction: storing what they brought, then closing the postings
+    no source lists anymore (IMPLEMENTATION.md §5).
 
     Args:
         session: Nothing pending in it is kept apart from the sync's commits.
@@ -80,7 +115,7 @@ def sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
     enabled = {row.slug: (row.id, row.priority) for row in enabled_sources(session)}
     priority = {slug: rank for slug, (_, rank) in enabled.items()}
 
-    summaries: list[SourceSummary] = []
+    ran: list[_Ran] = []
     fetched: list[_FetchedRun] = []
     for source in sources:
         if source.slug not in enabled:
@@ -97,10 +132,10 @@ def sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
             logger.warning("sync of %s failed: %s", source.slug, error)
             fail_run(session, run, error)
             session.commit()
-            summaries.append(SourceSummary(source.slug, "failed", 0, error))
+            ran.append(_Ran(source.slug, source_id, "failed", 0, error))
             continue
         fetched.append(_FetchedRun(run, sightings))
-        summaries.append(SourceSummary(source.slug, "ok", len(raws), None))
+        ran.append(_Ran(source.slug, source_id, "ok", len(raws), None))
 
     try:
         # A run is 'ok' only together with the sightings it brought.
@@ -110,6 +145,9 @@ def sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
         merged = merge_by_priority((s.job for s in listed), priority)
         key_to_id, new_postings = upsert_postings(session, merged)
         save_sightings(session, listed, key_to_id)
+        orphans_closed = close_orphans(session)
+        summaries, cutoffs = _judge_sources(session, ran)
+        closed_postings = close_missing(session, cutoffs)
         session.commit()
     except Exception as exc:
         session.rollback()
@@ -119,7 +157,54 @@ def sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
         session.commit()
         raise
 
-    return SyncSummary(sources=tuple(summaries), new_postings=new_postings)
+    return SyncSummary(
+        sources=tuple(summaries),
+        new_postings=new_postings,
+        closed_postings=closed_postings,
+        orphans_closed=orphans_closed,
+    )
+
+
+# Which sources' absences can close postings, and from when. A failed run
+# changes nothing here: its source is judged by its latest 'ok' run, which
+# saw what it listed then.
+def _judge_sources(
+    session: Session, ran: Iterable[_Ran]
+) -> tuple[list[SourceSummary], dict[int, datetime]]:
+    summaries: list[SourceSummary] = []
+    cutoffs: dict[int, datetime] = {}
+    for source in ran:
+        closing: Closing
+        cutoff = last_successful_start(session, source.source_id)
+        if cutoff is None:
+            closing, open_sightings, missing = "never_succeeded", 0, 0
+        else:
+            open_sightings, missing = count_open_sightings(
+                session, source.source_id, cutoff
+            )
+            if missing > MAX_MISSING_SHARE * open_sightings:
+                closing = "too_many_missing"
+                logger.warning(
+                    "closing skipped for %s: %d of %d open sightings missing",
+                    source.slug,
+                    missing,
+                    open_sightings,
+                )
+            else:
+                closing = "evaluated"
+                cutoffs[source.source_id] = cutoff
+        summaries.append(
+            SourceSummary(
+                source.slug,
+                source.run_status,
+                source.postings_seen,
+                source.error,
+                closing,
+                open_sightings,
+                missing,
+            )
+        )
+    return summaries, cutoffs
 
 
 # One sighting per (source, external id), the first: a source paging a list

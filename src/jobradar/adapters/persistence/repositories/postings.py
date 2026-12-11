@@ -1,8 +1,19 @@
 import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import datetime
 
-from sqlalchemy import func, true
+from sqlalchemy import (
+    ColumnElement,
+    Exists,
+    and_,
+    exists,
+    func,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -109,6 +120,93 @@ def save_sightings(
             set_={column: rows.excluded[column] for column in refreshed}
             | {"last_seen_at": func.now()},
         )
+    )
+
+
+def close_orphans(session: Session) -> int:
+    """Close the open postings left without any sighting; return how many.
+
+    A posting loses its last sighting when its source renames it: the sighting
+    moves to the posting of the new name. Nothing else would ever close it,
+    because closing by absence needs a sighting to judge.
+    """
+    statement = (
+        update(JobPostingRow)
+        .where(JobPostingRow.is_open, ~_sightings_of_posting())
+        .values(is_open=False, closed_at=func.now())
+        .returning(JobPostingRow.id)
+    )
+    return len(session.execute(statement).all())
+
+
+def count_open_sightings(
+    session: Session, source_id: int, cutoff: datetime
+) -> tuple[int, int]:
+    """Count the source's sightings of open postings, and those stale at cutoff.
+
+    Only open postings: the sightings of closed ones stay stale forever, and
+    counting them would sooner or later put over half of any source's
+    sightings past the 50% cut for good.
+
+    Returns:
+        How many sightings of the source belong to open postings, and how many
+        of those were last seen before cutoff.
+    """
+    stale = JobPostingSourceRow.last_seen_at < cutoff
+    query = (
+        select(func.count(), func.count().filter(stale))
+        .select_from(JobPostingSourceRow)
+        .join(JobPostingRow, JobPostingRow.id == JobPostingSourceRow.job_posting_id)
+        .where(JobPostingSourceRow.source_id == source_id, JobPostingRow.is_open)
+    )
+    open_sightings, missing = session.execute(query).one()
+    return open_sightings, missing
+
+
+def close_missing(session: Session, cutoffs: Mapping[int, datetime]) -> int:
+    """Close the open postings none of whose sightings is alive; return how many.
+
+    Args:
+        cutoffs: The start of the latest successful run of each source that
+            can be judged, by source id. A source left out tells nothing: its
+            sightings stay alive.
+
+    A sighting is alive when its source is not in cutoffs, when it was seen at
+    or after its source's cutoff, or when its listing has not expired yet. A
+    posting closes only if a judged source saw it, and none of its sightings
+    is alive.
+    """
+    if not cutoffs:
+        return 0
+    sighting = JobPostingSourceRow
+    alive = or_(
+        sighting.source_id.not_in(cutoffs),
+        # One condition per source: each has its own cutoff. The cutoff is
+        # compared with the sighting's last_seen_at, refreshed only by its own
+        # source, never with the posting's, which any source refreshes.
+        *(
+            and_(sighting.source_id == source_id, sighting.last_seen_at >= cutoff)
+            for source_id, cutoff in cutoffs.items()
+        ),
+        sighting.expires_at > func.now(),
+    )
+    statement = (
+        update(JobPostingRow)
+        .where(
+            JobPostingRow.is_open,
+            _sightings_of_posting(sighting.source_id.in_(cutoffs)),
+            ~_sightings_of_posting(alive),
+        )
+        .values(is_open=False, closed_at=func.now())
+        .returning(JobPostingRow.id)
+    )
+    return len(session.execute(statement).all())
+
+
+# EXISTS a sighting of the posting being updated, meeting the conditions.
+def _sightings_of_posting(*conditions: ColumnElement[bool]) -> Exists:
+    return exists().where(
+        JobPostingSourceRow.job_posting_id == JobPostingRow.id, *conditions
     )
 
 

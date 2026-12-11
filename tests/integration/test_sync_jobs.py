@@ -5,7 +5,7 @@ and enabled come from the sources table as in a real sync: getonboard (0),
 weworkremotely (1) and remotive, which is disabled.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select, text
@@ -178,7 +178,9 @@ def test_a_successful_run_is_recorded(session: Session):
     [run] = runs(session)
     assert (run.status, run.postings_seen, run.error) == ("ok", 2, None)
     assert run.finished_at is not None
-    assert summary.sources == (SourceSummary("getonboard", "ok", 2, None),)
+    assert summary.sources == (
+        SourceSummary("getonboard", "ok", 2, None, "evaluated", 2, 0),
+    )
 
 
 def test_a_failed_run_is_recorded_and_the_other_source_still_syncs(session: Session):
@@ -197,8 +199,16 @@ def test_a_failed_run_is_recorded_and_the_other_source_still_syncs(session: Sess
     assert all(run.finished_at is not None for run in runs(session))
     assert [s.external_id for s in sightings(session)] == ["w1"]
     assert summary.sources == (
-        SourceSummary("getonboard", "failed", 0, "RuntimeError: feed down"),
-        SourceSummary("weworkremotely", "ok", 1, None),
+        SourceSummary(
+            "getonboard",
+            "failed",
+            0,
+            "RuntimeError: feed down",
+            "never_succeeded",
+            0,
+            0,
+        ),
+        SourceSummary("weworkremotely", "ok", 1, None, "evaluated", 1, 0),
     )
 
 
@@ -238,3 +248,255 @@ def test_a_disabled_source_is_not_run(session: Session):
     assert summary.sources == ()
     assert count(session, "sync_runs") == 0
     assert count(session, "job_postings") == 0
+
+
+# Closing. Each sync stands for one day. A source keeps listing some postings
+# while it drops others, so its share of missing sightings stays at or below
+# half and closing is evaluated; tests where a posting must stay open assert
+# that, or the 50% cut could keep it open for the wrong reason.
+
+
+def listing(source: str, *titles: str) -> FakeSource:
+    # The title doubles as external id: the same title is the same listing
+    # from one sync to the next.
+    return FakeSource(source, [(title, job(title, source)) for title in titles])
+
+
+def posting(session: Session, title: str) -> JobPostingRow:
+    query = select(JobPostingRow).where(JobPostingRow.title == title)
+    return session.scalars(query).one()
+
+
+def closing(summary, slug: str) -> tuple[str, int, int]:
+    [source] = [s for s in summary.sources if s.slug == slug]
+    return source.closing, source.open_sightings, source.missing
+
+
+def test_a_posting_one_of_its_two_sources_stops_listing_stays_open(session: Session):
+    sync(
+        session,
+        [
+            listing("getonboard", "Backend Engineer", "Frontend Engineer"),
+            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+        ],
+    )
+
+    summary = sync(
+        session,
+        [
+            listing("getonboard", "Backend Engineer"),
+            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+        ],
+    )
+
+    assert closing(summary, "getonboard") == ("evaluated", 2, 1)
+    assert posting(session, "Frontend Engineer").is_open
+
+
+def test_a_posting_no_source_lists_anymore_is_closed(session: Session):
+    sync(
+        session,
+        [
+            listing("getonboard", "Backend Engineer", "Frontend Engineer"),
+            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+        ],
+    )
+
+    summary = sync(
+        session,
+        [
+            listing("getonboard", "Backend Engineer"),
+            listing("weworkremotely", "Data Engineer"),
+        ],
+    )
+
+    closed = posting(session, "Frontend Engineer")
+    assert not closed.is_open
+    assert closed.closed_at is not None
+    assert (summary.closed_postings, summary.orphans_closed) == (1, 0)
+    assert posting(session, "Backend Engineer").is_open
+
+
+def test_sightings_that_died_on_different_days_close_the_posting(session: Session):
+    # Day 2: Get on Board drops Frontend Engineer, We Work Remotely still lists
+    # it, which refreshes job_postings.last_seen_at. Day 3: We Work Remotely
+    # drops it too, and Get on Board fails, so its cutoff stays at day 2. Each
+    # sighting is dead by its own source's cutoff. Closing that read
+    # job_postings.last_seen_at instead would keep it open: day 2 is not
+    # before Get on Board's cutoff.
+    sync(
+        session,
+        [
+            listing("getonboard", "Backend Engineer", "Frontend Engineer"),
+            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+        ],
+    )
+    sync(
+        session,
+        [
+            listing("getonboard", "Backend Engineer"),
+            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+        ],
+    )
+
+    sync(
+        session,
+        [
+            getonboard(error=RuntimeError("feed down")),
+            listing("weworkremotely", "Data Engineer"),
+        ],
+    )
+
+    assert not posting(session, "Frontend Engineer").is_open
+
+
+def test_a_future_expiry_date_vetoes_closing_and_a_past_one_does_not(
+    session: Session,
+):
+    now = datetime.now(UTC)
+    wwr = "weworkremotely"
+    keep = [
+        ("w3", job("Data Engineer", wwr)),
+        ("w4", job("DevOps Engineer", wwr)),
+    ]
+    sync(
+        session,
+        [
+            weworkremotely(
+                (
+                    "w1",
+                    job("Backend Engineer", wwr, expires_at=now + timedelta(days=20)),
+                ),
+                (
+                    "w2",
+                    job("Frontend Engineer", wwr, expires_at=now - timedelta(days=1)),
+                ),
+                *keep,
+            )
+        ],
+    )
+
+    summary = sync(session, [weworkremotely(*keep)])
+
+    assert closing(summary, wwr) == ("evaluated", 4, 2)
+    assert posting(session, "Backend Engineer").is_open
+    assert not posting(session, "Frontend Engineer").is_open
+
+
+def test_a_failed_run_closes_nothing(session: Session):
+    sync(session, [listing("getonboard", "Backend Engineer")])
+
+    summary = sync(session, [getonboard(error=RuntimeError("feed down"))])
+
+    assert posting(session, "Backend Engineer").is_open
+    assert summary.closed_postings == 0
+
+
+def test_a_source_that_never_ran_well_is_not_evaluated(session: Session):
+    summary = sync(
+        session,
+        [
+            getonboard(error=RuntimeError("feed down")),
+            listing("weworkremotely", "Data Engineer"),
+        ],
+    )
+
+    assert closing(summary, "getonboard") == ("never_succeeded", 0, 0)
+    assert closing(summary, "weworkremotely") == ("evaluated", 1, 0)
+
+
+def test_more_than_half_missing_closes_nothing_of_that_source(session, caplog):
+    four = ("Backend Engineer", "Frontend Engineer", "Data Engineer", "QA Engineer")
+    sync(session, [listing("getonboard", *four)])
+
+    summary = sync(session, [listing("getonboard", "Backend Engineer")])
+
+    assert closing(summary, "getonboard") == ("too_many_missing", 4, 3)
+    assert all(posting(session, title).is_open for title in four)
+    assert "getonboard" in caplog.text
+
+
+def test_exactly_half_missing_still_closes(session: Session):
+    four = ("Backend Engineer", "Frontend Engineer", "Data Engineer", "QA Engineer")
+    sync(session, [listing("getonboard", *four)])
+
+    summary = sync(session, [listing("getonboard", "Backend Engineer", "QA Engineer")])
+
+    assert closing(summary, "getonboard") == ("evaluated", 4, 2)
+    assert not posting(session, "Frontend Engineer").is_open
+    assert not posting(session, "Data Engineer").is_open
+
+
+def test_postings_closed_earlier_do_not_trip_the_cut(session: Session):
+    # Counting every sighting of the source, the four already closed by the
+    # fifth sync would be 4 of 7 stale: over half, so nothing would ever close
+    # again. Counting only open postings, DevOps is 1 of 4 missing.
+    days = [
+        ("Backend", "Frontend"),
+        ("Backend", "Frontend", "Data", "DevOps"),
+        ("Data", "DevOps", "QA"),
+        ("DevOps", "QA", "Mobile"),
+        ("QA", "Mobile", "Platform"),
+    ]
+    for titles in days:
+        summary = sync(session, [listing("getonboard", *titles)])
+
+    assert closing(summary, "getonboard") == ("evaluated", 4, 1)
+    assert not posting(session, "DevOps").is_open
+
+
+def test_a_closed_posting_that_comes_back_is_reopened(session: Session):
+    sync(session, [listing("getonboard", "Backend Engineer", "Frontend Engineer")])
+    sync(session, [listing("getonboard", "Backend Engineer")])
+    assert not posting(session, "Frontend Engineer").is_open
+
+    sync(session, [listing("getonboard", "Backend Engineer", "Frontend Engineer")])
+
+    reopened = posting(session, "Frontend Engineer")
+    assert reopened.is_open
+    assert reopened.closed_at is None
+
+
+# Orphans: the source renames posting 123, so its sighting moves to a new
+# posting and the old one may be left with none.
+
+KEEPER = ("1", job("Backend Engineer"))
+
+
+def test_a_renamed_posting_leaves_its_old_posting_closed(session: Session):
+    sync(session, [getonboard(KEEPER, ("123", job("Frontend Engineer")))])
+
+    summary = sync(session, [getonboard(KEEPER, ("123", job("Frontend Developer")))])
+
+    renamed = posting(session, "Frontend Developer")
+    assert renamed.is_open
+    [sighting] = [s for s in sightings(session) if s.external_id == "123"]
+    assert sighting.job_posting_id == renamed.id
+    assert not posting(session, "Frontend Engineer").is_open
+    assert (summary.orphans_closed, summary.closed_postings) == (1, 0)
+
+
+def test_a_renamed_posting_another_source_still_lists_stays_open(session: Session):
+    wwr = weworkremotely(("w1", job("Frontend Engineer", "weworkremotely")))
+    sync(session, [getonboard(KEEPER, ("123", job("Frontend Engineer"))), wwr])
+
+    summary = sync(
+        session, [getonboard(KEEPER, ("123", job("Frontend Developer"))), wwr]
+    )
+
+    assert posting(session, "Frontend Engineer").is_open
+    assert posting(session, "Frontend Developer").is_open
+    assert summary.orphans_closed == 0
+
+
+def test_a_rename_undone_reopens_the_old_posting_and_closes_the_new(
+    session: Session,
+):
+    sync(session, [getonboard(KEEPER, ("123", job("Frontend Engineer")))])
+    sync(session, [getonboard(KEEPER, ("123", job("Frontend Developer")))])
+
+    summary = sync(session, [getonboard(KEEPER, ("123", job("Frontend Engineer")))])
+
+    assert posting(session, "Frontend Engineer").is_open
+    assert not posting(session, "Frontend Developer").is_open
+    assert summary.orphans_closed == 1

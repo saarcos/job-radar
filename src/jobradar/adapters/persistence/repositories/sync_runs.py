@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -28,3 +30,18 @@ def fail_run(session: Session, run: SyncRunRow, error: str) -> None:
     run.error = error
     run.finished_at = func.now()
     session.flush()
+
+
+def last_successful_start(session: Session, source_id: int) -> datetime | None:
+    """When the latest 'ok' run of the source started; None if it never had one.
+
+    Sightings of the source last seen before this time are stale: the source
+    listed everything it had after that, and they were not in it.
+    """
+    query = (
+        select(SyncRunRow.started_at)
+        .where(SyncRunRow.source_id == source_id, SyncRunRow.status == "ok")
+        .order_by(SyncRunRow.started_at.desc())
+        .limit(1)
+    )
+    return session.scalar(query)
