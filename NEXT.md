@@ -56,11 +56,23 @@ no stopword list clearly dominates. The rules that came from the real feeds are
 listed under B6 in `IMPLEMENTATION.md`. A real `fetch()` on 2026-11-14 brought
 184 postings (133, 12, 10 and 29 per feed) and mapped all of them.
 
+**B7 · Sync pipeline — done.** `application/sync_jobs.py` runs each enabled
+source, records its run, merges postings by `sources.priority`
+(`domain/merge.py`), stores postings and sightings
+(`adapters/persistence/repositories/`), and closes what no source lists
+anymore, in one transaction after the fetches. Three changes to the design,
+all in `IMPLEMENTATION.md` §5: the 50% cut counts only sightings of open
+postings, postings left without sightings (renamed by their source) are
+closed, and `sync()` returns a summary per source instead of the warning. A
+run is `ok` only in the transaction that stores its sightings. Seven real
+syncs on 2026-12-11 against the dev database: 1148 postings (444 Get on
+Board, 732 WWR), a second run with nothing new or closed, and each closing
+rule seen at work with real data.
+
 ## Next
 
-**B7 · Sync pipeline.** `application/sync_jobs.py`: sync runs, sightings,
-dedupe and merge by priority, and `close_missing` with the 50% cut and the
-`expires_at` veto (`IMPLEMENTATION.md` §5).
+**B8 · Prefilter.** `domain/prefilter.py`, `domain/region.py`, their tests and
+`GET /api/jobs?profile_id=` (`IMPLEMENTATION.md` §6).
 
 ## Pending
 
@@ -110,8 +122,13 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **Integration tests need `TEST_DATABASE_URL`.** It is in `.env.example`;
   without it in `.env`, the tests in `tests/integration` error. They drop and
   recreate that database (and `<name>_models_test`) on every test, so its name
-  must end in `_test`. The fixtures live in `test_migrations.py`; move them to
-  `tests/integration/conftest.py` when B7 adds the first repository tests.
+  must end in `_test`. The sync tests use `<name>_sync_test`, migrated once per
+  session and emptied with `TRUNCATE` before each test, not by rolling back a
+  transaction: inside one, `now()` never moves and closing cannot be tested.
+  Fixtures live in `tests/integration/conftest.py`, plain helpers (`alembic()`,
+  `connect()`...) in `tests/integration/database.py`, and `FakeSource` in
+  `tests/fakes.py`: with pytest 9.2 and `--import-mode=importlib`,
+  `from tests.fakes import ...` works without extra configuration.
 - **What a downgrade does is not tested.** The round trip to base passes even
   if a revision's downgrade forgets a `drop_column` or a data change, because
   001 drops the tables anyway; 003's downgrade was checked by hand with
@@ -123,39 +140,29 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **`SOURCES` equals the enabled seed.** `test_migrations.py` asserts that the
   slugs in `SOURCES` are exactly the enabled rows of `sources`. Enabling a
   source in a migration before its adapter exists needs that test changed.
-- **B7 · Importing `tests/fakes.py`.** pytest runs with
-  `--import-mode=importlib`, so test modules cannot import each other by
-  default; `from tests.fakes import ...` will need extra configuration, or the
-  fake can be a fixture in a `conftest.py`.
-- **B7 · What the upsert refreshes.** The sketch in §5 sets only
-  `last_seen_at`, `is_open` and `closed_at` on conflict, so
-  `applications_count`, which changes every day, would keep its first value.
-  Decide which columns are refreshed.
-- **B7 · Same company and title.** `canonical_key` merges them: 456 keys for
-  466 Get on Board postings on 2026-11-08, four of them BC Tecnología's
-  `Desarrollador Full Stack`. Whether those are one opening was not verified.
-  On WWR, 3 keys were shared among 184 postings on 2026-11-14; one is Mixpanel
-  publishing the same opening twice, 4 seconds apart (its second slug ends in
-  `-1`), where merging is right.
-- **B7 · Duplicate sightings.** A real run repeated no `external_id`, but a
-  posting published while paging shifts the list and can repeat one. Remove
-  duplicates by `(source_id, external_id)` before the insert, or Postgres fails
-  with *"cannot affect row a second time"*. The WWR adapter already keeps one
-  `RawJob` per `guid`, the first feed's; no posting was in two feeds on
-  2026-11-14, and identical fields across feeds were checked only between the
-  general feed and the full-stack one (10 postings).
-- **B7 · Decoration outside brackets.** `title()` only drops decoration inside
+- **Same company and title merge, even within one source.** Decided in B7:
+  the posting shows the first listing whole, and every listing keeps its own
+  sighting. On 2026-12-11, 26 postings had more than one sighting, all from a
+  single source (15 WWR, 11 Get on Board, one of them with four listings); no
+  posting was listed by both sources, so the merge across sources has no real
+  case yet.
+- **Decoration outside brackets.** `title()` only drops decoration inside
   brackets, so `Senior Backend Engineer - Remote` and `... (Remote)` get two
   keys: a visible duplicate, not a lost posting (strict xfail in
   `test_normalize.py`).
-- **B7 · Priority lives in the database.** `sources.priority` is seeded and
-  unique, while the sketch in §5 sorts by a `SOURCE_PRIORITY` dict in Python.
-  Read it from `sources`, or the two will drift apart.
-- **B7 · What mypy does not check.** `JobPostingRow.language` is typed
+- **What mypy does not check.** `JobPostingRow.language` is typed
   `Language`, so mypy checks reads and attribute assignments, but not
   constructor keywords nor the dicts given to `insert(...).values()`, which is
-  what the upsert uses. There, only the CHECK constraint stops a value other
-  than `'es'` or `'en'`.
+  what the upserts in `repositories/postings.py` use. There, only the CHECK
+  constraint stops a value other than `'es'` or `'en'`.
+- **Runs left `running`.** A sync that dies midway leaves its runs as
+  `running` forever. Harmless: closing reads only `ok` runs. Nothing cleans
+  them up.
+- **B8 · WWR has four times the postings.** 732 on 2026-12-11 (412 full-stack,
+  44 back-end, 50 front-end, 226 devops) against 184 on 2026-11-14, every one
+  with a future `expires_at`. The numbers under B8 below come from the smaller
+  feed; the "discards ≥70%" criterion should be measured on today's volume.
+  The dev database holds those 1148 postings for the hand review of 50.
 - **B8 · Location on Get on Board.** `remote_zone` was null in every posting,
   so `region_hint` is just `countries`, which says `Remote` for 214 of 466.
   Whether a posting is workable comes from `remote_modality`: 252 of the 466
@@ -182,9 +189,19 @@ Decisions deferred to later blocks, and things worth knowing before them:
   profile sets `languages`, and what the resume defaults to (§0.7). Portuguese
   still comes out `'es'`: it shares `de`, `que` and `para`.
 - **B9 · Session policy.** `get_session()` never commits; uncommitted work is
-  rolled back on close. Decide whether to commit once per request or explicitly
-  in each use case, and whether `get_sessionmaker()` needs
-  `expire_on_commit=False`.
+  rolled back on close. `sync()` commits on its own, several times, so
+  `POST /api/sync` must not wrap it in a transaction. For the other use cases,
+  decide whether to commit once per request or explicitly in each one, and
+  whether `get_sessionmaker()` needs `expire_on_commit=False`.
+- **B9 · Two syncs at once.** Nothing stops two `POST /api/sync` (a double
+  click) from running together; their transactions would interleave closings.
+  A Postgres advisory lock (`pg_try_advisory_lock`) around `sync()` would
+  refuse the second one.
+- **B9/B20 · A renamed posting starts over.** When a source renames a
+  posting, the old posting is closed as an orphan and the new one starts as
+  `new`: the `status` the user set and an application stay on the old one.
+  Decide whether to carry them over before status (B9) and applications (B20)
+  can be written. `SyncSummary.orphans_closed` counts how often it happens.
 - **B9 · Changing the default profile.** A partial unique index allows a single
   row with `is_default = true`: unset the current default before setting the
   new one, in the same transaction.
