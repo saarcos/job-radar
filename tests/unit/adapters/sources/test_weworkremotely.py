@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import replace
@@ -12,6 +13,7 @@ from jobradar.adapters.sources.weworkremotely import (
     _first_per_guid,
 )
 from jobradar.domain.entities import RawJob
+from jobradar.domain.region import WORLDWIDE, Eligibility, allows
 
 # Each posting of the fixture, named by the company in its title.
 TERAC = "Terac"  # USA Only, two colons in the title
@@ -219,7 +221,7 @@ def test_non_ascii_survives(raw, job):
     assert "🇺🇸" in raw(WELCOMEHOME).payload["country"]
 
 
-# Raw on purpose: mapping WWR's vocabulary onto common regions is B8's job.
+# Raw on purpose: the mapped value is in eligibility.
 @pytest.mark.parametrize(
     ("company", "expected"),
     [
@@ -238,6 +240,96 @@ def test_empty_region_is_none(source, raw, region):
     changed = with_payload(raw(TERAC), region=region)
 
     assert source.to_job(changed).region_hint is None
+
+
+@pytest.mark.parametrize(
+    ("company", "expected"),
+    [
+        (TERAC, Eligibility(countries=frozenset({"US"}))),
+        (TESTLIO, Eligibility(regions=frozenset({"latam"}))),
+        # Anywhere in the World in region, the USA in country: the country is
+        # the restriction ("Remote, USA" in the text of such postings).
+        (WELCOMEHOME, Eligibility(countries=frozenset({"US"}))),
+        (SECURE_PRIVACY, WORLDWIDE),
+    ],
+)
+def test_eligibility_of_the_fixture_postings(company, expected, job):
+    assert job(company).eligibility == expected
+
+
+# Every region value seen in the feeds up to 2026-12-11.
+@pytest.mark.parametrize(
+    ("region", "expected"),
+    [
+        ("Anywhere in the World", WORLDWIDE),
+        ("Americas Only", Eligibility(regions=frozenset({"americas"}))),
+        ("North America Only", Eligibility(regions=frozenset({"north_america"}))),
+        ("Latin America Only", Eligibility(regions=frozenset({"latam"}))),
+        ("Europe Only", Eligibility(regions=frozenset({"europe"}))),
+        ("EMEA Only", Eligibility(regions=frozenset({"emea"}))),
+        ("Asia Only", Eligibility(regions=frozenset({"asia"}))),
+        ("Africa Only", Eligibility(regions=frozenset({"africa"}))),
+        ("Oceania Only", Eligibility(regions=frozenset({"oceania"}))),
+        ("USA Only", Eligibility(countries=frozenset({"US"}))),
+        ("Canada Only", Eligibility(countries=frozenset({"CA"}))),
+        ("UK Only", Eligibility(countries=frozenset({"GB"}))),
+    ],
+)
+def test_each_region_of_the_feeds_maps_to_one_place(source, raw, region, expected):
+    changed = with_payload(raw(TERAC), region=region, country="")
+
+    assert source.to_job(changed).eligibility == expected
+
+
+@pytest.mark.parametrize(
+    ("country", "expected"),
+    [
+        ("🇺🇸 United States of America", {"US"}),
+        ("🇨🇦 Canada and 🇺🇸 United States of America", {"CA", "US"}),
+    ],
+)
+def test_the_countries_listed_win_over_the_region(source, raw, country, expected):
+    changed = with_payload(raw(TERAC), region="Anywhere in the World", country=country)
+
+    assert source.to_job(changed).eligibility == Eligibility(
+        countries=frozenset(expected)
+    )
+
+
+def test_an_unknown_region_leaves_eligibility_unknown_with_a_warning(
+    source, raw, caplog
+):
+    # A US state comes as the region too, but so far always with its country.
+    changed = with_payload(raw(TERAC), region="Texas", country="")
+
+    with caplog.at_level(logging.WARNING):
+        posting = source.to_job(changed)
+
+    assert posting.eligibility is None
+    assert "Texas" in caplog.text
+
+
+@pytest.mark.parametrize("region", ["", None])
+def test_without_region_or_country_eligibility_is_unknown(source, raw, region, caplog):
+    changed = with_payload(raw(TERAC), region=region, country=None)
+
+    with caplog.at_level(logging.WARNING):
+        posting = source.to_job(changed)
+
+    assert posting.eligibility is None
+    # Not saying is not an unknown value: nothing to add to the mapping.
+    assert caplog.records == []
+
+
+# IMPLEMENTATION.md §9, B8: "USA Only" does not pass, "Latin America Only" does.
+@pytest.mark.parametrize(
+    ("company", "expected"),
+    [(TERAC, False), (TESTLIO, True), (WELCOMEHOME, False), (SECURE_PRIVACY, True)],
+)
+def test_who_lives_in_ecuador_may_apply(company, expected, job):
+    regions = frozenset({"latam", "south_america", "americas"})
+
+    assert allows(job(company).eligibility, "EC", regions) is expected
 
 
 def test_expires_at_is_timezone_aware(job):

@@ -5,6 +5,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from jobradar.adapters.persistence.models.base import Base
 from jobradar.domain.language import Language
+from jobradar.domain.region import REGIONS
+
+# Built from domain.region.Region, so the model cannot drift from it; a new
+# region then shows up as a difference that needs a migration.
+_REGIONS = ", ".join(f"'{region}'" for region in REGIONS)
 
 
 class JobPostingRow(Base):
@@ -25,6 +30,12 @@ class JobPostingRow(Base):
             none.
         region_hint: Where applicants may be, in the source's words ('Anywhere
             in the World', 'US only'); None if the source does not say.
+        eligible_regions: Where applicants may be, mapped by the adapter of
+            the first source in priority order that says it: values of
+            domain.region.Region. None, together with eligible_countries, when
+            no source says anything its adapter knows.
+        eligible_countries: The countries applicants may be in, as ISO 3166-1
+            alpha-2 codes; empty for a posting open to regions only.
         salary_raw: Salary as the source wrote it, not parsed; None if the
             source does not say.
         remote_modality: Remote policy as the source's own value ('no_remote',
@@ -56,6 +67,15 @@ class JobPostingRow(Base):
         # The values of domain.language.Language. NULL passes: a CHECK only
         # rejects a row when its condition is false, and NULL IN (...) is NULL.
         CheckConstraint("language IN ('es', 'en')", name="language"),
+        CheckConstraint(
+            f"eligible_regions <@ ARRAY[{_REGIONS}]", name="eligible_regions"
+        ),
+        # Unknown is both NULL; a source that says something fills both, even
+        # if one of them is empty.
+        CheckConstraint(
+            "(eligible_regions IS NULL) = (eligible_countries IS NULL)",
+            name="eligibility",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -65,6 +85,8 @@ class JobPostingRow(Base):
     url: Mapped[str]
     description_md: Mapped[str | None]
     region_hint: Mapped[str | None]
+    eligible_regions: Mapped[list[str] | None]
+    eligible_countries: Mapped[list[str] | None]
     salary_raw: Mapped[str | None]
     remote_modality: Mapped[str | None]
     seniority_hint: Mapped[str | None]

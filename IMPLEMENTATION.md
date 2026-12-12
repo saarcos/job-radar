@@ -43,7 +43,7 @@ Cron / scheduler · deploy en la nube · multiusuario · auth · scoring de ofer
 
 | Fuente | Endpoint | Formato | Notas |
 |---|---|---|---|
-| **Get on Board** | `https://www.getonbrd.com/api/v0/search/jobs?query=...` y `/api/v0/categories/{id}/jobs` | JSON | La mejor del conjunto. Pública, sin auth. Trae descripción completa, modalidad, países, rango salarial y **número de postulaciones**. LATAM + España, ofertas mayormente en español pero también en inglés; su campo `lang` suele venir `lang_not_specified` y tampoco es confiable cuando viene (27 de las 95 ofertas con `en` estaban en español), por eso el idioma siempre se detecta (B3). El nombre de la empresa y el seniority solo vienen pidiendo `expand=["company","seniority"]`. **No publica fecha de vencimiento**: su único indicador de cierre es la ausencia. Doc: `api-doc.getonbrd.com` |
+| **Get on Board** | `https://www.getonbrd.com/api/v0/search/jobs?query=...` y `/api/v0/categories/{id}/jobs` | JSON | La mejor del conjunto. Pública, sin auth. Trae descripción completa, modalidad, países, rango salarial y **número de postulaciones**. LATAM + España, ofertas mayormente en español pero también en inglés; su campo `lang` suele venir `lang_not_specified` y tampoco es confiable cuando viene (27 de las 95 ofertas con `en` estaban en español), por eso el idioma siempre se detecta (B3). El nombre de la empresa, el seniority y los países y regiones de una oferta `remote_local` solo vienen pidiendo `expand=["company","seniority","location_tenants","location_regions"]`. **No publica fecha de vencimiento**: su único indicador de cierre es la ausencia. Doc: `api-doc.getonbrd.com` |
 | **We Work Remotely** | Cuatro feeds por categoría: `remote-full-stack-programming-jobs`, `remote-back-end-programming-jobs`, `remote-front-end-programming-jobs`, `remote-devops-sysadmin-jobs` (`.rss`) | RSS | **No** usar `remote-jobs.rss` ni el viejo `remote-programming-jobs.rss`. El general trae los mismos elementos, `expires_at` incluido, pero es una ventana: las últimas 10 ofertas de cada categoría (100 el 13-nov). El viejo no trae `expires_at`, `skills`, `type`, `country` ni `state`. Entre los cuatro de categoría sumaban ~180 ofertas únicas el 14-nov (184) y 732 el 11-dic (412/44/50/226, en el orden de arriba). Se deduplican por `guid` dentro del adaptador, aunque el 14-nov no se repitió ninguna entre feeds. Sin elemento `<company>`: empresa y puesto vienen juntos en `<title>` como `"Empresa: Puesto"`. Elementos propios fuera del estándar RSS: `<region>`, `<country>`, `<state>`, `<skills>`, `<category>`, `<type>`, `<expires_at>` y `<media:content>`. Descripción en HTML, con un `To apply: <url>` al final que es boilerplate del sitio |
 | ~~**Remotive**~~ | `https://remotive.com/api/remote-jobs` | JSON | **Evaluada y descartada en v1** (14-nov). Detalle abajo |
 
@@ -70,15 +70,16 @@ Cron / scheduler · deploy en la nube · multiusuario · auth · scoring de ofer
 **El elemento `<region>` es el filtro más valioso del proyecto.** Tiene un conjunto acotado de valores y restringe de verdad quién puede aplicar:
 
 ```
-Anywhere in the World · Latin America Only · USA Only · North America Only
-Europe Only · EMEA Only · Asia Only · Africa Only · California
+Anywhere in the World · Latin America Only · Americas Only · USA Only
+North America Only · Canada Only · UK Only · Europe Only · EMEA Only
+Asia Only · Africa Only · Oceania Only · California
 ```
 
-Desde Ecuador solo sirven los dos primeros. El 14-nov, sobre las 184 ofertas de los cuatro feeds, 112 eran "Anywhere in the World", 4 "Latin America Only" y 68 de las demás (42 "USA Only"): la regla descarta ~37% del feed por sí sola, y es justo la parte inaplicable.
+El 14-nov, sobre las 184 ofertas de los cuatro feeds, 112 eran "Anywhere in the World", 4 "Latin America Only" y 68 de las demás (42 "USA Only"). El 11-dic, sobre 732: 557 "Anywhere in the World", 111 "USA Only", 21 "Asia Only", 13 "Canada Only", 8 "Europe Only", 8 "UK Only", 5 "Latin America Only", 4 "California", 2 "North America Only", 2 "Oceania Only" y 1 "Americas Only". Cómo se traduce cada valor está en §6.
 
 Ojo con las granularidades mezcladas: `California` es un estado, no una región. WWR mete restricciones estatales dentro de `<region>`. Hay que tratarlo como una lista de valores conocidos, nunca como una jerarquía.
 
-**`<region>` sola no alcanza.** `<country>` y `<state>` no vienen siempre vacíos: en el feed de full-stack del 14-nov, 18 de 134 ofertas traían `country` y 16 `state`. `country` lista países con su bandera emoji (`🇺🇸 United States of America`), a veces decenas. **20 de las 184 dicen "Anywhere in the World" en `region` pero restringen en `country`**, casi siempre a EE. UU. `state` trae valores como `Hovedstaden`, `Telangana` o `Queensland` bajo "Anywhere in the World": parece la sede de la empresa, sin verificar. Los dos quedan en el payload; combinarlos con `region` es trabajo de B8.
+**`<region>` sola no alcanza.** `<country>` y `<state>` no vienen siempre vacíos: en el feed de full-stack del 14-nov, 18 de 134 ofertas traían `country` y 16 `state`. `country` lista países con su bandera emoji (`🇺🇸 United States of America`), a veces decenas. **20 de las 184 dicen "Anywhere in the World" en `region` pero restringen en `country`**, casi siempre a EE. UU. `state` trae valores como `Hovedstaden`, `Telangana` o `Queensland` bajo "Anywhere in the World": parece la sede de la empresa, sin verificar. Los dos quedan en el payload. Desde B8 una bandera en `country` manda sobre `region` (§6): el 11-dic, 101 de las 557 "Anywhere in the World" listaban países, y su texto decía "Remote, USA". `state` no se usa.
 
 **`<skills>`** viene como texto separado por comas con un "and" antes del último (`"JSON, PostgreSQL, SQL, … and Intercom"`) y **frecuentemente vacío**: sirve de complemento al prefiltro, no de reemplazo. **`<type>`** trae `Full-Time` o `Contract`; se guarda en el payload y no tiene columna hasta que algún filtro la necesite.
 
@@ -140,6 +141,9 @@ job_postings                       -- una fila por vacante real
   url             text             -- la de la mejor fuente que la vio en la última corrida
   description_md  text null
   region_hint     text null        -- 'Anywhere in the World', 'US only'... null si la fuente no lo da
+  eligible_regions   text[] null check -- domain.region.Region, traducido por el adaptador (§6); null junto con
+                                       -- eligible_countries = ninguna fuente dice nada que su adaptador entienda
+  eligible_countries text[] null       -- ISO 3166-1 alfa-2 ('EC', 'US'); vacío si la oferta admite solo regiones
   salary_raw      text null        -- texto tal cual; sin parsear
   remote_modality text null        -- valor crudo de la fuente; null si no lo da
   seniority_hint  text null        -- valor crudo de la fuente ('semi_senior', 'senior'...); null si no lo da
@@ -172,12 +176,15 @@ job_posting_sources                -- una fila por (oferta, fuente) donde se vio
 search_profiles
   id                int pk identity
   name              text
-  include_keywords  text[]         -- OR entre ellas
-  exclude_keywords  text[]
-  exclude_seniority text[]         -- se buscan en el título; las del perfil por defecto están en §6
+  include_keywords  text[]         -- OR entre ellas; en cada lista, vacía = regla apagada (§6)
+  exclude_keywords  text[]         -- se buscan solo en el título
+  exclude_seniority text[]         -- se buscan en el título
+  seniority_levels  text[] default '{}' -- valores de seniority_hint aceptados
   languages         text[] null
-  max_age_days      int default 30 -- solo aplica a ofertas sin expires_at (§6)
-  source_slugs      text[] null    -- null = todas
+  max_age_days      int default 60 -- solo aplica a ofertas sin expires_at (§6)
+  source_slugs      text[] null    -- null = todas; el prefiltro todavía no lo lee
+  country           text null check -- ISO 3166-1 alfa-2: dónde vive el usuario
+  regions           text[] default '{}' check -- a qué regiones pertenece (domain.region.Region, sin 'worldwide')
   is_default        bool default false
   unique index (is_default) where is_default   -- a lo sumo un perfil por defecto
 
@@ -194,6 +201,7 @@ applications
 
 - Una columna que no dice `null` es `NOT NULL`.
 - Los `status` y `language` son `text` con un `CHECK`, no enums nativos de Postgres: agregarle un valor a un enum pide `ALTER TYPE` y complica las migraciones.
+- El `CHECK` de las regiones se arma en el modelo desde `domain.region.REGIONS`: una región nueva en el dominio aparece como diferencia en `test_migrations.py` y pide su migración.
 - Los defaults son del servidor (`server_default`), no de Python: el upsert de B7 inserta con `insert(...).values(dicts)`, que no pasa por el ORM, y con defaults de Python `first_seen_at` e `is_open` entrarían en `NULL`.
 - Las PKs son `GENERATED BY DEFAULT AS IDENTITY`.
 - Una FK sin `on delete` es `NO ACTION`: borrar una oferta con postulación falla. Las ofertas no se borran (decisión 8).
@@ -297,12 +305,13 @@ job-radar/
 ├── src/jobradar/
 │   ├── config.py                 # pydantic-settings
 │   ├── domain/                   # NO importa nada de adapters/, api/ ni librerías de IO
-│   │   ├── entities.py           # dataclasses puros: RawJob, JobData
+│   │   ├── entities.py           # dataclasses puros: RawJob, JobData, SearchProfile, StoredPosting
 │   │   ├── normalize.py          # company(), title(), canonical_key()
 │   │   ├── html_text.py          # to_markdown()
 │   │   ├── language.py           # detect()
 │   │   ├── merge.py              # merge_by_priority()
-│   │   ├── prefilter.py          # matches(posting, profile) -> bool
+│   │   ├── region.py             # Region, Eligibility, allows()
+│   │   ├── prefilter.py          # matches() y reasons(posting, profile, now)
 │   │   └── validation.py         # validate(adapted, facts) -> ValidationReport
 │   ├── ports/
 │   │   ├── job_source.py         # Protocol JobSource
@@ -371,6 +380,7 @@ class JobData:
     url: str
     description_md: str | None
     region_hint: str | None
+    eligibility: Eligibility | None  # domain/region.py, §6
     remote_modality: str | None
     salary_raw: str | None
     posted_at: datetime | None
@@ -591,57 +601,79 @@ Una corrida fallida no cambia nada acá: su fuente se juzga por su última corri
 
 ## 6. Prefiltro
 
-`domain/prefilter.py`, funciones puras, **sin LLM**. Decide qué ofertas se le muestran al usuario.
+`domain/prefilter.py`, funciones puras, **sin LLM**. Decide qué ofertas abiertas le muestra un perfil de búsqueda.
 
 ```python
-def matches(posting: JobPosting, profile: SearchProfile) -> bool
-def reasons(posting: JobPosting, profile: SearchProfile) -> list[str]   # para depurar el filtro
+def matches(posting: StoredPosting, profile: SearchProfile, now: datetime) -> bool
+def reasons(posting: StoredPosting, profile: SearchProfile, now: datetime) -> list[Rejection]
 ```
+
+`now` entra como argumento para que las reglas sigan siendo puras. `reasons` devuelve como mucho un `Rejection(rule, detail)` por regla, en el orden de abajo, con lo que hizo fallar a la oferta (`posted 75 days ago`, `open to CA, US`, `manager`): es lo que se lee para revisar un perfil. `matches` es `not reasons(...)`. `SearchProfile` y `StoredPosting` viven en `domain/entities.py`.
 
 Reglas, en orden:
 
-1. **Frescura.** Si la oferta tiene `expires_at`, se usa eso: vencida → fuera. Si no lo tiene, se cae a `posted_at` más viejo que `max_age_days` → fuera.
-2. **Región incompatible** → fuera. Es la regla que más descarta: la mitad de WWR es "USA Only".
-3. `status == 'dismissed'` o existe `application` → fuera
-4. `seniority_hint` incompatible (cuando la fuente lo publica) → fuera
-5. Título contiene algo de `exclude_seniority` → fuera
-6. Título o descripción contiene algo de `exclude_keywords` → fuera
-7. Ninguna de `include_keywords` aparece en título ni descripción → fuera
-8. `language` no está en `profile.languages` (si está definido) → fuera
+1. **Frescura** (`freshness`). Si la oferta tiene `expires_at`, manda eso: vencida, o venciendo justo ahora → fuera. Si no lo tiene, `posted_at` más viejo que `max_age_days` → fuera. Sin ninguna de las dos fechas, pasa.
+2. **Región** (`region`): la oferta no admite postulantes desde donde está el usuario → fuera. Diseño abajo.
+3. **Estado** (`status`): `dismissed`, o con `application` → fuera.
+4. **Seniority de la fuente** (`seniority`): `seniority_hint` fuera de `seniority_levels` → fuera. Sin `seniority_hint`, pasa.
+5. **Seniority en el título** (`title_seniority`): el título menciona algo de `exclude_seniority` → fuera.
+6. **Palabra excluida** (`excluded_keyword`): el **título** menciona algo de `exclude_keywords` → fuera.
+7. **Palabra buscada** (`include_keyword`): ni el título ni la descripción mencionan nada de `include_keywords` → fuera.
+8. **Idioma** (`language`): `language` fuera de `languages` → fuera, también una oferta sin idioma detectado.
 
-Todo sobre `description_md`, **nunca sobre el HTML crudo**: en HTML, `python` aparece dentro de URLs y da falsos positivos.
+**Una lista vacía apaga su regla**: nunca significa que no pasa nada. Lo mismo un perfil sin `country` ni `regions`, que no filtra por región.
 
-### La regla de región necesita diseño propio
+**Cómo se comparan las palabras.** Palabra completa, sin distinguir mayúsculas ni tildes, y sin contar lo que aparece dentro de una URL (`https://…`, `www.…`): las descripciones conservan URLs escritas como texto de un link (`URL: <sitio de la empresa>`), y `python` dentro de una no es una mención. `lider` encuentra "Líder", `head of` encuentra "Head  of", `react` encuentra "React.js", y `lead` no encuentra "Leading". El guion separa palabras: `backend` no encuentra "Back-end", así que un perfil lista las dos formas si le importan. Todo sobre `description_md`, **nunca sobre el HTML crudo**.
 
-Las fuentes hablan vocabularios distintos y no se pueden comparar en crudo:
-
-| Fuente | Qué dice |
-|---|---|
-| WWR | `region`: `"USA Only"`, `"Latin America Only"`, `"Anywhere in the World"`, `"California"`… |
-| Get on Board | `countries`: `["Chile"]` o `["Remote"]`, más `remote_modality`: `no_remote` / `hybrid` / `remote_local` |
-
-Hace falta un `domain/region.py` que normalice ambos a un conjunto común y chico —`worldwide`, `latam`, `usa`, `europe`, `asia`, `africa`, `other`— con su mapeo dentro de cada adaptador, y un campo en `search_profiles` con las regiones aceptables (para Ecuador: `worldwide` y `latam`).
-
-Se diseña en B8, no antes: B6 y B5 solo **capturan** el valor crudo en `region_hint`. Pero queda escrito acá para que ese bloque no lo improvise, porque es la regla que más ofertas descarta de todo el prefiltro.
+**Las palabras excluidas se buscan solo en el título.** El 11-dic, de 656 ofertas con título de desarrollo, 201 mencionaban `marketing`, `designer` o `sales` en la descripción ("vas a trabajar con el equipo de marketing"), y solo 22 en el título.
 
 **Por qué `expires_at` manda sobre la edad.** El `pubDate` de WWR es la publicación original y no se actualiza al renovar: hubo ofertas con 88 días en el feed que la página mostraba como de 28 y seguían abiertas. Filtrar por antigüedad sin mirar el vencimiento te oculta ofertas vivas.
 
-**Por qué la regla 3 va antes que la 4.** Cuando la fuente publica el seniority en un campo propio —Get on Board lo da como `locale_key`: `semi_senior`, `senior`— es más confiable que buscar palabras en el título. La regla 4 es el plan B para las fuentes que no lo dan.
+**Por qué la regla 4 va antes que la 5.** Cuando la fuente publica el seniority en un campo propio —Get on Board lo da como `locale_key`: `semi_senior`, `senior`— es más confiable que buscar palabras en el título. La regla 5 es el plan B para las fuentes que no lo dan.
 
-Perfil por defecto que se siembra en la migración:
+### La región
+
+Las fuentes hablan vocabularios distintos, así que cada adaptador traduce el suyo a un `Eligibility` (`domain/region.py`): desde qué regiones y desde qué países se puede aplicar. Se guarda al sincronizar, en `job_postings.eligible_regions` y `eligible_countries`; lo crudo sigue en `region_hint` y en el payload. No contradice §0.20: es una traducción de lo que dice la fuente, como `language`, no un valor inventado.
+
+El vocabulario tiene los valores vistos hasta el 11-dic y nada más grueso: `worldwide`, `americas`, `north_america`, `latam`, `central_america`, `south_america`, `europe`, `emea`, `asia`, `africa`, `oceania`. Un país es un país, nunca una región: "USA Only" es `US`.
+
+| Fuente | De dónde sale |
+|---|---|
+| WWR | Si `country` trae banderas, esos países (🇺🇸 → `US`), y `region` se ignora: el 11-dic, 101 de las 557 "Anywhere in the World" listaban países, y su texto decía "Remote, USA". Si no, `region` traducida: "Latin America Only" → `latam`, "USA Only" → `US`… |
+| Get on Board | Según `remote_modality`: `fully_remote` → `worldwide`; `remote_local` → los países de `location_tenants` y las regiones de `location_regions`, que solo vienen pidiéndolos en `expand`; `hybrid` y `no_remote` → los países de `countries`, donde está la oficina |
+
+Una ubicación que el adaptador no conoce deja la elegibilidad en `None`, con un warning, y no parcial: una lista sin ese lugar le escondería la oferta a quien vive ahí. El 11-dic aparecieron dos ids nuevos de Get on Board, `europe` y `south_africa`, en 2 de 1153 ofertas.
+
+El perfil dice dónde está el usuario: `country` (ISO 3166-1 alfa-2, como `EC`) y `regions` (las regiones a las que pertenece, sin `worldwide`). Una oferta pasa si:
+
+- su elegibilidad es `None`: la fuente no dice nada que el adaptador entienda, y esconderla por falta de datos la pierde para siempre;
+- incluye `worldwide`;
+- el país del usuario está entre sus países;
+- o comparte alguna región con el perfil.
+
+El país no implica sus regiones: alguien en Ecuador que no lista `latam` no pasa una oferta "Latin America Only". El perfil las lista todas; para Ecuador, `latam`, `south_america` y `americas` (`south_america`, por Get on Board).
+
+### El perfil sembrado
+
+La migración 004 deja neutro el perfil por defecto, porque el repo es para cualquiera que lo clone (decisión 1):
 
 ```yaml
-name: Backend / Fullstack
-include_keywords: [python, fastapi, django, flask, backend, node, typescript, react, fullstack, full-stack]
-exclude_keywords: [sales, marketing, designer, recruiter, copywriter, customer support, data entry]
-exclude_seniority: [staff, principal, director, "head of", vp, manager, architect, lead,
-                    líder, lider, jefe, gerente, arquitecto, encargado, consultor]
-max_age_days: 30
+name: All postings
+include_keywords: []
+exclude_keywords: []
+exclude_seniority: []
+seniority_levels: []
+languages: null
+max_age_days: 60
+country: null
+regions: []
 ```
 
-**`exclude_seniority` tiene que estar en los dos idiomas.** Get on Board publica en español y una oferta titulada *"Líder Técnico"* que pide 6 años no matchea ninguna palabra en inglés. El mismo problema aparece en WWR, que mezcla ofertas en alemán dentro del feed de programación.
+Solo aplican la frescura y el estado. Los filtros de cada usuario viven en su propia base, y B9 trae el CRUD para editarlos. `max_age_days` pasó de 30 a 60: el 11-dic, con 30 días se iban 290 de las 444 ofertas de Get on Board, todas todavía publicadas.
 
-**Criterio de aceptación:** descarta ≥70% de lo que entra, y ninguna oferta a la que vos aplicarías. Verificarlo a mano una vez sobre ~50 ofertas reales.
+**`exclude_seniority` va en los dos idiomas** si el perfil lo usa: Get on Board publica en español, y una oferta titulada *"Líder Técnico"* que pide 6 años no menciona ninguna palabra en inglés.
+
+**Criterio de aceptación:** con el perfil de quien lo usa, descarta ≥70% de lo que entra y ninguna oferta a la que aplicaría. Medido el 11-dic con el perfil del autor, en su base: de 1153 ofertas abiertas pasaron 165, el 85,7% descartado (93,5% de Get on Board y 81,0% de WWR). Por la primera regla que falla: región 455, seniority en el título 236, frescura 198, palabra buscada 89 y palabra excluida 10. Revisadas a mano 50 descartadas solo por reglas subjetivas: ninguna era aplicable.
 
 ### Dónde corre el filtro
 
@@ -649,22 +681,18 @@ max_age_days: 30
 
 El filtrado corre en el **servidor**, no en el navegador: las reglas ya están en `domain/prefilter.py` con tests, y duplicarlas en TypeScript garantiza que diverjan. Además cada oferta arrastra su `description_md`, que son varios KB — mandar 500 al navegador para mostrar 30 es inútil.
 
-Y **el filtro no se traduce a SQL.** El orden dentro de `list_jobs.py` es:
+Y **el filtro no se traduce a SQL.** El orden dentro de `list_jobs.py`, que construye B9:
 
 ```python
-candidates = repo.open_postings(
-    session,
-    max_age_days=profile.max_age_days,
-    exclude_status=["dismissed"],
-    exclude_applied=True,
-)
-matched = [p for p in candidates if prefilter.matches(p, profile)]
+candidates = repo.open_postings(session, max_age_days=profile.max_age_days)
+now = datetime.now(UTC)
+matched = [p for p in candidates if prefilter.matches(p, profile, now)]
 return paginate(matched, page, size)
 ```
 
-SQL hace lo barato y grueso; las reglas corren en Python sobre ese conjunto. A esta escala (cientos, a lo sumo miles de filas) es instantáneo, y mantiene las reglas en un solo lugar probado en vez de repartidas entre Python y SQL. Si algún día no alcanza, se traducen a SQL — pero no antes de medirlo.
+SQL hace lo barato y grueso; las reglas corren en Python sobre ese conjunto. A esta escala (cientos, a lo sumo miles de filas) es instantáneo, y mantiene las reglas en un solo lugar probado en vez de repartidas entre Python y SQL. El estado y las postulaciones también quedan en el prefiltro (regla 3), así `reasons` explica todo. Si algún día no alcanza, se traducen a SQL — pero no antes de medirlo.
 
-> Ojo con `repo.open_postings`: el corte grueso por `max_age_days` en SQL **no puede** descartar ofertas con `expires_at` futuro, o volvés a ocultar las de WWR con `pubDate` viejo. El filtro SQL es `is_open AND (expires_at > now() OR posted_at > now() - max_age_days)`.
+> Ojo con `repo.open_postings`: el corte grueso por `max_age_days` en SQL **no puede** descartar lo que el prefiltro deja pasar: ofertas con `expires_at` futuro (las de WWR con `pubDate` viejo) ni ofertas sin fechas. El filtro SQL es `is_open AND (expires_at > now() OR (expires_at IS NULL AND (posted_at IS NULL OR posted_at >= now() - max_age_days)))`.
 
 **Nada de esto se persiste.** El filtro se calcula al leer, así que editar un `search_profile` tiene efecto en la consulta siguiente sin reprocesar nada.
 
@@ -882,11 +910,20 @@ Lo que cambió del diseño al implementarlo (detalle en §5):
 *Listo, los seis:* dos corridas seguidas no duplican; `count(job_postings) <= count(job_posting_sources)`; una oferta vista por dos fuentes y dejada de listar por una sigue abierta; una oferta ausente con `expires_at` futuro no se cierra; una corrida fallida no cierra nada; y **una oferta que ninguna fuente lista ya sí se cierra**. Con datos reales (11-dic), siete syncs contra la base de desarrollo: 1148 ofertas (444 de Get on Board, 732 de WWR), la segunda corrida sin nada nuevo ni cerrado, el veto sosteniendo 320 ofertas de WWR ausentes, 40 cerradas y reabiertas en Get on Board, y el corte frenando 403 de 444 ausentes.
 
 **B8 · Prefiltro**
-`prefilter.py` + `domain/region.py` + tests + `GET /api/jobs?profile_id=`.
-*Listo:* descarta ≥70% y, revisado a mano sobre 50 ofertas, no descarta ninguna que aplicarías. Una oferta de WWR con `pubDate` de 88 días pero `expires_at` futuro **pasa** el filtro. Y una `"USA Only"` **no** pasa, mientras que una `"Latin America Only"` sí.
+`domain/region.py`, `domain/prefilter.py`, la elegibilidad en los dos adaptadores y la migración 004, con sus tests. `GET /api/jobs?profile_id=` pasó a B9, que es la API de lectura.
+
+Cambios respecto del plan, todos en §6:
+- El perfil sembrado es neutro (`All postings`) y `max_age_days` vale 60 por defecto: el repo es para cualquiera que lo clone, y los filtros de cada uno viven en su base.
+- `exclude_keywords` se busca solo en el título.
+- La región se resolvió con `country` y `regions` en el perfil y un `Eligibility` en la oferta, con 11 valores en vez de los 7 previstos: `usa` pasó a ser el país `US` y `other` desapareció.
+- La regla 4 necesitó un campo nuevo, `seniority_levels`.
+- `matches` y `reasons` reciben `now`, y `reasons` devuelve `Rejection(rule, detail)`.
+- Una oferta sin idioma detectado no pasa si el perfil define idiomas.
+
+*Listo:* descarta ≥70% y, revisado a mano sobre 50 ofertas, no descarta ninguna que aplicarías. Una oferta de WWR con `pubDate` de 88 días pero `expires_at` futuro **pasa** el filtro. Y una `"USA Only"` **no** pasa para alguien en Ecuador, mientras que una `"Latin America Only"` sí. Medido el 11-dic (§6): 85,7% descartado sobre 1153 ofertas, y ninguna de las 50 revisadas era aplicable.
 
 **B9 · API de lectura**
-`/api/jobs`, `/api/jobs/{id}`, `PATCH` de status, `/api/sync`, search-profiles CRUD.
+`/api/jobs?profile_id=` (la lista de ofertas pasada por el prefiltro, §6), `/api/jobs/{id}`, `PATCH` de status, `/api/sync`, search-profiles CRUD.
 *Listo:* el flujo completo funciona desde `curl` o `/docs`.
 
 **B10 · Pantalla de ofertas**
@@ -962,6 +999,7 @@ Y acá, el primer bloque sin tildar.
 | WWR deja de publicar `expires_at` | Sus ofertas mueren por ausencia, como las de Get on Board: se pierde el veto, no el cierre |
 | Una fuente queda frenada por el corte del 50% en cada corrida | El resumen de `sync()` dice `too_many_missing` para esa fuente, además del warning en el log |
 | Una oferta se cierra antes de su vencimiento y la seguimos mostrando | Asumido. Cuesta un clic; el error inverso cuesta una oferta |
+| Una fuente publica una ubicación que su adaptador no conoce | La elegibilidad queda en `None` y la oferta pasa el filtro de región, con un warning en el log: se agrega el valor a la tabla del adaptador |
 | Get on Board cambia su API pública | Las otras dos siguen; el puerto aísla el daño a un archivo |
 | El parseo de PDF sale mal | Revisión obligatoria antes de guardar; es parte del flujo |
 | El validador bloquea reescrituras legítimas | `tech_aliases.yaml` editable + severidad `warning` para lo dudoso |
@@ -978,6 +1016,7 @@ Cosas asumidas que todavía no se probaron. No bloquean ningún bloque, pero con
 |---|---|---|
 | Que los feeds de WWR listen todo lo activo | Bajar el feed un martes a media mañana: si tampoco entra nada nuevo en las cuatro categorías, está cacheado. Comparar el conteo de la página de categoría contra las 126 de Full-Stack | Si es una ventana, el cierre por ausencia sería peligroso. Hoy lo cubre el veto |
 | Si una oferta cerrada por la empresa sale del feed antes de vencer | `job_posting_sources` lo acumula solo: en un mes se puede comparar la desaparición contra `expires_at` | Decide si vale la pena reintroducir un cierre por ausencia con gracia |
+| Que `fully_remote` de Get on Board admita postulantes de cualquier país | Leer una decena de ofertas `fully_remote` buscando "solo residentes de" en el texto | Hoy cuenta como `worldwide`; si alguna restringe solo en el texto, pasa el filtro sin admitir al usuario |
 | La moneda de `min_salary`/`max_salary` en Get on Board | Buscar una oferta cuya descripción declare el sueldo en dólares y comparar | Hoy `salary_raw` no declara unidad, que es lo honesto |
 | Si Remotive recupera volumen | Un `curl` cada tantos meses mirando `total-job-count` | Con 16 ofertas no entra; con cientos y el puerto hecho, el costo sería un archivo |
 | Las rutas públicas de Greenhouse y Lever | Un `curl` al board de una empresa conocida antes de escribir el adaptador | Es la tercera fuente candidata (§1), y estas rutas cambian |

@@ -69,10 +69,35 @@ syncs on 2026-12-11 against the dev database: 1148 postings (444 Get on
 Board, 732 WWR), a second run with nothing new or closed, and each closing
 rule seen at work with real data.
 
+**B8 · Prefilter — done.** `domain/prefilter.py` (`matches()` and `reasons()`,
+pure, with `now` passed in) runs eight rules over a `StoredPosting` and a
+`SearchProfile` (`domain/entities.py`). `domain/region.py` holds the region
+vocabulary and `Eligibility`, which each adapter maps from its source's own
+fields (Get on Board now expands `location_tenants` and `location_regions`).
+Migration 004 stores eligibility on `job_postings`, adds `country`, `regions`
+and `seniority_levels` to `search_profiles`, and turns the seeded profile into
+a neutral `All postings`: the repo is for anyone who clones it, and each
+user's filters live in their own database. The changes to the plan are under
+B8 in `IMPLEMENTATION.md`. On 2026-12-11, with the author's profile, 85.7% of
+1153 open postings were discarded, and none of 50 reviewed by hand was one
+they would apply to.
+
 ## Next
 
-**B8 · Prefilter.** `domain/prefilter.py`, `domain/region.py`, their tests and
-`GET /api/jobs?profile_id=` (`IMPLEMENTATION.md` §6).
+**B9 · Read API.** `GET /api/jobs?profile_id=` (moved here from B8),
+`/api/jobs/{id}`, `PATCH` of status, `/api/sync` and the search-profiles CRUD
+(`IMPLEMENTATION.md` §8). For the job list (§6, "Dónde corre el filtro"):
+
+- Read open postings with a coarse SQL cut that never drops what the
+  prefilter keeps: `is_open AND (expires_at > now() OR (expires_at IS NULL
+  AND (posted_at IS NULL OR posted_at >= now() - max_age_days)))`.
+- Map each row to `StoredPosting`: `eligibility` from `eligible_regions` and
+  `eligible_countries` (both NULL is None), `applied` from `applications`.
+  Map the profile row to `SearchProfile`: arrays to tuples, `languages` NULL
+  to `()`, `regions` to a frozenset.
+- Run `prefilter.matches(posting, profile, now)` in Python, then paginate.
+  `reasons()` can travel in the response to debug a profile.
+- Without `profile_id`, use the default profile (`is_default`).
 
 ## Pending
 
@@ -158,36 +183,20 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **Runs left `running`.** A sync that dies midway leaves its runs as
   `running` forever. Harmless: closing reads only `ok` runs. Nothing cleans
   them up.
-- **B8 · WWR has four times the postings.** 732 on 2026-12-11 (412 full-stack,
-  44 back-end, 50 front-end, 226 devops) against 184 on 2026-11-14, every one
-  with a future `expires_at`. The numbers under B8 below come from the smaller
-  feed; the "discards ≥70%" criterion should be measured on today's volume.
-  The dev database holds those 1148 postings for the hand review of 50.
-- **B8 · Location on Get on Board.** `remote_zone` was null in every posting,
-  so `region_hint` is just `countries`, which says `Remote` for 214 of 466.
-  Whether a posting is workable comes from `remote_modality`: 252 of the 466
-  were `hybrid` or `no_remote`.
-- **B8 · What the prefilter reads.** `description_md` keeps URLs written as
-  link text. The WWR adapter drops the `To apply: <url>` trailer, but 82 of 133
-  full-stack descriptions still carry a URL, 75 of them in the
-  `URL: <company site>` header, so a keyword can match inside one. html2text
-  also turns `&lt;` into a literal `<`.
-- **B8 · `<region>` alone misleads.** 20 of 184 WWR postings on 2026-11-14 said
-  `Anywhere in the World` in `region` but restricted `country`, mostly to the
-  USA. `country` and `state` are in the payload, and §6 puts the region
-  mapping in each adapter, where the payload is. `state` looks like the
-  company's headquarters (`Hovedstaden`, `Telangana`); not verified.
-  `EMEA Only` is a region value too.
-- **B8 · Spanish seniority words.** §6 lists `líder`, `lider`, `jefe`,
-  `gerente`, `arquitecto`, `encargado` and `consultor` in the default
-  `exclude_seniority`, but migration 001 seeds only the 8 English words, and
-  `test_seed_has_the_three_sources_and_the_default_profile` asserts those.
-  Update both in a migration.
-- **B8 · Postings without a language.** `detect()` returns None when no
-  stopword list reaches 5% of the words (1 of 184 WWR postings, in German).
-  Decide what rule 8 of the prefilter does with a None language when the
-  profile sets `languages`, and what the resume defaults to (§0.7). Portuguese
+- **Resume language for a posting without one.** `detect()` returns None
+  when no stopword list reaches 5% of the words (1 of 1153 postings on
+  2026-12-11, in German). The prefilter drops it when the profile sets
+  `languages`; what the resume defaults to (§0.7) is still open. Portuguese
   still comes out `'es'`: it shares `de`, `que` and `para`.
+- **Unknown Get on Board locations.** On 2026-12-11 two postings named ids
+  the adapter's tables lack: the region `europe` and the country
+  `south_africa`. They pass the region rule with eligibility None, and every
+  sync logs a warning for each. Adding them is one entry each in
+  `_REGION_IDS` (`europe`) and `_COUNTRY_CODES` (`ZA`), with a test.
+- **What the prefilter does not filter.** `search_profiles.source_slugs` is
+  not read yet (B9 can apply it in SQL, over the sightings). There is no
+  "remote only" filter for whoever lives in the country of a hybrid posting,
+  and no filter by city.
 - **B9 · Session policy.** `get_session()` never commits; uncommitted work is
   rolled back on close. `sync()` commits on its own, several times, so
   `POST /api/sync` must not wrap it in a transaction. For the other use cases,

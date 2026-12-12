@@ -104,7 +104,8 @@ def test_seed_has_the_three_sources_and_the_default_profile(empty_database: URL)
         default_profiles = conn.execute(
             text(
                 "SELECT name, include_keywords, exclude_keywords, exclude_seniority,"
-                " languages, max_age_days, source_slugs"
+                " seniority_levels, languages, max_age_days, source_slugs, country,"
+                " regions"
                 " FROM search_profiles WHERE is_default"
             )
         ).all()
@@ -116,45 +117,10 @@ def test_seed_has_the_three_sources_and_the_default_profile(empty_database: URL)
         # v1 (IMPLEMENTATION.md §1).
         ("remotive", "Remotive", False, 2),
     ]
-    # The default profile of IMPLEMENTATION.md §6.
+    # Neutral since 004 (IMPLEMENTATION.md §6): whoever clones the repo sees
+    # every open posting until they write their own filters.
     assert default_profiles == [
-        (
-            "Backend / Fullstack",
-            [
-                "python",
-                "fastapi",
-                "django",
-                "flask",
-                "backend",
-                "node",
-                "typescript",
-                "react",
-                "fullstack",
-                "full-stack",
-            ],
-            [
-                "sales",
-                "marketing",
-                "designer",
-                "recruiter",
-                "copywriter",
-                "customer support",
-                "data entry",
-            ],
-            [
-                "staff",
-                "principal",
-                "director",
-                "head of",
-                "vp",
-                "manager",
-                "architect",
-                "lead",
-            ],
-            None,
-            30,
-            None,
-        )
+        ("All postings", [], [], [], [], None, 60, None, None, [])
     ]
 
 

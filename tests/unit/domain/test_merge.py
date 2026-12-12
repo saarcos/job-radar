@@ -5,11 +5,13 @@ import pytest
 
 from jobradar.domain.entities import JobData
 from jobradar.domain.merge import merge_by_priority
+from jobradar.domain.region import WORLDWIDE, Eligibility
 
 PRIORITY = {"getonboard": 0, "weworkremotely": 1}
 
 POSTED = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 EXPIRES = datetime(2026, 12, 31, 17, 0, 25, tzinfo=UTC)
+CHILE = Eligibility(countries=frozenset({"CL"}))
 
 
 def getonboard(**fields) -> JobData:
@@ -19,6 +21,7 @@ def getonboard(**fields) -> JobData:
         url="https://www.getonbrd.com/jobs/acme-backend",
         description_md="Descripción de Get on Board",
         region_hint="Remote",
+        eligibility=CHILE,
         remote_modality="fully_remote",
         salary_raw="3000 - 4000",
         posted_at=POSTED,
@@ -39,6 +42,7 @@ def weworkremotely(**fields) -> JobData:
         url="https://weworkremotely.com/remote-jobs/acme-backend-engineer",
         description_md="We Work Remotely description",
         region_hint="Anywhere in the World",
+        eligibility=WORLDWIDE,
         remote_modality=None,
         salary_raw=None,
         posted_at=datetime(2026, 11, 2, 9, 0, tzinfo=UTC),
@@ -79,6 +83,18 @@ def test_sparse_fields_take_the_first_non_null_value_by_priority():
     assert merged.seniority_hint == "senior"
     assert merged.remote_modality == "fully_remote"
     assert merged.salary_raw == "3000 - 4000"
+
+
+# Where applicants may be travels with region_hint, not with the description:
+# it is whatever the first source that says it says.
+@pytest.mark.parametrize(
+    ("best", "expected"),
+    [(getonboard(), CHILE), (getonboard(eligibility=None), WORLDWIDE)],
+)
+def test_eligibility_comes_from_the_first_source_that_declares_it(best, expected):
+    [merged] = merge_by_priority([best, weworkremotely()], PRIORITY)
+
+    assert merged.eligibility == expected
 
 
 def test_a_sparse_field_no_source_publishes_stays_none():

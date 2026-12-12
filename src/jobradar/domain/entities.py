@@ -1,9 +1,13 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from jobradar.domain import normalize
 from jobradar.domain.language import Language
+from jobradar.domain.region import Eligibility, Region
+
+# What the user did with a posting; the CHECK on job_postings.status.
+Status = Literal["new", "seen", "dismissed"]
 
 
 @dataclass(frozen=True)
@@ -37,6 +41,8 @@ class JobData:
         url: Link to the posting on the source.
         description_md: Description as markdown.
         region_hint: Where applicants may be, in the source's words.
+        eligibility: Where applicants may be, mapped by the adapter from
+            the source's own fields; None if they say nothing it knows.
         remote_modality: Remote policy as the source's own value.
         salary_raw: Salary as text, not parsed; no currency unless the source
             states one.
@@ -54,6 +60,7 @@ class JobData:
     url: str
     description_md: str | None
     region_hint: str | None
+    eligibility: Eligibility | None
     remote_modality: str | None
     salary_raw: str | None
     posted_at: datetime | None
@@ -68,3 +75,66 @@ class JobData:
     @property
     def canonical_key(self) -> str:
         return normalize.canonical_key(self.company, self.title)
+
+
+@dataclass(frozen=True)
+class SearchProfile:
+    """The filters of a saved search, as the prefilter reads them.
+
+    An empty tuple turns its rule off; it never means that nothing passes.
+
+    Attributes:
+        include_keywords: A posting must mention one of them in its title or
+            description.
+        exclude_keywords: A posting whose title mentions any of them is left
+            out. Not the description: a developer posting says "you will work
+            with the marketing team".
+        exclude_seniority: A posting whose title mentions any of them is left
+            out.
+        seniority_levels: Accepted values of seniority_hint, in the source's
+            own words ('semi_senior').
+        languages: Accepted posting languages.
+        max_age_days: A posting without an expiry date published longer ago
+            than this is left out.
+        country: Where the user lives, as an ISO 3166-1 alpha-2 code; None if
+            the profile does not say.
+        regions: The regions the user belongs to.
+    """
+
+    include_keywords: tuple[str, ...]
+    exclude_keywords: tuple[str, ...]
+    exclude_seniority: tuple[str, ...]
+    seniority_levels: tuple[str, ...]
+    languages: tuple[Language, ...]
+    max_age_days: int
+    country: str | None
+    regions: frozenset[Region]
+
+
+@dataclass(frozen=True)
+class StoredPosting:
+    """A stored posting, with what the user did with it.
+
+    Attributes:
+        id: The posting's id in job_postings.
+        title: Title as the source wrote it.
+        description_md: Description as markdown.
+        posted_at: When the source published it.
+        expires_at: Until when the posting runs; None if no source says.
+        eligibility: Where applicants may be; None if no source says.
+        seniority_hint: Seniority as the source's own value.
+        language: Language of the posting; None if it was not detected.
+        status: What the user did with it.
+        applied: Whether the user has an application for it.
+    """
+
+    id: int
+    title: str
+    description_md: str | None
+    posted_at: datetime | None
+    expires_at: datetime | None
+    eligibility: Eligibility | None
+    seniority_hint: str | None
+    language: Language | None
+    status: Status
+    applied: bool

@@ -17,6 +17,8 @@ SPARSE_FIELDS = (
     "salary_raw",
     "applications_count",
     "region_hint",
+    # Travels with region_hint, not with the description.
+    "eligibility",
 )
 
 
