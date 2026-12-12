@@ -2,6 +2,7 @@ import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     ColumnElement,
@@ -20,11 +21,8 @@ from sqlalchemy.orm import Session
 from jobradar.adapters.persistence.models import JobPostingRow, JobPostingSourceRow
 from jobradar.domain.entities import JobData, RawJob
 
-# What a sync overwrites on a posting it has seen before: everything the
-# sources say. Not status, which the user sets, nor first_seen_at. The posting
-# reflects the best source that listed it in the latest sync that listed it
-# (IMPLEMENTATION.md §5).
-_REFRESHED = (
+# The fields of JobData stored as they are, one column each.
+_AS_IS = (
     "company",
     "title",
     "url",
@@ -38,6 +36,11 @@ _REFRESHED = (
     "posted_at",
     "expires_at",
 )
+# What a sync overwrites on a posting it has seen before: everything the
+# sources say. Not status, which the user sets, nor first_seen_at. The posting
+# reflects the best source that listed it in the latest sync that listed it
+# (IMPLEMENTATION.md §5).
+_REFRESHED = (*_AS_IS, "eligible_regions", "eligible_countries")
 
 
 def upsert_postings(
@@ -54,13 +57,7 @@ def upsert_postings(
     """
     if not jobs:
         return {}, 0
-    rows = insert(JobPostingRow).values(
-        [
-            {"canonical_key": job.canonical_key}
-            | {column: getattr(job, column) for column in _REFRESHED}
-            for job in jobs
-        ]
-    )
+    rows = insert(JobPostingRow).values([_columns(job) for job in jobs])
     statement = rows.on_conflict_do_update(
         index_elements=[JobPostingRow.canonical_key],
         set_={column: rows.excluded[column] for column in _REFRESHED}
@@ -78,6 +75,19 @@ def upsert_postings(
         key_to_id[key] = posting_id
         new += is_new
     return key_to_id, new
+
+
+def _columns(job: JobData) -> dict[str, Any]:
+    eligibility = job.eligibility
+    # Both NULL when unknown, as the CHECK requires. Sorted, so the same
+    # eligibility is always stored the same way.
+    regions = None if eligibility is None else sorted(eligibility.regions)
+    countries = None if eligibility is None else sorted(eligibility.countries)
+    return (
+        {"canonical_key": job.canonical_key}
+        | {column: getattr(job, column) for column in _AS_IS}
+        | {"eligible_regions": regions, "eligible_countries": countries}
+    )
 
 
 def save_sightings(

@@ -19,6 +19,7 @@ from jobradar.adapters.persistence.models import (
 )
 from jobradar.application.sync_jobs import SourceSummary, sync
 from jobradar.domain.entities import JobData
+from jobradar.domain.region import WORLDWIDE, Eligibility
 from tests.fakes import FakeSource
 
 EXPIRES = datetime(2026, 12, 31, 17, 0, 25, tzinfo=UTC)
@@ -143,6 +144,34 @@ def test_sparse_fields_are_refreshed_on_every_run(session: Session):
 
     [posting] = postings(session)
     assert posting.applications_count == 7
+
+
+def test_eligibility_is_stored_and_refreshed_on_every_run(session: Session):
+    residents = Eligibility(
+        regions=frozenset({"central_america"}), countries=frozenset({"PE", "EC"})
+    )
+
+    sync(session, [getonboard(("1", job(eligibility=residents)))])
+    [stored] = postings(session)
+    assert (stored.eligible_regions, stored.eligible_countries) == (
+        ["central_america"],
+        ["EC", "PE"],
+    )
+
+    sync(session, [getonboard(("1", job(eligibility=WORLDWIDE)))])
+    [refreshed] = postings(session)
+    # An empty list, not NULL: the source does say, and says no country.
+    assert (refreshed.eligible_regions, refreshed.eligible_countries) == (
+        ["worldwide"],
+        [],
+    )
+
+
+def test_unknown_eligibility_is_stored_as_null(session: Session):
+    sync(session, [getonboard(("1", job(eligibility=None)))])
+
+    [posting] = postings(session)
+    assert (posting.eligible_regions, posting.eligible_countries) == (None, None)
 
 
 def test_a_repeated_external_id_keeps_the_first_listing(session: Session):

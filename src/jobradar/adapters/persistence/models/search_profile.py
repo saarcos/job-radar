@@ -1,28 +1,46 @@
-from sqlalchemy import Identity, Index, text
+from sqlalchemy import CheckConstraint, Identity, Index, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jobradar.adapters.persistence.models.base import Base
+from jobradar.domain.region import REGIONS
+
+# The regions a user can belong to, built from domain.region.Region. Not
+# 'worldwide': a posting open to anywhere passes every profile anyway.
+_REGIONS = ", ".join(f"'{region}'" for region in REGIONS if region != "worldwide")
 
 
 class SearchProfileRow(Base):
     """A saved set of filters for the posting list.
 
-    The filters run when postings are read, and nothing they decide is
-    stored, so editing a profile takes effect on the next query.
+    The filters run when postings are read (domain/prefilter.py), and nothing
+    they decide is stored, so editing a profile takes effect on the next
+    query. An empty list turns its rule off; it never means that nothing
+    passes.
 
     Attributes:
         id: Surrogate key.
         name: Display name.
         include_keywords: A posting must mention at least one of them in its
             title or description.
-        exclude_keywords: A posting that mentions any of them in its title or
-            description is left out.
+        exclude_keywords: A posting whose title mentions any of them is left
+            out.
         exclude_seniority: A posting whose title mentions any of them is left
             out.
-        languages: Accepted posting languages ('es', 'en'); None accepts any.
-        max_age_days: Postings published longer ago than this are left out.
+        seniority_levels: Accepted values of job_postings.seniority_hint, in
+            the source's own words ('semi_senior'); a posting without one is
+            kept.
+        languages: Accepted posting languages ('es', 'en'); None or empty
+            accepts any.
+        max_age_days: A posting without an expiry date published longer ago
+            than this is left out.
         source_slugs: Only postings from these sources, by sources.slug; None
             means every source. Plain text: an array cannot have a foreign key.
+            Not read by the prefilter yet.
+        country: Where the user lives, as an ISO 3166-1 alpha-2 code ('EC');
+            None if the profile does not say.
+        regions: The regions the user belongs to, as values of
+            domain.region.Region. A country does not imply its regions: the
+            profile lists them.
         is_default: Whether this is the profile used when none is chosen.
     """
 
@@ -31,6 +49,8 @@ class SearchProfileRow(Base):
         # At most one default profile. Partial: rows with is_default = false
         # are not in the index, so any number of them can exist.
         Index(None, "is_default", unique=True, postgresql_where=text("is_default")),
+        CheckConstraint("country ~ '^[A-Z]{2}$'", name="country"),
+        CheckConstraint(f"regions <@ ARRAY[{_REGIONS}]", name="regions"),
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
@@ -38,7 +58,10 @@ class SearchProfileRow(Base):
     include_keywords: Mapped[list[str]]
     exclude_keywords: Mapped[list[str]]
     exclude_seniority: Mapped[list[str]]
+    seniority_levels: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
     languages: Mapped[list[str] | None]
-    max_age_days: Mapped[int] = mapped_column(server_default=text("30"))
+    max_age_days: Mapped[int] = mapped_column(server_default=text("60"))
     source_slugs: Mapped[list[str] | None]
+    country: Mapped[str | None]
+    regions: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
     is_default: Mapped[bool] = mapped_column(server_default=text("false"))
