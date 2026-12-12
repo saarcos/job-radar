@@ -82,22 +82,38 @@ B8 in `IMPLEMENTATION.md`. On 2026-12-11, with the author's profile, 85.7% of
 1153 open postings were discarded, and none of 50 reviewed by hand was one
 they would apply to.
 
+**B9 · Read API — done.** `GET /api/jobs` (a profile's postings, paginated),
+`GET` and `PATCH /api/jobs/{id}`, `POST /api/sync`, `GET /api/sync/runs` and
+the CRUD of `/api/search-profiles`, with no migration. Use cases live in
+`application/` and commit by themselves; they raise the classes of
+`application/errors.py`, which `api/main.py` turns into 404, 409 and 422.
+`api/schemas.py` holds every body the API receives and returns, except the
+sync summary. What was decided on the way is under B9 in `IMPLEMENTATION.md`:
+`matches()` stops at the first failing rule (2 s to 0.4 s per page), one sync
+at a time through an advisory lock, and always exactly one default profile.
+Checked on 2026-12-12 with `curl` against the container, real syncs included.
+
 ## Next
 
-**B9 · Read API.** `GET /api/jobs?profile_id=` (moved here from B8),
-`/api/jobs/{id}`, `PATCH` of status, `/api/sync` and the search-profiles CRUD
-(`IMPLEMENTATION.md` §8). For the job list (§6, "Dónde corre el filtro"):
+**B10 · Postings screen.** Vite, React, TypeScript, TanStack Query and
+react-router in `web/`, and a `frontend` job in `ci.yml` (`IMPLEMENTATION.md`
+§9). What the API leaves to the screen:
 
-- Read open postings with a coarse SQL cut that never drops what the
-  prefilter keeps: `is_open AND (expires_at > now() OR (expires_at IS NULL
-  AND (posted_at IS NULL OR posted_at >= now() - max_age_days)))`.
-- Map each row to `StoredPosting`: `eligibility` from `eligible_regions` and
-  `eligible_countries` (both NULL is None), `applied` from `applications`.
-  Map the profile row to `SearchProfile`: arrays to tuples, `languages` NULL
-  to `()`, `regions` to a frozenset.
-- Run `prefilter.matches(posting, profile, now)` in Python, then paginate.
-  `reasons()` can travel in the response to debug a profile.
-- Without `profile_id`, use the default profile (`is_default`).
+- The API sends no CORS headers: proxy `/api` to port 8000 from Vite's
+  development server, so the browser sees one origin.
+- Opening a posting does not mark it as seen; the screen sends the `PATCH`.
+- `POST /api/sync` answers when the sync is done, about 8 s later. 409 means
+  another one is running. A source that failed comes as `run_status: "failed"`
+  inside a 200.
+- `PUT /api/search-profiles/{id}` replaces the whole profile: send every
+  field, `is_default` included, or the ones left out go back to neutral.
+- `seniority_levels` is the one field of a profile the API does not check:
+  `semi-senior` instead of `semi_senior` hides every posting with that level.
+  Offer the values as options instead of free text. Seen on 2026-12-12:
+  `no_experience`, `junior`, `semi_senior`, `senior` and `expert`, only from
+  Get on Board.
+- The list does not say why a posting was left out. `prefilter.reasons()`
+  does, if the screen needs it.
 
 ## Pending
 
@@ -180,9 +196,6 @@ Decisions deferred to later blocks, and things worth knowing before them:
   constructor keywords nor the dicts given to `insert(...).values()`, which is
   what the upserts in `repositories/postings.py` use. There, only the CHECK
   constraint stops a value other than `'es'` or `'en'`.
-- **Runs left `running`.** A sync that dies midway leaves its runs as
-  `running` forever. Harmless: closing reads only `ok` runs. Nothing cleans
-  them up.
 - **Resume language for a posting without one.** `detect()` returns None
   when no stopword list reaches 5% of the words (1 of 1153 postings on
   2026-12-11, in German). The prefilter drops it when the profile sets
@@ -193,27 +206,15 @@ Decisions deferred to later blocks, and things worth knowing before them:
   `south_africa`. They pass the region rule with eligibility None, and every
   sync logs a warning for each. Adding them is one entry each in
   `_REGION_IDS` (`europe`) and `_COUNTRY_CODES` (`ZA`), with a test.
-- **What the prefilter does not filter.** `search_profiles.source_slugs` is
-  not read yet (B9 can apply it in SQL, over the sightings). There is no
-  "remote only" filter for whoever lives in the country of a hybrid posting,
-  and no filter by city.
-- **B9 · Session policy.** `get_session()` never commits; uncommitted work is
-  rolled back on close. `sync()` commits on its own, several times, so
-  `POST /api/sync` must not wrap it in a transaction. For the other use cases,
-  decide whether to commit once per request or explicitly in each one, and
-  whether `get_sessionmaker()` needs `expire_on_commit=False`.
-- **B9 · Two syncs at once.** Nothing stops two `POST /api/sync` (a double
-  click) from running together; their transactions would interleave closings.
-  A Postgres advisory lock (`pg_try_advisory_lock`) around `sync()` would
-  refuse the second one.
-- **B9/B20 · A renamed posting starts over.** When a source renames a
-  posting, the old posting is closed as an orphan and the new one starts as
-  `new`: the `status` the user set and an application stay on the old one.
-  Decide whether to carry them over before status (B9) and applications (B20)
-  can be written. `SyncSummary.orphans_closed` counts how often it happens.
-- **B9 · Changing the default profile.** A partial unique index allows a single
-  row with `is_default = true`: unset the current default before setting the
-  new one, in the same transaction.
+- **What the prefilter does not filter.** There is no "remote only" filter for
+  whoever lives in the country of a hybrid posting, and no filter by city.
+- **B20 · A renamed posting starts over.** When a source renames a posting,
+  the old posting is closed as an orphan and the new one starts as `new`. B9
+  decided not to carry the status over: a dismissed posting that comes back
+  costs a click, and carrying it over would hide an opening that really
+  changed. An application stays on the old posting too: decide that before
+  applications can be written. `SyncSummary.orphans_closed` counts how often
+  it happens; none so far.
 - **B10 · `.dockerignore`.** It is a denylist: add `web/node_modules` (and any
   other frontend build output) when `web/` appears.
 - **B11 · `applications.resume_version_id`.** It has no foreign key until

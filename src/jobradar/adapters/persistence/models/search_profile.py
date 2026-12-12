@@ -1,8 +1,10 @@
-from sqlalchemy import CheckConstraint, Identity, Index, text
+from sqlalchemy import CheckConstraint, Identity, Index, Text, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jobradar.adapters.persistence.models.base import Base
-from jobradar.domain.region import REGIONS
+from jobradar.domain.language import Language
+from jobradar.domain.region import REGIONS, Region
 
 # The regions a user can belong to, built from domain.region.Region. Not
 # 'worldwide': a posting open to anywhere passes every profile anyway.
@@ -35,7 +37,7 @@ class SearchProfileRow(Base):
             than this is left out.
         source_slugs: Only postings from these sources, by sources.slug; None
             means every source. Plain text: an array cannot have a foreign key.
-            Not read by the prefilter yet.
+            Applied in SQL when postings are listed, not by the prefilter.
         country: Where the user lives, as an ISO 3166-1 alpha-2 code ('EC');
             None if the profile does not say.
         regions: The regions the user belongs to, as values of
@@ -59,9 +61,12 @@ class SearchProfileRow(Base):
     exclude_keywords: Mapped[list[str]]
     exclude_seniority: Mapped[list[str]]
     seniority_levels: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
-    languages: Mapped[list[str] | None]
+    # Language and Region for mypy, text for Postgres: see JobPostingRow.language.
+    languages: Mapped[list[Language] | None] = mapped_column(ARRAY(Text))
     max_age_days: Mapped[int] = mapped_column(server_default=text("60"))
     source_slugs: Mapped[list[str] | None]
     country: Mapped[str | None]
-    regions: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
+    regions: Mapped[list[Region]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
     is_default: Mapped[bool] = mapped_column(server_default=text("false"))

@@ -2,15 +2,18 @@ import re
 from collections.abc import Iterator
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL, Engine, make_url, text
+from sqlalchemy import URL, Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
+from jobradar.adapters.persistence.db import CONNECT_TIMEOUT_SECONDS, get_session
+from jobradar.api.dependencies import job_sources
+from jobradar.api.main import app
 from tests.integration.database import (
     PROJECT_ROOT,
     alembic,
-    engine_for,
     recreate_database,
 )
 
@@ -49,26 +52,59 @@ def sync_engine(test_database_url: URL) -> Iterator[Engine]:
     url = test_database_url.set(database=name.removesuffix("_test") + "_sync_test")
     recreate_database(url)
     alembic(url, "upgrade", "head")
-    engine = engine_for(url)
+    # With a pool, like the app and unlike engine_for(): nothing drops this
+    # database while the tests run, and a new connection per transaction piles
+    # up closed ports on Windows until one fails with "Address already in use".
+    engine = create_engine(
+        url, connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS}
+    )
     yield engine
     engine.dispose()
 
 
 @pytest.fixture
 def session(sync_engine: Engine) -> Iterator[Session]:
-    """A session on the sync database, emptied of postings and runs.
+    """A session on the sync database, as the migrations leave it: no postings
+    nor runs, and only the seeded search profile.
 
     Emptied with TRUNCATE, not by rolling back a transaction around the test:
     inside one transaction now() never moves, and the sync relies on each of
-    its transactions getting a later now() than the one before. The seeded
-    sources and search profiles stay.
+    its transactions getting a later now() than the one before.
     """
     with sync_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE job_postings, job_posting_sources, sync_runs, applications"
-                " RESTART IDENTITY"
+                "TRUNCATE job_postings, job_posting_sources, sync_runs, applications,"
+                " search_profiles RESTART IDENTITY"
+            )
+        )
+        # What migrations 001 and 004 seed.
+        conn.execute(
+            text(
+                "INSERT INTO search_profiles (name, include_keywords,"
+                " exclude_keywords, exclude_seniority, is_default)"
+                " VALUES ('All postings', '{}', '{}', '{}', true)"
             )
         )
     with Session(sync_engine) as session:
         yield session
+
+
+@pytest.fixture
+def client(sync_engine: Engine, session: Session) -> Iterator[TestClient]:
+    """The API on the sync database, emptied by the session fixture.
+
+    Each request gets its own session, as in production: a test sees only what
+    a request committed, and a request only what the test committed. There are
+    no sources unless the test overrides job_sources, so a sync never reaches
+    the real ones.
+    """
+
+    def get_test_session() -> Iterator[Session]:
+        with Session(sync_engine) as request_session:
+            yield request_session
+
+    app.dependency_overrides[get_session] = get_test_session
+    app.dependency_overrides[job_sources] = lambda: ()
+    yield TestClient(app)
+    app.dependency_overrides.clear()

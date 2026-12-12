@@ -15,12 +15,17 @@ from jobradar.adapters.persistence.repositories.postings import (
     upsert_postings,
 )
 from jobradar.adapters.persistence.repositories.sync_runs import (
+    SyncRun,
     enabled_sources,
+    fail_interrupted_runs,
     fail_run,
     finish_run,
     last_successful_start,
+    latest_runs,
     start_run,
+    sync_lock,
 )
+from jobradar.application.errors import ConflictError
 from jobradar.domain.entities import JobData, RawJob
 from jobradar.domain.merge import merge_by_priority
 from jobradar.ports.job_source import JobSource
@@ -30,6 +35,9 @@ logger = logging.getLogger(__name__)
 # More than this share of a source's open sightings missing at once most likely
 # means the source changed its format, not that half its postings closed.
 MAX_MISSING_SHARE = 0.5
+
+# Ten syncs of two sources: enough to see when each last worked.
+RECENT_RUNS = 20
 
 Closing = Literal["evaluated", "never_succeeded", "too_many_missing"]
 
@@ -106,11 +114,30 @@ def sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
     in one transaction: storing what they brought, then closing the postings
     no source lists anymore (IMPLEMENTATION.md §5).
 
+    Only one sync runs at a time: two at once would each close postings while
+    the other is still storing them.
+
     Args:
         session: Nothing pending in it is kept apart from the sync's commits.
         sources: The adapters to run; one whose slug is not an enabled row of
             sources is skipped.
+
+    Raises:
+        ConflictError: Another sync is running; this one did nothing.
     """
+    with sync_lock(session) as acquired:
+        if not acquired:
+            raise ConflictError("a sync is already running")
+        fail_interrupted_runs(session)
+        session.commit()
+        return _sync(session, sources)
+
+
+def recent_runs(session: Session) -> list[SyncRun]:
+    return latest_runs(session, RECENT_RUNS)
+
+
+def _sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
     # Plain values: the rows expire on every commit below.
     enabled = {row.slug: (row.id, row.priority) for row in enabled_sources(session)}
     priority = {slug: rank for slug, (_, rank) in enabled.items()}
