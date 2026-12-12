@@ -1,2 +1,27 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
+
+/* A radar scope: deep teal around, the postings on pale glass, and amber only
+   for what asks for attention, a new posting or the Sync button. */
+@theme {
+  --color-scope: #12343b;
+  --color-scope-light: #1f4d56;
+  --color-sweep: #3f8089;
+  --color-blip: #ffc145;
+  --color-blip-edge: #b97f0a;
+  --color-pane: #eef4f4;
+  --color-hover: #e0eaea;
+  --color-ink: #17292d;
+  --color-muted: #50676c;
+  --color-danger: #a3291d;
+  --color-failure: #ffb4a8;
+}
+
+@layer base {
+  body {
+    @apply bg-white text-[15px] text-ink;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-sweep;
+  }
+}

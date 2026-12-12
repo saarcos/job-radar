@@ -1,11 +1,191 @@
-import { render, screen } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
-import { expect, test } from 'vitest'
+import { onlineManager } from '@tanstack/react-query'
+import { screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { routes } from '../routes'
+import { FakeApi, hoursAgo, posting, profile, run } from '../test/fakeApi'
+import { renderScreen } from '../test/renderScreen'
 
-test('the screen opens at the root address', async () => {
-  render(<RouterProvider router={createMemoryRouter(routes)} />)
+let api: FakeApi
 
-  expect(await screen.findByRole('heading', { name: 'Job Radar' })).toBeDefined()
+beforeEach(() => {
+  api = new FakeApi()
+})
+
+/** The text of each row of the list, once it has loaded. */
+async function rows(): Promise<(string | null)[]> {
+  const list = await screen.findByRole('list', { name: 'Postings' })
+  return within(list)
+    .getAllByRole('link')
+    .map((link) => link.textContent)
+}
+
+describe('the list', () => {
+  test('shows what identifies each posting, and which are new', async () => {
+    api.jobs = [
+      posting({
+        id: 1,
+        title: 'Backend Engineer',
+        company: 'Acme',
+        region_hint: 'Anywhere in the World',
+        posted_at: hoursAgo(50),
+      }),
+      posting({ id: 2, title: 'Data Engineer', company: 'Globex', status: 'seen' }),
+    ]
+    renderScreen()
+
+    const [first, second] = await rows()
+
+    for (const text of ['New', 'Backend Engineer', 'Acme', 'Anywhere in the World', '2 d']) {
+      expect(first).toContain(text)
+    }
+    expect(second).not.toContain('New')
+    expect(screen.getByText('2 postings')).toBeDefined()
+  })
+
+  test('asks for every posting at once', async () => {
+    renderScreen()
+
+    await waitFor(() => expect(api.requests).toContain('GET /api/jobs?size=2000'))
+  })
+
+  test('says when there are more than it shows', async () => {
+    api.jobs = [posting({ id: 1 })]
+    api.total = 2310
+    renderScreen()
+
+    expect(await screen.findByText('Showing 1 of 2310 postings')).toBeDefined()
+  })
+
+  test('says that nothing matches', async () => {
+    renderScreen()
+
+    expect(await screen.findByText('No postings match this profile.')).toBeDefined()
+  })
+
+  test('invites to sync when nothing was ever fetched', async () => {
+    api.runs = []
+    renderScreen()
+
+    expect(await screen.findByText('No postings yet. Press Sync to fetch them.')).toBeDefined()
+    expect(screen.getByText('Never synced')).toBeDefined()
+  })
+
+  test('shows why it could not load', async () => {
+    renderScreen('/?profile=9')
+
+    expect(await screen.findByText('Search profile 9 not found')).toBeDefined()
+  })
+
+  test('says that the API is down', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+    renderScreen()
+
+    expect(await screen.findByText('The API does not answer')).toBeDefined()
+  })
+
+  describe('with no internet connection', () => {
+    beforeEach(() => onlineManager.setOnline(false))
+    afterEach(() => onlineManager.setOnline(true))
+
+    test('loads all the same: the API is on this machine', async () => {
+      api.jobs = [posting({ id: 1 })]
+      renderScreen()
+
+      expect(await rows()).toHaveLength(1)
+    })
+  })
+})
+
+describe('the filters', () => {
+  beforeEach(() => {
+    api.profiles = [profile(1, 'All postings', true), profile(2, 'Backend')]
+    api.jobs = [
+      posting({ id: 1, title: 'New one' }),
+      posting({ id: 2, title: 'Seen one', status: 'seen' }),
+      posting({ id: 3, title: 'Dismissed one', status: 'dismissed' }),
+    ]
+    api.shownBy = { 2: [2, 3] }
+  })
+
+  test('start on the default profile, without the dismissed postings', async () => {
+    renderScreen()
+
+    expect(await rows()).toHaveLength(2)
+    const selector = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Profile' })
+    expect(selector.selectedOptions[0]?.text).toBe('All postings')
+    expect(screen.getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  test('go to the address', async () => {
+    const { user, currentAddress } = renderScreen()
+    await rows()
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), 'Backend')
+    await user.click(screen.getByRole('link', { name: 'Dismissed' }))
+
+    expect(currentAddress()).toBe('/?profile=2&status=dismissed')
+    await waitFor(async () => expect((await rows())[0]).toContain('Dismissed one'))
+  })
+
+  test('come from the address, so that reloading keeps them', async () => {
+    renderScreen('/?profile=2&status=seen')
+
+    const [only, ...rest] = await rows()
+
+    expect(only).toContain('Seen one')
+    expect(rest).toEqual([])
+    const selector = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Profile' })
+    expect(selector.selectedOptions[0]?.text).toBe('Backend')
+    expect(screen.getByRole('link', { name: 'Seen' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  test('ignore an address that makes no sense', async () => {
+    renderScreen('/?profile=mine&status=lost')
+
+    expect(await rows()).toHaveLength(2)
+  })
+})
+
+describe('syncing', () => {
+  test('disables the button, then shows what changed and the new postings', async () => {
+    let finish = () => {}
+    api.sync = async () => {
+      await new Promise<void>((resolve) => (finish = resolve))
+      api.jobs = [posting({ id: 1, title: 'Just fetched' })]
+      return { body: api.summary({ new_postings: 24, closed_postings: 1, orphans_closed: 2 }) }
+    }
+    const { user } = renderScreen()
+    await screen.findByText('Synced 2 h ago')
+
+    await user.click(screen.getByRole('button', { name: 'Sync' }))
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Syncing' })
+    expect(button.disabled).toBe(true)
+    finish()
+
+    // Closed and renamed postings are the same to whoever reads the list.
+    expect(await screen.findByText('24 new, 3 closed')).toBeDefined()
+    expect((await rows())[0]).toContain('Just fetched')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sync' }).disabled).toBe(false)
+  })
+
+  test('says when another sync is running', async () => {
+    api.sync = () => ({ status: 409, body: { detail: 'a sync is already running' } })
+    const { user } = renderScreen()
+
+    await user.click(screen.getByRole('button', { name: 'Sync' }))
+
+    expect(await screen.findByText('A sync is already running')).toBeDefined()
+  })
+
+  test('names the sources whose latest run failed, also after reloading', async () => {
+    api.runs = [
+      run('getonboard', { status: 'failed', error: 'TimeoutError: timed out' }),
+      run('weworkremotely'),
+      run('weworkremotely', { status: 'failed', error: 'an older failure' }),
+    ]
+    renderScreen()
+
+    expect(await screen.findByText('Get on Board failed: TimeoutError: timed out')).toBeDefined()
+    expect(screen.queryByText(/We Work Remotely failed/)).toBeNull()
+  })
 })

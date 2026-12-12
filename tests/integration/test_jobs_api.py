@@ -242,7 +242,11 @@ def test_pages_split_the_list_without_repeating(client, session):
     ]
 
 
-@pytest.mark.parametrize("params", [{"size": 201}, {"size": 0}, {"page": 0}])
+def test_the_screen_can_ask_for_the_whole_list_at_once(client):
+    assert client.get("/api/jobs", params={"size": 2000}).status_code == 200
+
+
+@pytest.mark.parametrize("params", [{"size": 2001}, {"size": 0}, {"page": 0}])
 def test_a_page_out_of_range_is_a_422(client, params):
     assert client.get("/api/jobs", params=params).status_code == 422
 
