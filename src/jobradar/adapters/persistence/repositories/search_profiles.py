@@ -1,8 +1,14 @@
-from sqlalchemy import select
+from collections.abc import Iterable
+
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import SearchProfileRow
+from jobradar.adapters.persistence.models import SearchProfileRow, SourceRow
 from jobradar.domain.entities import SearchProfile
+
+
+def all_profiles(session: Session) -> list[SearchProfileRow]:
+    return list(session.scalars(select(SearchProfileRow).order_by(SearchProfileRow.id)))
 
 
 def get_profile(session: Session, profile_id: int) -> SearchProfileRow | None:
@@ -11,6 +17,25 @@ def get_profile(session: Session, profile_id: int) -> SearchProfileRow | None:
 
 def default_profile(session: Session) -> SearchProfileRow | None:
     return session.scalar(select(SearchProfileRow).where(SearchProfileRow.is_default))
+
+
+def unset_default(session: Session) -> None:
+    """Leave no default profile, so that another one can become it.
+
+    A statement and not an attribute change: it has to reach Postgres before
+    the new default does, since the unique index allows a single one at any
+    moment, and the ORM orders pending changes by id.
+    """
+    session.execute(
+        update(SearchProfileRow)
+        .where(SearchProfileRow.is_default)
+        .values(is_default=False)
+    )
+
+
+def unknown_sources(session: Session, slugs: Iterable[str]) -> list[str]:
+    """The slugs that are no row of sources, sorted."""
+    return sorted(set(slugs) - set(session.scalars(select(SourceRow.slug))))
 
 
 def to_search_profile(row: SearchProfileRow) -> SearchProfile:

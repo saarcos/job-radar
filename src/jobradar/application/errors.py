@@ -11,3 +11,7 @@ class NotFoundError(Exception):
 
 class ConflictError(Exception):
     """What the caller asked for does not fit the current state."""
+
+
+class InvalidProfileError(Exception):
+    """The search profile refers to something that does not exist."""

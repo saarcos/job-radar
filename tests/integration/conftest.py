@@ -64,21 +64,28 @@ def sync_engine(test_database_url: URL) -> Iterator[Engine]:
 
 @pytest.fixture
 def session(sync_engine: Engine) -> Iterator[Session]:
-    """A session on the sync database, emptied of postings and runs.
+    """A session on the sync database, as the migrations leave it: no postings
+    nor runs, and only the seeded search profile.
 
     Emptied with TRUNCATE, not by rolling back a transaction around the test:
     inside one transaction now() never moves, and the sync relies on each of
-    its transactions getting a later now() than the one before. The seeded
-    sources and default search profile stay.
+    its transactions getting a later now() than the one before.
     """
     with sync_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE job_postings, job_posting_sources, sync_runs, applications"
-                " RESTART IDENTITY"
+                "TRUNCATE job_postings, job_posting_sources, sync_runs, applications,"
+                " search_profiles RESTART IDENTITY"
             )
         )
-        conn.execute(text("DELETE FROM search_profiles WHERE NOT is_default"))
+        # What migrations 001 and 004 seed.
+        conn.execute(
+            text(
+                "INSERT INTO search_profiles (name, include_keywords,"
+                " exclude_keywords, exclude_seniority, is_default)"
+                " VALUES ('All postings', '{}', '{}', '{}', true)"
+            )
+        )
     with Session(sync_engine) as session:
         yield session
 

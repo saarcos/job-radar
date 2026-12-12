@@ -3,18 +3,15 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import SearchProfileRow
 from jobradar.adapters.persistence.repositories.posting_queries import (
     open_postings,
     sightings_by_posting,
 )
 from jobradar.adapters.persistence.repositories.search_profiles import (
-    default_profile,
-    get_profile,
     to_search_profile,
 )
-from jobradar.application.errors import NotFoundError
 from jobradar.application.job_detail import Job
+from jobradar.application.search_profiles import find_default_profile, find_profile
 from jobradar.domain import prefilter
 from jobradar.domain.entities import Status
 
@@ -56,7 +53,10 @@ def list_jobs(
     Raises:
         NotFoundError: There is no such profile, or no default one.
     """
-    row = _profile(session, profile_id)
+    if profile_id is None:
+        row = find_default_profile(session)
+    else:
+        row = find_profile(session, profile_id)
     profile = to_search_profile(row)
     now = datetime.now(UTC)
     ignore: tuple[prefilter.Rule, ...] = ("status",) if status == "dismissed" else ()
@@ -78,15 +78,3 @@ def list_jobs(
         jobs=[Job(posting, sightings.get(posting.id, [])) for posting in shown],
         total=len(matched),
     )
-
-
-def _profile(session: Session, profile_id: int | None) -> SearchProfileRow:
-    if profile_id is None:
-        row = default_profile(session)
-        missing = "no default search profile"
-    else:
-        row = get_profile(session, profile_id)
-        missing = f"search profile {profile_id} not found"
-    if row is None:
-        raise NotFoundError(missing)
-    return row

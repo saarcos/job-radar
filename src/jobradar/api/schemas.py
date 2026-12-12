@@ -1,14 +1,21 @@
 """What the API receives and returns."""
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 from jobradar.application.job_detail import Job
 from jobradar.application.list_jobs import JobPage
 from jobradar.domain.entities import Status
 from jobradar.domain.language import Language
+from jobradar.domain.region import Region
 
 
 # What the list and the detail both copy from the stored posting.
@@ -104,6 +111,59 @@ class SyncRunOut(BaseModel):
     finished_at: datetime | None
     postings_seen: int
     error: str | None
+
+
+Word = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class SearchProfileIn(BaseModel):
+    """A whole search profile: a field left out takes its neutral value.
+
+    Strict on purpose. A wrong value here raises nothing when postings are
+    filtered; it just hides or shows the wrong ones. seniority_levels is the
+    exception: they are the sources' own words, with no closed list to check.
+    """
+
+    # A misspelled field would otherwise be dropped, and its rule left off.
+    model_config = ConfigDict(extra="forbid")
+
+    name: Word
+    include_keywords: list[Word] = []
+    exclude_keywords: list[Word] = []
+    exclude_seniority: list[Word] = []
+    seniority_levels: list[Word] = []
+    languages: list[Language] | None = None
+    max_age_days: Annotated[int, Field(ge=1, le=3650)] = 60
+    source_slugs: list[str] | None = None
+    country: Annotated[str, StringConstraints(pattern="^[A-Z]{2}$")] | None = None
+    regions: list[Region] = []
+    is_default: bool = False
+
+    @field_validator("regions")
+    @classmethod
+    def _where_a_user_can_be(cls, regions: list[Region]) -> list[Region]:
+        if "worldwide" in regions:
+            raise ValueError("a user is not in 'worldwide': leave regions empty")
+        return regions
+
+
+class SearchProfileOut(BaseModel):
+    """A stored profile. Nothing is checked: it shows whatever is stored."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    include_keywords: list[str]
+    exclude_keywords: list[str]
+    exclude_seniority: list[str]
+    seniority_levels: list[str]
+    languages: list[str] | None
+    max_age_days: int
+    source_slugs: list[str] | None
+    country: str | None
+    regions: list[str]
+    is_default: bool
 
 
 # Once each, in the order of the sightings: best source first.
