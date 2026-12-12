@@ -9,20 +9,22 @@ It runs entirely on your machine with Docker Compose: no deployment, no auth.
 ## Requirements
 
 - Docker with Compose v2 (Docker Desktop on Windows and macOS).
-- [uv](https://docs.astral.sh/uv/), only to run the app or the checks outside
-  Docker. It installs Python 3.12 by itself if needed.
+- Only to run the app or the checks outside Docker:
+  [uv](https://docs.astral.sh/uv/), which installs Python 3.12 by itself if
+  needed, and [Node 24](https://nodejs.org/) for the web app.
 
 ## Run it
 
 ```bash
 cp .env.example .env
 docker compose up -d
-curl localhost:8000/api/health    # {"status":"ok"}
 ```
 
+Open http://localhost:8000 and press **Sync** to fetch the postings.
+
 `docker compose up -d` returns as soon as the containers start. The API needs a
-couple of seconds more, because migrations run first, so a `curl` right after it
-may fail. Interactive API docs: http://localhost:8000/docs.
+couple of seconds more, because migrations run first: if the page does not load,
+try again. Interactive API docs: http://localhost:8000/docs.
 
 On every start the `api` container runs `alembic upgrade head` and only then
 starts uvicorn. Postgres data lives in the named volume `jobradar_pgdata`:
@@ -32,8 +34,9 @@ Both services listen on localhost only: the API on port 8000, Postgres on port 5
 
 ## Use the API
 
-There is no screen yet; everything works from `curl` or from the interactive
-docs.
+Everything on the screen works from `curl` too, or from the interactive docs.
+Search profiles can only be created there: the screen picks one, but cannot edit
+it yet.
 
 ```bash
 # Fetch every source. Answers when it is done, about 10 seconds later.
@@ -73,6 +76,18 @@ inside Docker, `docker-compose.yml` overrides it with `db:5432`. If the `api`
 container is running it already holds port 8000, so stop it first with
 `docker compose stop api`.
 
+The web app has its own server, which reloads as you edit and sends `/api` to
+port 8000. With the API running, in Docker or on the host:
+
+```bash
+cd web
+npm ci
+npm run dev    # http://localhost:5173
+```
+
+Its types are generated from the API. After changing a route or a schema, run
+`npm run gen:api` in `web/` and commit both files it writes.
+
 ## Checks
 
 ```bash
@@ -80,6 +95,12 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy
 uv run pytest
+
+cd web
+npm run typecheck
+npm run lint
+npm test
+npm run build
 ```
 
 Unit tests (`tests/unit/`) need neither the network nor a database.

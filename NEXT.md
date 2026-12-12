@@ -93,44 +93,64 @@ sync summary. What was decided on the way is under B9 in `IMPLEMENTATION.md`:
 at a time through an advisory lock, and always exactly one default profile.
 Checked on 2026-12-12 with `curl` against the container, real syncs included.
 
+**B10 · Postings screen — done.** `web/` (Vite, React, TypeScript, TanStack
+Query, react-router, Tailwind), built into the Docker image and served by the
+API at http://localhost:8000. It lists a profile's postings by status, opens
+one next to the list, marks it as seen, dismisses it with undo, and runs a
+sync. The types come from the API's own contract, and the `frontend` job fails
+if they are out of date. What was decided on the way is under B10 in
+`IMPLEMENTATION.md`. Checked on 2026-12-12 in a browser against the container:
+the whole flow, a real sync with a second one refused, and a dismissal with
+the API stopped.
+
 ## Next
 
-**B10 · Postings screen.** Vite, React, TypeScript, TanStack Query and
-react-router in `web/`, and a `frontend` job in `ci.yml` (`IMPLEMENTATION.md`
-§9). What the API leaves to the screen:
+**B11 · Facts schema.** The tables of §2.2 in `IMPLEMENTATION.md`, in migration
+005, with no endpoints yet (B12). Before writing it:
 
-- The API sends no CORS headers: proxy `/api` to port 8000 from Vite's
-  development server, so the browser sees one origin.
-- Opening a posting does not mark it as seen; the screen sends the `PATCH`.
-- `POST /api/sync` answers when the sync is done, about 8 s later. 409 means
-  another one is running. A source that failed comes as `run_status: "failed"`
-  inside a 200.
-- `PUT /api/search-profiles/{id}` replaces the whole profile: send every
-  field, `is_default` included, or the ones left out go back to neutral.
-- `seniority_levels` is the one field of a profile the API does not check:
-  `semi-senior` instead of `semi_senior` hides every posting with that level.
-  Offer the values as options instead of free text. Seen on 2026-12-12:
-  `no_experience`, `junior`, `semi_senior`, `senior` and `expert`, only from
-  Get on Board.
-- The list does not say why a posting was left out. `prefilter.reasons()`
-  does, if the screen needs it.
+- `applications.resume_version_id` gets its foreign key here (see Pending).
+- `check (id = 1)` on `profile` needs a `name=`, like every `CheckConstraint`.
 
 ## Pending
 
 Decisions deferred to later blocks, and things worth knowing before them:
 
 - **Pinned CI versions are bumped by hand.** Actions are pinned to commit
-  SHAs (`checkout` v7.0.1, `setup-uv` v10.3.3). Get a new tag's SHA with
+  SHAs (`checkout` v7.0.1, `setup-uv` v10.3.3, `setup-node` v7.2.0). Get a new tag's SHA with
   `git ls-remote --tags <repo-url> refs/tags/<tag>` and change the SHA and its
   `# vX.Y.Z` comment together. uv 0.11.13 is pinned in the Dockerfile and in
-  `ci.yml`: bump both together. The runner is `ubuntu-24.04`, moved only on
-  purpose. A `.github/dependabot.yml` for `github-actions` could automate the
+  `ci.yml`: bump both together. Node is the major version of
+  `web/.node-version`, and the `web` stage of the Dockerfile repeats it. The
+  runner is `ubuntu-24.04`, moved only on purpose. A `.github/dependabot.yml` for `github-actions` could automate the
   SHA bumps; not decided.
-- **The required check is the job id.** Renaming the `backend` job leaves
-  every PR waiting for a check that never reports; change the ruleset with it.
-- **B10 · `frontend` job.** Add it to the ruleset's required checks as well. A
-  check only shows up in the ruleset picker after it has run once, so open the
-  PR first and edit the ruleset after.
+- **The required check is the job id.** Renaming the `backend` or `frontend`
+  job leaves every PR waiting for a check that never reports; change the
+  ruleset with it.
+- **`frontend` is not a required check yet.** Add it to the ruleset. A check
+  only shows up in the ruleset picker after it has run once, so open B10's PR
+  first and edit the ruleset after.
+- **After changing the API, run `npm run gen:api` in `web/`.** It rewrites
+  `openapi.json` and `schema.d.ts`; commit both. `openapi-typescript` runs
+  through `npx`, with its own TypeScript 5.9: it cannot be installed next to
+  TypeScript 7.
+- **Before B21 · Profile editor.** The screen only picks a profile. `PUT
+  /api/search-profiles/{id}` replaces it whole: send every field, `is_default`
+  included, or the ones left out go back to neutral. `seniority_levels` is the
+  one field the API does not check, and `semi-senior` instead of `semi_senior`
+  hides every posting with that level: offer the values as options. Seen on
+  2026-12-12: `no_experience`, `junior`, `semi_senior`, `senior` and `expert`,
+  only from Get on Board.
+- **Why a posting was left out.** The screen does not say it.
+  `prefilter.reasons()` does, if it is ever needed.
+- **Stray asterisks in descriptions.** `to_markdown()` leaves `**Who we are **`
+  when the space is inside the `<strong>`, and `** **` when there is nothing
+  else in it. Markdown does not read either as bold, so the screen shows the
+  asterisks: 398 of 1177 open postings on 2026-12-12, 372 of them from WWR.
+  The fix belongs in `domain/html_text.py`; the next sync rewrites the stored
+  descriptions.
+- **Markdown pasted into Get on Board.** In 6 postings on 2026-12-12 the text
+  has `## ` and ` - ` but no line breaks, so a whole section becomes one
+  heading. It already comes like that from the source.
 - **Testing the ruleset.** GitHub accepts a direct push to `main` of a commit
   that is the head of an open PR meeting every rule, and marks that PR as
   merged: that is how B2 reached `main`. To test that direct pushes are
@@ -215,8 +235,6 @@ Decisions deferred to later blocks, and things worth knowing before them:
   changed. An application stays on the old posting too: decide that before
   applications can be written. `SyncSummary.orphans_closed` counts how often
   it happens; none so far.
-- **B10 · `.dockerignore`.** It is a denylist: add `web/node_modules` (and any
-  other frontend build output) when `web/` appears.
 - **B11 · `applications.resume_version_id`.** It has no foreign key until
   `resume_versions` exists. Add the constraint in the B11 migration and
   `ForeignKey("resume_versions.id")` in `models/application.py` together, or

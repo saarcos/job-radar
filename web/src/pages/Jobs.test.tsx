@@ -1,5 +1,5 @@
-import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { focusManager, onlineManager } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { FakeApi, hoursAgo, posting, profile, run } from '../test/fakeApi'
@@ -152,6 +152,7 @@ describe('syncing', () => {
     api.sync = async () => {
       await new Promise<void>((resolve) => (finish = resolve))
       api.jobs = [posting({ id: 1, title: 'Just fetched' })]
+      api.runs = [run('getonboard', { finished_at: hoursAgo(0) })]
       return { body: api.summary({ new_postings: 24, closed_postings: 1, orphans_closed: 2 }) }
     }
     const { user } = renderScreen()
@@ -163,7 +164,7 @@ describe('syncing', () => {
     finish()
 
     // Closed and renamed postings are the same to whoever reads the list.
-    expect(await screen.findByText('24 new, 3 closed')).toBeDefined()
+    expect(await screen.findByText('Synced just now: 24 new, 3 closed')).toBeDefined()
     expect((await rows())[0]).toContain('Just fetched')
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sync' }).disabled).toBe(false)
   })
@@ -175,6 +176,41 @@ describe('syncing', () => {
     await user.click(screen.getByRole('button', { name: 'Sync' }))
 
     expect(await screen.findByText('A sync is already running')).toBeDefined()
+  })
+
+  describe('after coming back to the window', () => {
+    afterEach(() => focusManager.setFocused(undefined))
+
+    function comeBack() {
+      act(() => focusManager.setFocused(false))
+      act(() => focusManager.setFocused(true))
+    }
+
+    test('does not say that another sync is running once it ended', async () => {
+      api.sync = () => ({ status: 409, body: { detail: 'a sync is already running' } })
+      const { user } = renderScreen()
+      await user.click(screen.getByRole('button', { name: 'Sync' }))
+      await screen.findByText('A sync is already running')
+
+      api.runs = [run('getonboard', { finished_at: new Date(Date.now() + 5).toISOString() })]
+      comeBack()
+
+      expect(await screen.findByText('Synced just now')).toBeDefined()
+    })
+
+    test('says how old the last result is', async () => {
+      const { user } = renderScreen()
+      await screen.findByText('Synced 2 h ago')
+      api.runs = [run('getonboard', { finished_at: hoursAgo(0) })]
+      await user.click(screen.getByRole('button', { name: 'Sync' }))
+      await screen.findByText('Synced just now: 0 new, 0 closed')
+
+      // Three hours later, as far as the screen can tell.
+      api.runs = [run('getonboard', { finished_at: hoursAgo(3) })]
+      comeBack()
+
+      expect(await screen.findByText('Synced 3 h ago: 0 new, 0 closed')).toBeDefined()
+    })
   })
 
   test('names the sources whose latest run failed, also after reloading', async () => {

@@ -7,16 +7,21 @@ export function SyncButton({ sync }: { sync: ReturnType<typeof useSync> }) {
   const runs = useRuns()
   const latest = latestPerSource(runs.data ?? [])
   const failed = latest.filter((run) => run.status === 'failed')
+  const last = latest
+    .flatMap((run) => run.finished_at ?? [])
+    .sort()
+    .at(-1)
+  // "A sync is already running" is true until that one ends.
+  const outdated = last !== undefined && Date.parse(last) > sync.submittedAt
 
   return (
     <div className="ml-auto text-right">
       <div className="flex items-center justify-end gap-3">
         <p role="status" className="text-white/75">
-          {sync.error
+          {sync.error && !outdated
             ? messageOf(sync.error)
-            : sync.data
-              ? changes(sync.data)
-              : runs.data && lastSync(latest, runs.dataUpdatedAt)}
+            : runs.data && lastSync(last, runs.dataUpdatedAt)}
+          {sync.data && `: ${changes(sync.data)}`}
         </p>
         <button
           type="button"
@@ -45,10 +50,10 @@ function latestPerSource(runs: SyncRun[]): SyncRun[] {
   return [...latest.values()]
 }
 
-function lastSync(latest: SyncRun[], now: number): string {
-  const finished = latest.flatMap((run) => run.finished_at ?? []).sort()
-  const last = finished.at(-1)
-  return last ? `Synced ${age(last, now)} ago` : 'Never synced'
+function lastSync(last: string | undefined, now: number): string {
+  if (last === undefined) return 'Never synced'
+  if (now - Date.parse(last) < 60_000) return 'Synced just now'
+  return `Synced ${age(last, now)} ago`
 }
 
 function changes({ new_postings, closed_postings, orphans_closed }: SyncSummary): string {
