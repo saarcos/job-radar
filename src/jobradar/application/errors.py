@@ -7,3 +7,7 @@ status code and sends the message as the response's detail.
 
 class NotFoundError(Exception):
     """What the caller named does not exist."""
+
+
+class ConflictError(Exception):
+    """What the caller asked for does not fit the current state."""

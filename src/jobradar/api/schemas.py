@@ -1,7 +1,7 @@
 """What the API receives and returns."""
 
 from datetime import datetime
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict
 
@@ -82,6 +82,28 @@ class JobDetailOut(_PostingDetailOut):
         posting = _PostingDetailOut.model_validate(job.posting)
         sightings = [SightingOut.model_validate(s) for s in job.sightings]
         return cls(**dict(posting), sources=_sources(job), sightings=sightings)
+
+
+class JobStatusIn(BaseModel):
+    """What the user did with a posting. 'new' is not here: only a sync sets it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["seen", "dismissed"]
+
+
+class SyncRunOut(BaseModel):
+    """One attempt to fetch one source."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    source: str
+    status: Literal["running", "ok", "failed"]
+    started_at: datetime
+    finished_at: datetime | None
+    postings_seen: int
+    error: str | None
 
 
 # Once each, in the order of the sightings: best source first.

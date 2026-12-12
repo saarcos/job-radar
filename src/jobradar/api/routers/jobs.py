@@ -3,8 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from jobradar.api.dependencies import DbSession
-from jobradar.api.schemas import JobDetailOut, JobPageOut
-from jobradar.application.job_detail import get_job
+from jobradar.api.schemas import JobDetailOut, JobPageOut, JobStatusIn
+from jobradar.application.job_detail import get_job, set_status
 from jobradar.application.list_jobs import list_jobs
 from jobradar.domain.entities import Status
 
@@ -33,3 +33,9 @@ def read_jobs(
 def read_job(session: DbSession, job_id: int) -> JobDetailOut:
     """One posting, open or closed. Reading it does not mark it as seen."""
     return JobDetailOut.of(get_job(session, job_id))
+
+
+@router.patch("/{job_id}")
+def mark_job(session: DbSession, job_id: int, body: JobStatusIn) -> JobDetailOut:
+    """Mark a posting as seen or dismissed; `seen` undoes a dismissal."""
+    return JobDetailOut.of(set_status(session, job_id, body.status))

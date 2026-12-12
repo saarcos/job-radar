@@ -1,4 +1,4 @@
-"""GET /api/jobs and /api/jobs/{id}, against a real Postgres.
+"""GET /api/jobs, and GET and PATCH /api/jobs/{id}, against a real Postgres.
 
 Dates are relative to the real clock: the list compares them with now().
 """
@@ -346,6 +346,50 @@ def test_opening_the_detail_does_not_mark_it_as_seen(client, session):
 
 def test_an_unknown_posting_is_a_404(client):
     response = client.get("/api/jobs/999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "posting 999 not found"}
+
+
+# Marking
+
+
+@pytest.mark.parametrize("status", ["seen", "dismissed"])
+def test_marking_a_posting_stores_its_status(client, session, status):
+    posting = add_posting(session, "Backend Engineer")
+
+    response = client.patch(f"/api/jobs/{posting}", json={"status": status})
+
+    assert response.status_code == 200
+    assert response.json()["status"] == status
+    # Another request, with another session: the change was committed.
+    assert client.get(f"/api/jobs/{posting}").json()["status"] == status
+
+
+def test_dismissing_a_posting_can_be_undone(client, session):
+    posting = add_posting(session, "Backend Engineer")
+
+    client.patch(f"/api/jobs/{posting}", json={"status": "dismissed"})
+    hidden = titles(client)
+    client.patch(f"/api/jobs/{posting}", json={"status": "seen"})
+
+    assert hidden == []
+    assert titles(client) == ["Backend Engineer"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"status": "new"}, {"status": "applied"}, {}, {"status": "seen", "title": "x"}],
+)
+def test_only_a_known_status_can_be_set(client, session, body):
+    posting = add_posting(session, "Backend Engineer")
+
+    assert client.patch(f"/api/jobs/{posting}", json=body).status_code == 422
+    assert client.get(f"/api/jobs/{posting}").json()["status"] == "new"
+
+
+def test_marking_an_unknown_posting_is_a_404(client):
+    response = client.patch("/api/jobs/999", json={"status": "seen"})
 
     assert response.status_code == 404
     assert response.json() == {"detail": "posting 999 not found"}
