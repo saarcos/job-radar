@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
@@ -31,3 +33,22 @@ def conflict(request: Request, error: ConflictError) -> JSONResponse:
 @app.exception_handler(InvalidProfileError)
 def invalid_profile(request: Request, error: InvalidProfileError) -> JSONResponse:
     return JSONResponse({"detail": str(error)}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+def serve_web(app: FastAPI, dist: Path) -> None:
+    """Serve the compiled screen, if there is one, next to the API.
+
+    Any address that is neither the API's nor a file gets index.html: those
+    like /jobs/665 exist only in the browser, where React Router reads them.
+
+    Args:
+        dist: What `npm run build` leaves in web/. In the Docker image it is
+            always there; on the host usually not, because Vite serves the
+            screen and sends /api here.
+    """
+    if dist.is_dir():
+        app.frontend("/", directory=dist, fallback="index.html")
+
+
+# Relative to where uvicorn starts: the root of the repo, or /app in the image.
+serve_web(app, Path("web/dist"))

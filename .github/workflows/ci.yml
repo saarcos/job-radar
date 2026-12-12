@@ -77,3 +77,34 @@ jobs:
       # WHERE clauses; tests/integration/test_migrations.py covers those.
       - run: uv run alembic check
       - run: uv run pytest
+
+  # Also a required check: renaming it has the same consequence as above.
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Fails if package-lock.json is out of date with package.json.
+      - run: npm ci
+      # openapi.json is checked against the API by pytest, in the backend job;
+      # here, that the types were generated from it. Together, a change in the
+      # API that the screen does not know about cannot be merged.
+      - run: npm run gen:types && git diff --exit-code -- src/api/schema.d.ts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
