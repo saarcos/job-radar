@@ -30,6 +30,33 @@ starts uvicorn. Postgres data lives in the named volume `jobradar_pgdata`:
 
 Both services listen on localhost only: the API on port 8000, Postgres on port 5433.
 
+## Use the API
+
+There is no screen yet; everything works from `curl` or from the interactive
+docs.
+
+```bash
+# Fetch every source. Answers when it is done, about 10 seconds later.
+curl -X POST localhost:8000/api/sync
+
+# The default profile shows everything but old postings and the ones you dismiss.
+curl "localhost:8000/api/jobs?size=10"
+
+# Your own filters: postings that someone in Ecuador can apply to and mention Python.
+# The answer has the id of the profile; here, 2.
+curl -X POST localhost:8000/api/search-profiles \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Mine", "country": "EC", "regions": ["latam", "south_america", "americas"], "include_keywords": ["python"]}'
+curl "localhost:8000/api/jobs?profile_id=2"
+
+# Hide a posting, and list the hidden ones.
+curl -X PATCH localhost:8000/api/jobs/1 \
+  -H "Content-Type: application/json" -d '{"status": "dismissed"}'
+curl "localhost:8000/api/jobs?status=dismissed"
+```
+
+A profile does not deduce your regions from your country: list them all.
+
 ## Develop on the host
 
 Run only Postgres in Docker and the API on your machine, with auto-reload:

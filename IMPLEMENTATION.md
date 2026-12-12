@@ -182,7 +182,7 @@ search_profiles
   seniority_levels  text[] default '{}' -- valores de seniority_hint aceptados
   languages         text[] null
   max_age_days      int default 60 -- solo aplica a ofertas sin expires_at (§6)
-  source_slugs      text[] null    -- null = todas; el prefiltro todavía no lo lee
+  source_slugs      text[] null    -- null o vacía = todas; se aplica en SQL, no en el prefiltro (§6)
   country           text null check -- ISO 3166-1 alfa-2: dónde vive el usuario
   regions           text[] default '{}' check -- a qué regiones pertenece (domain.region.Region, sin 'worldwide')
   is_default        bool default false
@@ -320,6 +320,9 @@ job-radar/
 │   ├── application/              # casos de uso; orquestan, no deciden reglas
 │   │   ├── sync_jobs.py
 │   │   ├── list_jobs.py
+│   │   ├── job_detail.py         # get_job(), set_status()
+│   │   ├── search_profiles.py    # CRUD; siempre hay exactamente un perfil por defecto
+│   │   ├── errors.py             # NotFoundError, ConflictError…; api/main.py los traduce a HTTP
 │   │   ├── import_facts.py
 │   │   └── generate_resume.py
 │   ├── adapters/
@@ -331,7 +334,7 @@ job-radar/
 │   │   ├── main.py               # crea la app y monta los routers bajo /api
 │   │   ├── dependencies.py       # cablea adapters → routers; los routers no importan adapters/
 │   │   ├── schemas.py            # Pydantic de request/response
-│   │   └── routers/{health,jobs,facts,resumes,sync,applications}.py
+│   │   └── routers/{health,jobs,sync,search_profiles,facts,resumes,applications}.py
 │   └── cli.py                    # typer: sync, generate, export
 ├── tests/
 │   ├── fixtures/
@@ -496,6 +499,10 @@ def sync(session, sources: Sequence[JobSource]) -> SyncSummary:
 
 **El upsert y el cierre no compiten**, porque operan sobre conjuntos disjuntos: el upsert toca solo lo que vino en este sync (y por eso `is_open = true, closed_at = null` es correcto — una oferta republicada se reabre), y el cierre toca solo lo que no vino.
 
+**Una sync a la vez (B9).** `sync()` toma un advisory lock de Postgres (`sync_lock`, en `repositories/sync_runs.py`) y, si está ocupado, lanza `ConflictError` sin tocar nada: con dos a la vez, cada una cerraría ofertas mientras la otra todavía guarda. El lock vive en una conexión propia, con una transacción abierta mientras dura la sync. En la sesión de la sync no sirve: cada commit devuelve su conexión al pool con el lock puesto, y otra sync que la reciba lo vuelve a tomar. Si el proceso muere, Postgres lo suelta solo.
+
+**Corridas colgadas.** Una sync que muere a la mitad deja sus corridas en `running`. Con el lock tomado no hay otra viva, así que la siguiente las pasa a `failed` con el error `interrupted: a later sync found it still running`.
+
 ### Dedupe y merge
 
 El merge corre **una vez con todas las fuentes juntas**, en `domain/merge.py`: `merge_by_priority(jobs, priority)` es pura y devuelve una oferta por `canonical_key`. La prioridad sale de `sources.priority`, que es única, y no de un diccionario en el código, que se desincronizaría de la tabla.
@@ -585,7 +592,7 @@ Una corrida fallida no cambia nada acá: su fuente se juzga por su última corri
 
 **El corte del 50% cuenta solo ofertas abiertas.** Los avistamientos de ofertas ya cerradas quedan viejos para siempre; contándolos, se acumulan, y en unas semanas cualquier fuente pasaría el 50% en todas las corridas y no cerraría nada más, con un warning como único rastro. Con 5 corridas de Get on Board que listan `A B`, `A B C D`, `C D E`, `D E F` y `E F G`, la regla vieja veía 4 de 7 avistamientos viejos en la quinta y no cerraba D; la nueva ve 1 de 4 abiertos y la cierra (`test_postings_closed_earlier_do_not_trip_the_cut`). Mientras dura un cambio de formato el corte sigue frenando: esas ofertas no se cierran, así que siguen contando.
 
-**Huérfanas.** Si una fuente cambia la empresa o el título de un aviso, la clave cambia: se crea otra oferta y el avistamiento (mismo `external_id`) pasa a apuntar a ella. La vieja queda sin avistamientos, y como el SQL de arriba exige al menos uno, quedaría abierta para siempre. `close_orphans` cierra las ofertas abiertas sin ningún avistamiento. Solo esas: una que conserve un avistamiento de otra fuente sigue abierta. La vacante sigue visible como la oferta nueva; lo que queda en la vieja es el `status` que hayas marcado y una postulación (pendiente en `NEXT.md`). Si el título vuelve al original, la vieja se reabre y se cierra la nueva.
+**Huérfanas.** Si una fuente cambia la empresa o el título de un aviso, la clave cambia: se crea otra oferta y el avistamiento (mismo `external_id`) pasa a apuntar a ella. La vieja queda sin avistamientos, y como el SQL de arriba exige al menos uno, quedaría abierta para siempre. `close_orphans` cierra las ofertas abiertas sin ningún avistamiento. Solo esas: una que conserve un avistamiento de otra fuente sigue abierta. La vacante sigue visible como la oferta nueva; lo que queda en la vieja es el `status` que hayas marcado y una postulación. El `status` no se hereda (B9): una descartada que reaparece cuesta un clic, y heredarlo escondería un puesto que cambió de verdad. La postulación se decide en B20. Si el título vuelve al original, la vieja se reabre y se cierra la nueva.
 
 **Por qué el veto por `expires_at`.** Si los feeds de WWR resultaran ser una ventana y no un listado completo, cerrar por ausencia ocultaría ofertas vivas **en silencio**. El veto cuesta una condición y hace que esa hipótesis —la única sin verificar de §1— deje de ser peligrosa. El precio es que una oferta que la empresa cierra antes de tiempo sobrevive hasta su fecha de vencimiento: un clic de más, contra una oferta perdida. Errores asimétricos, se elige el barato.
 
@@ -604,11 +611,11 @@ Una corrida fallida no cambia nada acá: su fuente se juzga por su última corri
 `domain/prefilter.py`, funciones puras, **sin LLM**. Decide qué ofertas abiertas le muestra un perfil de búsqueda.
 
 ```python
-def matches(posting: StoredPosting, profile: SearchProfile, now: datetime) -> bool
+def matches(posting: StoredPosting, profile: SearchProfile, now: datetime, *, ignore: Collection[Rule] = ()) -> bool
 def reasons(posting: StoredPosting, profile: SearchProfile, now: datetime) -> list[Rejection]
 ```
 
-`now` entra como argumento para que las reglas sigan siendo puras. `reasons` devuelve como mucho un `Rejection(rule, detail)` por regla, en el orden de abajo, con lo que hizo fallar a la oferta (`posted 75 days ago`, `open to CA, US`, `manager`): es lo que se lee para revisar un perfil. `matches` es `not reasons(...)`. `SearchProfile` y `StoredPosting` viven en `domain/entities.py`.
+`now` entra como argumento para que las reglas sigan siendo puras. `reasons` devuelve como mucho un `Rejection(rule, detail)` por regla, en el orden de abajo, con lo que hizo fallar a la oferta (`posted 75 days ago`, `open to CA, US`, `manager`): es lo que se lee para revisar un perfil. `matches` evalúa las mismas reglas pero corta en la primera que falla, y no cuenta las de `ignore`. `SearchProfile` y `StoredPosting` viven en `domain/entities.py`.
 
 Reglas, en orden:
 
@@ -669,7 +676,7 @@ country: null
 regions: []
 ```
 
-Solo aplican la frescura y el estado. Los filtros de cada usuario viven en su propia base, y B9 trae el CRUD para editarlos. `max_age_days` pasó de 30 a 60: el 11-dic, con 30 días se iban 290 de las 444 ofertas de Get on Board, todas todavía publicadas.
+Solo aplican la frescura y el estado. Los filtros de cada usuario viven en su propia base y se editan con el CRUD de `/api/search-profiles`. `max_age_days` pasó de 30 a 60: el 11-dic, con 30 días se iban 290 de las 444 ofertas de Get on Board, todas todavía publicadas.
 
 **`exclude_seniority` va en los dos idiomas** si el perfil lo usa: Get on Board publica en español, y una oferta titulada *"Líder Técnico"* que pide 6 años no menciona ninguna palabra en inglés.
 
@@ -681,18 +688,23 @@ Solo aplican la frescura y el estado. Los filtros de cada usuario viven en su pr
 
 El filtrado corre en el **servidor**, no en el navegador: las reglas ya están en `domain/prefilter.py` con tests, y duplicarlas en TypeScript garantiza que diverjan. Además cada oferta arrastra su `description_md`, que son varios KB — mandar 500 al navegador para mostrar 30 es inútil.
 
-Y **el filtro no se traduce a SQL.** El orden dentro de `list_jobs.py`, que construye B9:
+Y **el filtro no se traduce a SQL.** El orden dentro de `list_jobs.py`:
 
 ```python
-candidates = repo.open_postings(session, max_age_days=profile.max_age_days)
 now = datetime.now(UTC)
-matched = [p for p in candidates if prefilter.matches(p, profile, now)]
-return paginate(matched, page, size)
+ignore = ("status",) if status == "dismissed" else ()
+candidates = open_postings(session, now, profile.max_age_days, source_slugs, status)
+matched = [p for p in candidates if prefilter.matches(p, profile, now, ignore=ignore)]
+return matched[(page - 1) * size : page * size], len(matched)
 ```
 
-SQL hace lo barato y grueso; las reglas corren en Python sobre ese conjunto. A esta escala (cientos, a lo sumo miles de filas) es instantáneo, y mantiene las reglas en un solo lugar probado en vez de repartidas entre Python y SQL. El estado y las postulaciones también quedan en el prefiltro (regla 3), así `reasons` explica todo. Si algún día no alcanza, se traducen a SQL — pero no antes de medirlo.
+SQL hace lo barato y grueso; las reglas corren en Python sobre ese conjunto. Eso mantiene las reglas en un solo lugar probado en vez de repartidas entre Python y SQL. El estado y las postulaciones también quedan en el prefiltro (regla 3), así `reasons` los explica. La excepción es `source_slugs`, que sale de los avistamientos y se aplica en SQL.
 
-> Ojo con `repo.open_postings`: el corte grueso por `max_age_days` en SQL **no puede** descartar lo que el prefiltro deja pasar: ofertas con `expires_at` futuro (las de WWR con `pubDate` viejo) ni ofertas sin fechas. El filtro SQL es `is_open AND (expires_at > now() OR (expires_at IS NULL AND (posted_at IS NULL OR posted_at >= now() - max_age_days)))`.
+**Cuánto tarda (12-dic, 1153 ofertas abiertas, perfil del autor).** Evaluando siempre las ocho reglas, unos 2 s por consulta: casi todo se va en normalizar las descripciones y buscar palabras en ellas. Como la mayoría de las ofertas falla una regla barata, cortar en la primera lo baja a 0,4 s por página, medido en el contenedor. Si deja de alcanzar, el paso siguiente es buscar la palabra como texto simple antes de usar la expresión regular (otra mitad menos), y recién después SQL.
+
+**Ver las descartadas.** La regla 3 saca siempre las `dismissed`, así que con `status=dismissed` esa regla se ignora y las demás siguen valiendo.
+
+> Ojo con `open_postings`: el corte grueso por `max_age_days` en SQL **no puede** descartar lo que el prefiltro deja pasar: ofertas con `expires_at` futuro (las de WWR con `pubDate` viejo) ni ofertas sin fechas. El filtro SQL es `is_open AND (expires_at > now() OR (expires_at IS NULL AND (posted_at IS NULL OR posted_at >= now() - max_age_days)))`.
 
 **Nada de esto se persiste.** El filtro se calcula al leer, así que editar un `search_profile` tiene efecto en la consulta siguiente sin reprocesar nada.
 
@@ -798,17 +810,18 @@ El draft **nunca** toca la base antes de la confirmación. La pantalla de revisi
 ```
 GET    /api/health
 
-POST   /api/sync                         → corre el pipeline, devuelve SyncSummary
-GET    /api/sync/runs                    → últimas corridas por fuente
+POST   /api/sync                         → corre el pipeline y espera (~8 s), devuelve SyncSummary;
+                                            409 si hay otra corriendo
+GET    /api/sync/runs                    → las últimas 20 corridas, de todas las fuentes
 
-GET    /api/jobs?profile_id=&status=&page=
-GET    /api/jobs/{id}
+GET    /api/jobs?profile_id=&status=&page=&size=   → { items, total, page, size }, sin description_md
+GET    /api/jobs/{id}                    → con description_md y un link por avistamiento
 PATCH  /api/jobs/{id}                    → { status: 'seen' | 'dismissed' }
 
 GET    /api/search-profiles
 POST   /api/search-profiles
-PUT    /api/search-profiles/{id}
-DELETE /api/search-profiles/{id}
+PUT    /api/search-profiles/{id}         → reemplaza entero: lo omitido vuelve a su valor neutro
+DELETE /api/search-profiles/{id}         → 409 si es el perfil por defecto
 
 GET    /api/facts                        → el FactsBundle completo
 PUT    /api/profile
@@ -828,6 +841,10 @@ GET    /api/resume-versions/base.pdf?language=es
 POST   /api/jobs/{id}/application        → { status, notes }
 PATCH  /api/applications/{id}
 ```
+
+**Cada caso de uso que escribe hace su propio commit (B9).** No se hace al cerrar el request: FastAPI cierra la sesión después de mandar la respuesta, así que un commit que fallara ahí ya habría respondido 200.
+
+**Los errores** salen de `application/errors.py` y `api/main.py` los traduce: `NotFoundError` 404, `ConflictError` 409, `InvalidProfileError` 422. El mensaje va en `detail`.
 
 ---
 
@@ -923,8 +940,19 @@ Cambios respecto del plan, todos en §6:
 *Listo:* descarta ≥70% y, revisado a mano sobre 50 ofertas, no descarta ninguna que aplicarías. Una oferta de WWR con `pubDate` de 88 días pero `expires_at` futuro **pasa** el filtro. Y una `"USA Only"` **no** pasa para alguien en Ecuador, mientras que una `"Latin America Only"` sí. Medido el 11-dic (§6): 85,7% descartado sobre 1153 ofertas, y ninguna de las 50 revisadas era aplicable.
 
 **B9 · API de lectura**
-`/api/jobs?profile_id=` (la lista de ofertas pasada por el prefiltro, §6), `/api/jobs/{id}`, `PATCH` de status, `/api/sync`, search-profiles CRUD.
-*Listo:* el flujo completo funciona desde `curl` o `/docs`.
+`/api/jobs?profile_id=` (la lista de ofertas pasada por el prefiltro, §6), `/api/jobs/{id}`, `PATCH` de status, `/api/sync`, search-profiles CRUD. Sin migración.
+
+Lo que se decidió al implementarlo:
+- **`status=dismissed` ignora la regla de estado** (§6). Tal como estaba, daba siempre vacío.
+- **`matches()` corta en la primera regla que falla** (§6): el filtro no era instantáneo, tardaba 2 s.
+- **Una sync a la vez**, y las corridas colgadas pasan a `failed` (§5).
+- **Commit explícito** en cada caso de uso (§8).
+- **Una oferta renombrada arranca en `new`** (§5).
+- **Siempre hay exactamente un perfil por defecto**: marcar otro desmarca el anterior, y borrar o desmarcar el actual da 409.
+- **El perfil se valida estricto**, porque un error ahí no falla, cambia la lista: con 953 ofertas a la vista, una palabra buscada vacía o una fuente mal escrita dejaban 0. `seniority_levels` queda sin validar: son palabras de las fuentes, sin lista cerrada.
+- La lista va por `posted_at` descendente, con las sin fecha al final; abrir el detalle no marca la oferta como vista.
+
+*Listo:* el flujo completo funciona desde `curl` o `/docs`. Probado el 12-dic contra el contenedor: sync real en 8,2 s (24 ofertas nuevas, 1 cerrada) con una segunda simultánea rechazada con 409; 171 de 1177 ofertas con el perfil del autor, en 0,4 s por página; y una descartada que sigue descartada después de otra sync.
 
 **B10 · Pantalla de ofertas**
 Vite + React + TS + TanStack Query + react-router. Tabla con filtros, botón Sync, detalle, marcar vista/descartada. **Agregar el job `frontend` al `ci.yml`** en este mismo bloque.

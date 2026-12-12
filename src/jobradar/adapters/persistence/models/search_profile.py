@@ -37,7 +37,7 @@ class SearchProfileRow(Base):
             than this is left out.
         source_slugs: Only postings from these sources, by sources.slug; None
             means every source. Plain text: an array cannot have a foreign key.
-            Not read by the prefilter yet.
+            Applied in SQL when postings are listed, not by the prefilter.
         country: Where the user lives, as an ISO 3166-1 alpha-2 code ('EC');
             None if the profile does not say.
         regions: The regions the user belongs to, as values of
