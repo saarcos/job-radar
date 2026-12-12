@@ -1,0 +1,83 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+
+import {
+  type Filters,
+  type JobPage,
+  type JobStatus,
+  type JobSummary,
+  type Mark,
+  messageOf,
+  patchJob,
+} from './api/client'
+
+type Job = Pick<JobSummary, 'id' | 'title' | 'status'>
+type Marking = { job: Job; status: Mark }
+
+export type Marks = ReturnType<typeof useMarks>
+
+/**
+ * What the user marked since the page loaded, shown before the API stores it.
+ *
+ * The postings the API sent are never edited: the marks are kept apart, in
+ * order, and the last one of a posting wins over the status it came with. If
+ * one cannot be stored, taking it out of the list is all it takes to undo it,
+ * whatever was marked before or after.
+ */
+export function useMarks() {
+  const queryClient = useQueryClient()
+  const [marks, setMarks] = useState<Marking[]>([])
+  const [failure, setFailure] = useState<string | null>(null)
+
+  const { mutate } = useMutation({
+    mutationFn: ({ job, status }: Marking) => patchJob(job.id, status),
+    // One at a time, in order. Opening and dismissing a posting send two
+    // requests; if the first one arrived last, the dismissal would be lost.
+    scope: { id: 'marks' },
+    onMutate: (marking) => setMarks((before) => [...before, marking]),
+    onError: (error, marking) => {
+      setMarks((before) => before.filter((other) => other !== marking))
+      const { job, status } = marking
+      const action = status === 'seen' ? `mark “${job.title}” as seen` : `dismiss “${job.title}”`
+      setFailure(`Could not ${action}: ${messageOf(error)}`)
+    },
+    onSuccess: (job) => {
+      queryClient.setQueryData(['job', job.id], job)
+      // If it was opened meanwhile, the Dismissed tab loaded without it. The
+      // others are left alone: in New, what the user is reading would go.
+      return queryClient.invalidateQueries({
+        queryKey: ['jobs'],
+        predicate: ({ queryKey }) => (queryKey[1] as Filters).status === 'dismissed',
+      })
+    },
+  })
+
+  const statusOf = (job: Pick<Job, 'id' | 'status'>): JobStatus =>
+    marks.findLast((marking) => marking.job.id === job.id)?.status ?? job.status
+
+  return {
+    mark: (job: Job, status: Mark) => mutate({ job, status }),
+    statusOf,
+    /**
+     * Why a mark could not be stored, until the user closes it. Not cleared by
+     * the next mark: opening the next posting makes one by itself, and the
+     * message would be gone before anyone read it.
+     */
+    failure,
+    clearFailure: () => setFailure(null),
+  }
+}
+
+/** The page as the user left it: marked, and without what no longer belongs. */
+export function applyMarks(
+  page: JobPage,
+  statusOf: Marks['statusOf'],
+  tab: Filters['status'],
+): JobPage {
+  const items = page.items
+    .map((job) => ({ ...job, status: statusOf(job) }))
+    // Only a dismissal moves a posting between lists. One opened in the New
+    // tab is already seen, but stays until the list is loaded again.
+    .filter((job) => (job.status === 'dismissed') === (tab === 'dismissed'))
+  return { ...page, items, total: page.total - (page.items.length - items.length) }
+}

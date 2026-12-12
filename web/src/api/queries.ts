@@ -1,6 +1,6 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { type Filters, getJobs, getProfiles, getRuns, postSync } from './client'
+import { type Filters, getJob, getJobs, getProfiles, getRuns, postSync } from './client'
 
 export function createQueryClient() {
   // The API is on this machine: it is there with no internet connection, when
@@ -20,6 +20,9 @@ export function useJobs(filters: Filters) {
   })
 }
 
+export const useJob = (id: number) =>
+  useQuery({ queryKey: ['job', id], queryFn: () => getJob(id) })
+
 export const useProfiles = () => useQuery({ queryKey: ['profiles'], queryFn: getProfiles })
 
 export const useRuns = () =>
@@ -34,6 +37,7 @@ export function useSync() {
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ['jobs'] }),
+        queryClient.invalidateQueries({ queryKey: ['job'] }),
         queryClient.invalidateQueries({ queryKey: ['runs'] }),
       ]),
   })

@@ -1,18 +1,26 @@
 import { NavLink } from 'react-router'
 
-import { type Filters, type JobSummary, messageOf } from '../api/client'
-import { useJobs, useRuns } from '../api/queries'
+import { type Filters, type JobPage, type JobSummary, messageOf } from '../api/client'
+import { useRuns } from '../api/queries'
 import { searchFor } from '../filters'
 import { age } from '../format'
 
-export function JobList({ filters }: { filters: Filters }) {
-  const jobs = useJobs(filters)
+type Props = {
+  filters: Filters
+  /** With the user's marks applied; undefined until it arrives. */
+  page: JobPage | undefined
+  error: Error | null
+  /** When the page arrived: the ages are counted up to then. */
+  arrivedAt: number
+}
+
+export function JobList({ filters, page, error, arrivedAt }: Props) {
   const runs = useRuns()
 
-  if (jobs.error) return <Message alert>{messageOf(jobs.error)}</Message>
-  if (!jobs.data) return <Message>Loading</Message>
+  if (error) return <Message alert>{messageOf(error)}</Message>
+  if (!page) return <Message>Loading</Message>
 
-  const { items, total } = jobs.data
+  const { items, total } = page
   if (items.length === 0) {
     if (runs.data?.length === 0) {
       return <Message>No postings yet. Press Sync to fetch them.</Message>
@@ -26,7 +34,7 @@ export function JobList({ filters }: { filters: Filters }) {
       <ul aria-label="Postings">
         {items.map((job) => (
           <li key={job.id}>
-            <Row job={job} search={searchFor(filters)} now={jobs.dataUpdatedAt} />
+            <Row job={job} search={searchFor(filters)} now={arrivedAt} />
           </li>
         ))}
       </ul>

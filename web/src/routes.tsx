@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router'
 
+import { JobDetail, NoJobOpen } from './pages/JobDetail'
 import { Jobs } from './pages/Jobs'
 
 // Apart from main.tsx so that the tests can mount the same routes. The open
@@ -9,6 +10,9 @@ export const routes: RouteObject[] = [
   {
     path: '/',
     Component: Jobs,
-    children: [{ path: 'jobs/:id', element: null }],
+    children: [
+      { index: true, Component: NoJobOpen },
+      { path: 'jobs/:id', Component: JobDetail },
+    ],
   },
 ]

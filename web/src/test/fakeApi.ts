@@ -85,6 +85,8 @@ export class FakeApi {
   runs: SyncRun[] = [run('getonboard'), run('weworkremotely')]
   /** What POST /api/sync does. */
   sync: () => Promise<Answer> | Answer = () => ({ body: this.summary() })
+  /** Runs before a PATCH is stored: wait in it to delay one, throw to refuse it. */
+  beforeMarking: (id: number, status: JobStatus) => Promise<void> | void = () => {}
   requests: string[] = []
 
   constructor() {
@@ -95,14 +97,23 @@ export class FakeApi {
     return { sources: [], new_postings: 0, closed_postings: 0, orphans_closed: 0, ...fields }
   }
 
+  statusOf(id: number): JobStatus | undefined {
+    return this.jobs.find((job) => job.id === id)?.status
+  }
+
+  /** The PATCH requests so far, such as '1 seen'. */
+  marks: string[] = []
+
   private async fetch(input: string, init?: RequestInit): Promise<Response> {
     const method = init?.method ?? 'GET'
     this.requests.push(`${method} ${input}`)
-    const { status = 200, body } = await this.answer(method, new URL(input, 'http://api'))
+    const { status = 200, body } = await this.answer(method, new URL(input, 'http://api'), init)
     return new Response(JSON.stringify(body), { status })
   }
 
-  private answer(method: string, url: URL): Promise<Answer> | Answer {
+  private answer(method: string, url: URL, init?: RequestInit): Promise<Answer> | Answer {
+    const id = /^\/api\/jobs\/(\d+)$/.exec(url.pathname)?.[1]
+    if (id) return this.one(method, Number(id), init)
     switch (`${method} ${url.pathname}`) {
       case 'GET /api/jobs':
         return this.list(url.searchParams)
@@ -128,5 +139,20 @@ export class FakeApi {
       .filter((job) => (status ? job.status === status : job.status !== 'dismissed'))
     const page: JobPage = { items, total: this.total ?? items.length, page: 1, size: 2000 }
     return { body: page }
+  }
+
+  private async one(method: string, id: number, init?: RequestInit): Promise<Answer> {
+    if (method === 'PATCH') {
+      const { status } = JSON.parse(String(init?.body)) as { status: JobStatus }
+      this.marks.push(`${id} ${status}`)
+      try {
+        await this.beforeMarking(id, status)
+      } catch {
+        return { status: 500, body: {} }
+      }
+      this.jobs = this.jobs.map((job) => (job.id === id ? { ...job, status } : job))
+    }
+    const job = this.jobs.find((job) => job.id === id)
+    return job ? { body: job } : { status: 404, body: { detail: `posting ${id} not found` } }
   }
 }

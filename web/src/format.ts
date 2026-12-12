@@ -3,6 +3,12 @@ const SOURCES: Record<string, string> = {
   weworkremotely: 'We Work Remotely',
 }
 
+/** A source's own value as words: 'semi_senior' is 'semi senior'. */
+export const words = (value: string) => value.replaceAll('_', ' ')
+
+export const day = (date: string) =>
+  new Date(date).toLocaleDateString('en', { dateStyle: 'medium' })
+
 export const sourceName = (slug: string) => SOURCES[slug] ?? slug
 
 /**

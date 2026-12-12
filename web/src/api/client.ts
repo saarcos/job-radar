@@ -5,6 +5,8 @@ export type JobSummary = Schemas['JobSummaryOut']
 export type JobPage = Schemas['JobPageOut']
 export type JobDetail = Schemas['JobDetailOut']
 export type JobStatus = JobSummary['status']
+/** What the user can do with a posting; only a sync makes one new. */
+export type Mark = Schemas['JobStatusIn']['status']
 export type SearchProfile = Schemas['SearchProfileOut']
 export type SyncRun = Schemas['SyncRunOut']
 export type SyncSummary = Schemas['SyncSummary']
@@ -53,6 +55,15 @@ export function getJobs({ profile, status }: Filters): Promise<JobPage> {
   params.set('size', String(EVERY_JOB))
   return request(`/jobs?${params}`)
 }
+
+export const getJob = (id: number) => request<JobDetail>(`/jobs/${id}`)
+
+export const patchJob = (id: number, status: Mark) =>
+  request<JobDetail>(`/jobs/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  })
 
 export const getProfiles = () => request<SearchProfile[]>('/search-profiles')
 
