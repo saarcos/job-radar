@@ -1,0 +1,351 @@
+"""GET /api/jobs and /api/jobs/{id}, against a real Postgres.
+
+Dates are relative to the real clock: the list compares them with now().
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from jobradar.adapters.persistence.models import (
+    ApplicationRow,
+    JobPostingRow,
+    JobPostingSourceRow,
+    SearchProfileRow,
+    SourceRow,
+)
+
+NOW = datetime.now(UTC)
+
+
+def days_ago(days: float) -> datetime:
+    return NOW - timedelta(days=days)
+
+
+def add_posting(
+    session: Session, title: str, *, sources: tuple[str, ...] = ("getonboard",), **kw
+) -> int:
+    """Store a posting with one sighting per slug in sources, and commit."""
+    fields = {
+        "canonical_key": title,
+        "company": "Acme",
+        "title": title,
+        "url": f"https://jobs.example/{title.replace(' ', '-')}",
+        "description_md": "We build our API with Python.",
+        "language": "en",
+        "posted_at": days_ago(5),
+    }
+    posting = JobPostingRow(**(fields | kw))
+    session.add(posting)
+    session.flush()
+    source_ids = dict(session.execute(select(SourceRow.slug, SourceRow.id)).all())
+    for number, slug in enumerate(sources):
+        session.add(
+            JobPostingSourceRow(
+                job_posting_id=posting.id,
+                source_id=source_ids[slug],
+                external_id=f"{posting.id}-{number}",
+                url=f"https://{slug}.example/{posting.id}-{number}",
+                payload_json={"secret": "payload"},
+                content_hash="hash",
+            )
+        )
+    session.commit()
+    return posting.id
+
+
+def add_profile(session: Session, **fields) -> int:
+    neutral = {
+        "name": "Mine",
+        "include_keywords": [],
+        "exclude_keywords": [],
+        "exclude_seniority": [],
+    }
+    row = SearchProfileRow(**(neutral | fields))
+    session.add(row)
+    session.commit()
+    return row.id
+
+
+def titles(client: TestClient, **params) -> list[str]:
+    response = client.get("/api/jobs", params=params)
+    assert response.status_code == 200, response.text
+    return [item["title"] for item in response.json()["items"]]
+
+
+# Which profile
+
+
+def test_without_a_profile_id_the_default_profile_filters(client, session):
+    # The seeded default keeps postings up to 60 days old.
+    add_posting(session, "Recent", posted_at=days_ago(59))
+    add_posting(session, "Old", posted_at=days_ago(61))
+
+    assert titles(client) == ["Recent"]
+
+
+def test_the_profile_given_filters_instead_of_the_default(client, session):
+    add_posting(session, "Recent", posted_at=days_ago(59))
+    add_posting(session, "Old", posted_at=days_ago(61))
+    patient = add_profile(session, max_age_days=90)
+
+    assert titles(client, profile_id=patient) == ["Recent", "Old"]
+
+
+def test_an_unknown_profile_is_a_404(client):
+    response = client.get("/api/jobs", params={"profile_id": 999})
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "search profile 999 not found"}
+
+
+@pytest.mark.parametrize(
+    ("filters", "left_out"),
+    [
+        ({"include_keywords": ["go"]}, {}),
+        ({"exclude_keywords": ["marketing"]}, {"title": "Marketing Engineer"}),
+        ({"exclude_seniority": ["staff"]}, {"title": "Staff Engineer"}),
+        ({"seniority_levels": ["junior"]}, {"seniority_hint": "senior"}),
+        ({"languages": ["es"]}, {}),
+        ({"country": "EC"}, {"eligible_regions": [], "eligible_countries": ["US"]}),
+        (
+            {"regions": ["latam"]},
+            {"eligible_regions": ["europe"], "eligible_countries": []},
+        ),
+    ],
+    ids=lambda value: next(iter(value), None) if isinstance(value, dict) else None,
+)
+def test_every_filter_of_the_profile_reaches_the_list(
+    client, session, filters, left_out
+):
+    add_posting(session, **({"title": "Engineer"} | left_out))
+    profile = add_profile(session, **filters)
+
+    assert len(titles(client)) == 1
+    assert titles(client, profile_id=profile) == []
+
+
+# Which postings
+
+
+def test_closed_postings_are_not_listed(client, session):
+    add_posting(session, "Open")
+    add_posting(session, "Closed", is_open=False, closed_at=days_ago(1))
+
+    assert titles(client) == ["Open"]
+
+
+def test_the_sql_cut_keeps_what_the_prefilter_keeps(client, session):
+    # We Work Remotely keeps the original date of a renewed posting.
+    add_posting(session, "Renewed", posted_at=days_ago(88), expires_at=days_ago(-20))
+    add_posting(session, "No dates", posted_at=None)
+    add_posting(session, "Expired", posted_at=days_ago(1), expires_at=days_ago(1))
+
+    assert titles(client) == ["Renewed", "No dates"]
+
+
+def test_a_profile_with_sources_lists_only_their_postings(client, session):
+    add_posting(session, "Board", sources=("getonboard",))
+    add_posting(session, "Remote", sources=("weworkremotely",))
+    add_posting(session, "Both", sources=("getonboard", "weworkremotely"))
+    one = add_profile(session, source_slugs=["getonboard"])
+    off = add_profile(session, source_slugs=[])
+
+    assert set(titles(client, profile_id=one)) == {"Board", "Both"}
+    assert set(titles(client, profile_id=off)) == {"Board", "Remote", "Both"}
+
+
+def test_a_posting_with_an_application_is_not_listed(client, session):
+    applied = add_posting(session, "Applied")
+    session.add(ApplicationRow(job_posting_id=applied, status="applied"))
+    session.commit()
+
+    assert titles(client) == []
+
+
+# Status
+
+
+@pytest.fixture
+def one_per_status(session):
+    for status in ("new", "seen", "dismissed"):
+        add_posting(session, status, status=status)
+
+
+def test_without_a_status_dismissed_postings_are_hidden(client, one_per_status):
+    assert set(titles(client)) == {"new", "seen"}
+
+
+@pytest.mark.parametrize("status", ["new", "seen", "dismissed"])
+def test_a_status_lists_only_its_postings(client, one_per_status, status):
+    assert titles(client, status=status) == [status]
+
+
+def test_dismissed_postings_still_have_to_pass_the_other_rules(client, session):
+    add_posting(
+        session,
+        "Elsewhere",
+        status="dismissed",
+        eligible_regions=[],
+        eligible_countries=["US"],
+    )
+    ecuador = add_profile(session, country="EC")
+
+    assert titles(client, status="dismissed", profile_id=ecuador) == []
+
+
+def test_an_unknown_status_is_a_422(client):
+    assert client.get("/api/jobs", params={"status": "applied"}).status_code == 422
+
+
+# Order and pages
+
+
+def test_newest_first_then_by_id_and_undated_last(client, session):
+    same_day = days_ago(3)
+    add_posting(session, "No date", posted_at=None)
+    add_posting(session, "Tied, stored first", posted_at=same_day)
+    add_posting(session, "Tied, stored last", posted_at=same_day)
+    add_posting(session, "Newest", posted_at=days_ago(1))
+
+    assert titles(client) == [
+        "Newest",
+        "Tied, stored last",
+        "Tied, stored first",
+        "No date",
+    ]
+
+
+def test_pages_split_the_list_without_repeating(client, session):
+    for day in range(1, 6):
+        add_posting(session, f"{day} days ago", posted_at=days_ago(day))
+
+    pages = [
+        client.get("/api/jobs", params={"page": page, "size": 2}).json()
+        for page in (1, 2, 3, 4)
+    ]
+
+    assert [[item["title"] for item in page["items"]] for page in pages] == [
+        ["1 days ago", "2 days ago"],
+        ["3 days ago", "4 days ago"],
+        ["5 days ago"],
+        [],
+    ]
+    assert [(p["total"], p["page"], p["size"]) for p in pages] == [
+        (5, 1, 2),
+        (5, 2, 2),
+        (5, 3, 2),
+        (5, 4, 2),
+    ]
+
+
+@pytest.mark.parametrize("params", [{"size": 201}, {"size": 0}, {"page": 0}])
+def test_a_page_out_of_range_is_a_422(client, params):
+    assert client.get("/api/jobs", params=params).status_code == 422
+
+
+# What each item carries
+
+
+def test_an_item_carries_the_listing_fields_without_the_description(client, session):
+    posted_at = days_ago(5)
+    posting = add_posting(
+        session,
+        "Backend Engineer",
+        posted_at=posted_at,
+        region_hint="Anywhere in the World",
+        salary_raw="3000 - 4000",
+        remote_modality="fully_remote",
+        seniority_hint="senior",
+        applications_count=7,
+    )
+    stored = session.get(JobPostingRow, posting)
+
+    [item] = client.get("/api/jobs").json()["items"]
+
+    dates = {
+        field: datetime.fromisoformat(item.pop(field))
+        for field in ("posted_at", "first_seen_at", "last_seen_at")
+    }
+    assert dates == {
+        "posted_at": posted_at,
+        "first_seen_at": stored.first_seen_at,
+        "last_seen_at": stored.last_seen_at,
+    }
+    assert item == {
+        "id": posting,
+        "company": "Acme",
+        "title": "Backend Engineer",
+        "url": "https://jobs.example/Backend-Engineer",
+        "region_hint": "Anywhere in the World",
+        "salary_raw": "3000 - 4000",
+        "remote_modality": "fully_remote",
+        "seniority_hint": "senior",
+        "applications_count": 7,
+        "language": "en",
+        "expires_at": None,
+        "status": "new",
+        "sources": ["getonboard"],
+    }
+
+
+def test_sources_come_once_each_in_priority_order(client, session):
+    add_posting(
+        session, "Twice", sources=("weworkremotely", "getonboard", "weworkremotely")
+    )
+
+    [item] = client.get("/api/jobs").json()["items"]
+
+    assert item["sources"] == ["getonboard", "weworkremotely"]
+
+
+# Detail
+
+
+def test_the_detail_adds_the_description_and_every_sighting(client, session):
+    posting = add_posting(
+        session, "Backend Engineer", sources=("weworkremotely", "getonboard")
+    )
+
+    detail = client.get(f"/api/jobs/{posting}").json()
+
+    assert detail["title"] == "Backend Engineer"
+    assert detail["description_md"] == "We build our API with Python."
+    assert (detail["is_open"], detail["closed_at"]) == (True, None)
+    assert detail["sources"] == ["getonboard", "weworkremotely"]
+    assert [(s["source"], s["url"]) for s in detail["sightings"]] == [
+        ("getonboard", f"https://getonboard.example/{posting}-1"),
+        ("weworkremotely", f"https://weworkremotely.example/{posting}-0"),
+    ]
+    assert set(detail["sightings"][0]) == {
+        "source",
+        "url",
+        "expires_at",
+        "last_seen_at",
+    }
+
+
+def test_a_closed_posting_still_has_a_detail(client, session):
+    closed = add_posting(session, "Closed", is_open=False, closed_at=days_ago(1))
+
+    response = client.get(f"/api/jobs/{closed}")
+
+    assert response.status_code == 200
+    assert response.json()["is_open"] is False
+
+
+def test_opening_the_detail_does_not_mark_it_as_seen(client, session):
+    posting = add_posting(session, "Backend Engineer")
+
+    assert client.get(f"/api/jobs/{posting}").json()["status"] == "new"
+    assert client.get(f"/api/jobs/{posting}").json()["status"] == "new"
+
+
+def test_an_unknown_posting_is_a_404(client):
+    response = client.get("/api/jobs/999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "posting 999 not found"}

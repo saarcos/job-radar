@@ -7,7 +7,7 @@ never the source's HTML.
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Collection, Iterable, Iterator
 from datetime import datetime, timedelta
 from functools import cache
 from typing import Literal, NamedTuple
@@ -46,9 +46,24 @@ class Rejection(NamedTuple):
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 
 
-def matches(posting: StoredPosting, profile: SearchProfile, now: datetime) -> bool:
-    """Whether the profile shows this posting."""
-    return not reasons(posting, profile, now)
+def matches(
+    posting: StoredPosting,
+    profile: SearchProfile,
+    now: datetime,
+    *,
+    ignore: Collection[Rule] = (),
+) -> bool:
+    """Whether the profile shows this posting.
+
+    Stops at the first rule the posting fails. Most postings fail a cheap one,
+    and looking for keywords in a description is most of what filtering costs.
+
+    Args:
+        now: The current time, given so the rules stay pure.
+        ignore: Rules that do not count, such as 'status' to list the
+            dismissed postings.
+    """
+    return all(failed.rule in ignore for failed in _failures(posting, profile, now))
 
 
 def reasons(
@@ -59,17 +74,29 @@ def reasons(
     Args:
         now: The current time, given so the rules stay pure.
     """
-    details: list[tuple[Rule, str | None]] = [
-        ("freshness", _freshness(posting, profile, now)),
-        ("region", _region(posting, profile)),
-        ("status", _status(posting)),
-        ("seniority", _seniority(posting, profile)),
-        ("title_seniority", _first_mention(posting.title, profile.exclude_seniority)),
-        ("excluded_keyword", _first_mention(posting.title, profile.exclude_keywords)),
-        ("include_keyword", _no_keyword(posting, profile)),
-        ("language", _language(posting, profile)),
+    return list(_failures(posting, profile, now))
+
+
+# One at a time, so whoever needs only the first failure does not pay for the
+# rest: each rule is a function that runs when its turn comes.
+def _failures(
+    posting: StoredPosting, profile: SearchProfile, now: datetime
+) -> Iterator[Rejection]:
+    title = posting.title
+    rules: list[tuple[Rule, Callable[[], str | None]]] = [
+        ("freshness", lambda: _freshness(posting, profile, now)),
+        ("region", lambda: _region(posting, profile)),
+        ("status", lambda: _status(posting)),
+        ("seniority", lambda: _seniority(posting, profile)),
+        ("title_seniority", lambda: _first_mention(title, profile.exclude_seniority)),
+        ("excluded_keyword", lambda: _first_mention(title, profile.exclude_keywords)),
+        ("include_keyword", lambda: _no_keyword(posting, profile)),
+        ("language", lambda: _language(posting, profile)),
     ]
-    return [Rejection(rule, detail) for rule, detail in details if detail is not None]
+    for rule, failure in rules:
+        detail = failure()
+        if detail is not None:
+            yield Rejection(rule, detail)
 
 
 # An expiry date wins over the age: We Work Remotely keeps the original

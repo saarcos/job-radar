@@ -1,0 +1,9 @@
+"""What a use case raises when it cannot do what it was asked.
+
+The message is for whoever called the API: api/main.py turns each class into a
+status code and sends the message as the response's detail.
+"""
+
+
+class NotFoundError(Exception):
+    """What the caller named does not exist."""

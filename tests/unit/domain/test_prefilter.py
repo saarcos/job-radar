@@ -290,3 +290,32 @@ def test_reasons_lists_each_failing_rule_once_in_rule_order():
         "language",
     ]
     assert not matches(fails_everything, strict, NOW)
+
+
+# matches() against reasons()
+
+
+def test_an_ignored_rule_does_not_leave_a_posting_out():
+    assert matches(posting(status="dismissed"), SEEDED, NOW, ignore=("status",))
+
+
+def test_the_other_rules_still_apply_when_one_is_ignored():
+    dismissed_and_old = posting(status="dismissed", posted_at=NOW - timedelta(days=61))
+
+    assert not matches(dismissed_and_old, SEEDED, NOW, ignore=("status",))
+
+
+class _Unreadable:
+    def __bool__(self):
+        raise AssertionError("the description was read")
+
+
+def test_matches_stops_at_the_first_rule_that_fails():
+    # Looking for keywords in descriptions is most of what filtering costs:
+    # 1153 postings took 2 s when every rule ran on every posting.
+    old = posting(
+        posted_at=NOW - timedelta(days=61),
+        description_md=_Unreadable(),
+    )
+
+    assert not matches(old, profile(include_keywords=("python",)), NOW)

@@ -1,11 +1,13 @@
 from datetime import datetime
 
 from sqlalchemy import BigInteger, CheckConstraint, Identity, Index, Text, func, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jobradar.adapters.persistence.models.base import Base
+from jobradar.domain.entities import Status
 from jobradar.domain.language import Language
-from jobradar.domain.region import REGIONS
+from jobradar.domain.region import REGIONS, Region
 
 # Built from domain.region.Region, so the model cannot drift from it; a new
 # region then shows up as a difference that needs a migration.
@@ -85,7 +87,8 @@ class JobPostingRow(Base):
     url: Mapped[str]
     description_md: Mapped[str | None]
     region_hint: Mapped[str | None]
-    eligible_regions: Mapped[list[str] | None]
+    # Region, and Status below: for mypy, text for Postgres, like language.
+    eligible_regions: Mapped[list[Region] | None] = mapped_column(ARRAY(Text))
     eligible_countries: Mapped[list[str] | None]
     salary_raw: Mapped[str | None]
     remote_modality: Mapped[str | None]
@@ -99,7 +102,7 @@ class JobPostingRow(Base):
     language: Mapped[Language | None] = mapped_column(Text)
     posted_at: Mapped[datetime | None]
     expires_at: Mapped[datetime | None]
-    status: Mapped[str] = mapped_column(server_default="new")
+    status: Mapped[Status] = mapped_column(Text, server_default="new")
     is_open: Mapped[bool] = mapped_column(server_default=text("true"))
     closed_at: Mapped[datetime | None]
     first_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())

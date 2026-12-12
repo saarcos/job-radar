@@ -2,11 +2,14 @@ import re
 from collections.abc import Iterator
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, Engine, make_url, text
 from sqlalchemy.orm import Session
 
+from jobradar.adapters.persistence.db import get_session
+from jobradar.api.main import app
 from tests.integration.database import (
     PROJECT_ROOT,
     alembic,
@@ -61,7 +64,7 @@ def session(sync_engine: Engine) -> Iterator[Session]:
     Emptied with TRUNCATE, not by rolling back a transaction around the test:
     inside one transaction now() never moves, and the sync relies on each of
     its transactions getting a later now() than the one before. The seeded
-    sources and search profiles stay.
+    sources and default search profile stay.
     """
     with sync_engine.begin() as conn:
         conn.execute(
@@ -70,5 +73,23 @@ def session(sync_engine: Engine) -> Iterator[Session]:
                 " RESTART IDENTITY"
             )
         )
+        conn.execute(text("DELETE FROM search_profiles WHERE NOT is_default"))
     with Session(sync_engine) as session:
         yield session
+
+
+@pytest.fixture
+def client(sync_engine: Engine, session: Session) -> Iterator[TestClient]:
+    """The API on the sync database, emptied by the session fixture.
+
+    Each request gets its own session, as in production: a test sees only what
+    a request committed, and a request only what the test committed.
+    """
+
+    def get_test_session() -> Iterator[Session]:
+        with Session(sync_engine) as request_session:
+            yield request_session
+
+    app.dependency_overrides[get_session] = get_test_session
+    yield TestClient(app)
+    app.dependency_overrides.clear()
