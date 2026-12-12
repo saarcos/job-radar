@@ -879,6 +879,7 @@ Reglas que cambiaron respecto de v1:
 - **Paréntesis en el título:** su contenido se borra solo si todas sus palabras son decoración conocida (`remote`, `latam`, `f/m/d`…: `TITLE_DECORATION` en `normalize.py`). Si no, se borran los paréntesis y se conserva el contenido. Borrarlo siempre fusionaba vacantes distintas: Jumio publicó a la vez en WWR `Machine Learning Engineer - IV (Computer Vision)` y `(Biometrics)`.
 - La decoración fuera de paréntesis (`Senior Backend Engineer - Remote`) no se reconoce y da otra key: queda como `xfail` estricto.
 - `to_markdown` conserva las URLs escritas como texto de un link: `ignore_links` borra el destino, no el texto, y WWR termina cada oferta con `To apply: https://...`.
+- **Antes de convertir, `to_markdown` ordena las negritas y cursivas** (B10): saca los espacios de adentro de la etiqueta, borra las que no tienen palabras y quita `<span>` y `<a>`. Markdown solo lee `**` como negrita si toca el texto, y la pantalla mostraba los asteriscos en 458 de 1211 avisos; quedan 14, casi todos con asteriscos escritos en la fuente. De paso se arreglaron palabras pegadas (`ourprivacy`), que también escapaban a la búsqueda del prefiltro.
 - Las stopwords inglesas de `language.py` usan `you` en lugar de `a`, que también es preposición en español.
 
 *Listo:* `pytest` verde; `to_markdown` sobre el fixture de WWR no contiene `<`, `>` ni `&nbsp;` y conserva las listas con `-`.

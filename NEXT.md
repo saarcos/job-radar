@@ -142,12 +142,6 @@ Decisions deferred to later blocks, and things worth knowing before them:
   only from Get on Board.
 - **Why a posting was left out.** The screen does not say it.
   `prefilter.reasons()` does, if it is ever needed.
-- **Stray asterisks in descriptions.** `to_markdown()` leaves `**Who we are **`
-  when the space is inside the `<strong>`, and `** **` when there is nothing
-  else in it. Markdown does not read either as bold, so the screen shows the
-  asterisks: 398 of 1177 open postings on 2026-12-12, 372 of them from WWR.
-  The fix belongs in `domain/html_text.py`; the next sync rewrites the stored
-  descriptions.
 - **Markdown pasted into Get on Board.** In 6 postings on 2026-12-12 the text
   has `## ` and ` - ` but no line breaks, so a whole section becomes one
   heading. It already comes like that from the source.
