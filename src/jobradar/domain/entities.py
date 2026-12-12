@@ -41,6 +41,8 @@ class JobData:
         url: Link to the posting on the source.
         description_md: Description as markdown.
         region_hint: Where applicants may be, in the source's words.
+        eligibility: Where applicants may be, mapped by the adapter from
+            the source's own fields; None if they say nothing it knows.
         remote_modality: Remote policy as the source's own value.
         salary_raw: Salary as text, not parsed; no currency unless the source
             states one.
@@ -58,6 +60,7 @@ class JobData:
     url: str
     description_md: str | None
     region_hint: str | None
+    eligibility: Eligibility | None
     remote_modality: str | None
     salary_raw: str | None
     posted_at: datetime | None

@@ -1,14 +1,19 @@
+import logging
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from typing import Any
 
 import httpx2
 
 from jobradar.domain.entities import JobData, RawJob
 from jobradar.domain.html_text import to_markdown
 from jobradar.domain.language import detect
+from jobradar.domain.region import WORLDWIDE, Eligibility, Region
+
+logger = logging.getLogger(__name__)
 
 _FEED_URL = "https://weworkremotely.com/categories/{feed}.rss"
 _TIMEOUT_SECONDS = 10.0
@@ -35,6 +40,37 @@ _ELEMENTS = (
 _TRAILER = re.compile(
     r'\s*<p><strong>To apply:</strong>\s*<a href="([^"]+)">\1</a></p>\s*\Z'
 )
+
+
+def _region(region: Region) -> Eligibility:
+    return Eligibility(regions=frozenset({region}))
+
+
+def _country(code: str) -> Eligibility:
+    return Eligibility(countries=frozenset({code}))
+
+
+# Every region value seen in the feeds up to 2026-12-11, but "California": a
+# state, which so far always came with its country.
+_REGIONS = {
+    "Anywhere in the World": WORLDWIDE,
+    "Americas Only": _region("americas"),
+    "North America Only": _region("north_america"),
+    "Latin America Only": _region("latam"),
+    "Europe Only": _region("europe"),
+    "EMEA Only": _region("emea"),
+    "Asia Only": _region("asia"),
+    "Africa Only": _region("africa"),
+    "Oceania Only": _region("oceania"),
+    "USA Only": _country("US"),
+    "Canada Only": _country("CA"),
+    "UK Only": _country("GB"),
+}
+
+# A flag emoji is two regional indicator symbols, one per letter of the
+# country's ISO 3166-1 alpha-2 code: 🇺🇸 is U and S.
+_FLAG = re.compile("[\U0001f1e6-\U0001f1ff]{2}")
+_REGIONAL_INDICATOR_A = 0x1F1E6
 
 
 class WeWorkRemotelySource:
@@ -83,6 +119,7 @@ class WeWorkRemotelySource:
             description_md=description_md,
             # Raw: "Anywhere in the World", "USA Only", even "California".
             region_hint=payload["region"] or None,
+            eligibility=_eligibility(payload),
             # We Work Remotely publishes none of these four.
             remote_modality=None,
             salary_raw=None,
@@ -111,6 +148,28 @@ def _raw_job(item: ET.Element) -> RawJob:
         external_id=_required_text(item, "guid"),
         url=_required_text(item, "link"),
         payload={name: item.findtext(name) for name in _ELEMENTS},
+    )
+
+
+# country restricts what region says: 101 of the 557 "Anywhere in the World"
+# postings on 2026-12-11 listed countries, and their text said "Remote, USA".
+def _eligibility(payload: dict[str, Any]) -> Eligibility | None:
+    countries = _flag_codes(payload["country"] or "")
+    if countries:
+        return Eligibility(countries=countries)
+    region = payload["region"]
+    if not region:
+        return None
+    eligibility = _REGIONS.get(region)
+    if eligibility is None:
+        logger.warning("weworkremotely: unknown region %r", region)
+    return eligibility
+
+
+def _flag_codes(text: str) -> frozenset[str]:
+    return frozenset(
+        "".join(chr(ord(char) - _REGIONAL_INDICATOR_A + ord("A")) for char in flag)
+        for flag in _FLAG.findall(text)
     )
 
 

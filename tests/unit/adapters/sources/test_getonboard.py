@@ -1,5 +1,6 @@
 import copy
 import json
+import logging
 import re
 from dataclasses import replace
 from datetime import datetime
@@ -10,6 +11,7 @@ import pytest
 from jobradar.adapters.sources.getonboard import GetOnBoardSource
 from jobradar.domain.entities import RawJob
 from jobradar.domain.html_text import to_markdown
+from jobradar.domain.region import WORLDWIDE, Eligibility, allows
 
 # Each posting of the fixture, named by its company.
 TWENTY_THREE = "23people"  # hybrid, no declared language, with salary
@@ -306,11 +308,178 @@ def test_region_joins_countries_and_zone(source, raw, countries, remote_zone, ex
     assert source.to_job(changed).region_hint == expected
 
 
+# Location entries as the API expands them (2026-12-11).
+def tenant(slug: str, name: str) -> dict[str, Any]:
+    return {"id": slug, "type": "country", "attributes": {"name": name}}
+
+
+def place(slug: str, name: str) -> dict[str, Any]:
+    return {"id": slug, "type": "region", "attributes": {"name": name}}
+
+
+ARGENTINA = tenant("argentina", "Argentina")
+CHILE = tenant("chile", "Chile")
+ECUADOR = tenant("ecuador", "Ecuador")
+PERU = tenant("peru", "Peru")
+CENTRAL_AMERICA = place("central_america", "Centroamérica")
+SOUTH_AMERICA = place("south_america", "Sudamérica")
+
+
+def located(
+    original: RawJob,
+    modality: str,
+    countries: list[str],
+    tenants: list[dict[str, Any]],
+    regions: list[dict[str, Any]],
+) -> RawJob:
+    return with_attributes(
+        original,
+        remote_modality=modality,
+        countries=countries,
+        location_tenants={"data": tenants},
+        location_regions={"data": regions},
+    )
+
+
+@pytest.mark.parametrize(
+    ("modality", "countries", "tenants", "regions", "expected"),
+    [
+        ("fully_remote", ["Remote"], [], [], WORLDWIDE),
+        # Remote, for residents of the countries and regions it names.
+        (
+            "remote_local",
+            ["Remote"],
+            [CHILE],
+            [],
+            Eligibility(countries=frozenset({"CL"})),
+        ),
+        (
+            "remote_local",
+            ["Remote"],
+            [ARGENTINA, ECUADOR, PERU, CHILE],
+            [CENTRAL_AMERICA],
+            Eligibility(
+                regions=frozenset({"central_america"}),
+                countries=frozenset({"AR", "EC", "PE", "CL"}),
+            ),
+        ),
+        (
+            "remote_local",
+            ["Remote"],
+            [],
+            [CENTRAL_AMERICA, SOUTH_AMERICA],
+            Eligibility(regions=frozenset({"central_america", "south_america"})),
+        ),
+        ("remote_local", ["Remote"], [], [], None),
+        # At the office: where the office is.
+        (
+            "hybrid",
+            ["Peru", "Argentina", "Chile", "Brasil", "Colombia"],
+            [],
+            [],
+            Eligibility(countries=frozenset({"PE", "AR", "CL", "BR", "CO"})),
+        ),
+        (
+            "no_remote",
+            ["United States", "El Salvador", "Costa Rica"],
+            [],
+            [],
+            Eligibility(countries=frozenset({"US", "SV", "CR"})),
+        ),
+        ("hybrid", [], [], [], None),
+    ],
+)
+def test_eligibility_follows_the_remote_modality(
+    source, raw, modality, countries, tenants, regions, expected
+):
+    changed = located(raw(IMPROVING), modality, countries, tenants, regions)
+
+    assert source.to_job(changed).eligibility == expected
+
+
+@pytest.mark.parametrize(
+    ("modality", "countries", "tenants", "regions", "unknown"),
+    [
+        ("remote_local", ["Remote"], [tenant("atlantis", "Atlantis")], [], "atlantis"),
+        # The country it knows is not kept either: a partial list would hide
+        # the posting from whoever lives in the unknown place.
+        ("remote_local", ["Remote"], [CHILE], [place("antarctica", "")], "antarctica"),
+        ("hybrid", ["Atlantis"], [], [], "Atlantis"),
+    ],
+)
+def test_an_unknown_location_leaves_eligibility_unknown_with_a_warning(
+    source, raw, caplog, modality, countries, tenants, regions, unknown
+):
+    changed = located(raw(IMPROVING), modality, countries, tenants, regions)
+
+    with caplog.at_level(logging.WARNING):
+        posting = source.to_job(changed)
+
+    assert posting.eligibility is None
+    assert unknown in caplog.text
+
+
+def test_tenants_that_were_not_expanded_leave_eligibility_unknown(job, caplog):
+    # The fixture was saved on 2026-11-08, before location_tenants was in
+    # expand: its tenants are only numeric ids.
+    with caplog.at_level(logging.WARNING):
+        posting = job(IMPROVING)
+
+    assert posting.eligibility is None
+    assert caplog.records
+
+
+@pytest.mark.parametrize(
+    ("company", "expected"), [(TWENTY_THREE, {"CL"}), (MISLABELED, {"CL"})]
+)
+def test_eligibility_of_an_office_posting_in_the_fixture(company, expected, job):
+    assert job(company).eligibility == Eligibility(countries=frozenset(expected))
+
+
+@pytest.mark.parametrize(
+    (
+        "modality",
+        "countries",
+        "tenants",
+        "regions",
+        "country",
+        "user_regions",
+        "expected",
+    ),
+    [
+        ("fully_remote", ["Remote"], [], [], "EC", {"latam"}, True),
+        ("remote_local", ["Remote"], [CHILE], [], "EC", {"latam"}, False),
+        ("remote_local", ["Remote"], [ARGENTINA, ECUADOR], [], "EC", {"latam"}, True),
+        (
+            "remote_local",
+            ["Remote"],
+            [],
+            [SOUTH_AMERICA],
+            "EC",
+            {"south_america"},
+            True,
+        ),
+        ("hybrid", ["Chile"], [], [], "EC", {"latam", "south_america"}, False),
+        ("hybrid", ["Chile"], [], [], "CL", set(), True),
+    ],
+)
+def test_who_may_apply(
+    source, raw, modality, countries, tenants, regions, country, user_regions, expected
+):
+    changed = located(raw(IMPROVING), modality, countries, tenants, regions)
+
+    eligibility = source.to_job(changed).eligibility
+
+    assert allows(eligibility, country, frozenset(user_regions)) is expected
+
+
 def test_fields_the_source_does_not_give_are_none(source, raw):
     changed = without_attributes(
         raw(TWENTY_THREE),
         "countries",
         "remote_zone",
+        "location_tenants",
+        "location_regions",
         "remote_modality",
         "min_salary",
         "max_salary",
@@ -322,6 +491,7 @@ def test_fields_the_source_does_not_give_are_none(source, raw):
     posting = source.to_job(changed)
 
     assert posting.region_hint is None
+    assert posting.eligibility is None
     assert posting.remote_modality is None
     assert posting.salary_raw is None
     assert posting.posted_at is None

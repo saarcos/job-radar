@@ -33,6 +33,7 @@ def job(
         "url": f"https://{source}.example/{title.lower().replace(' ', '-')}",
         "description_md": f"{title} at Acme, from {source}",
         "region_hint": None,
+        "eligibility": None,
         "remote_modality": None,
         "salary_raw": None,
         "posted_at": datetime(2026, 12, 1, 12, 0, tzinfo=UTC),

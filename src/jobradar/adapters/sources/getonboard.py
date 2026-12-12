@@ -9,13 +9,14 @@ import httpx2
 from jobradar.domain.entities import JobData, RawJob
 from jobradar.domain.html_text import to_markdown
 from jobradar.domain.language import detect
+from jobradar.domain.region import WORLDWIDE, Eligibility, Region
 
 logger = logging.getLogger(__name__)
 
 _API = "https://www.getonbrd.com/api/v0"
-# A JSON array in the query string. Without it, company and seniority are only
-# references by id.
-_EXPAND = '["company","seniority"]'
+# A JSON array in the query string. Without it, company, seniority and the
+# locations are only references by id.
+_EXPAND = '["company","seniority","location_tenants","location_regions"]'
 _PER_PAGE = 50
 _MAX_PAGES = 10
 _TIMEOUT_SECONDS = 10.0
@@ -26,6 +27,36 @@ _SECTIONS = ("projects", "functions", "description", "desirable", "benefits")
 # The rest of the embedded company is 2-4 KB of text repeated in every posting
 # of that company.
 _COMPANY_FIELDS_KEPT = frozenset({"name", "web", "country", "logo"})
+
+# Every location_tenants id seen on 2026-12-11, with its ISO 3166-1 alpha-2
+# code. The names in countries become the same ids: "United States" is
+# united_states.
+_COUNTRY_CODES = {
+    "argentina": "AR",
+    "bolivia": "BO",
+    "brasil": "BR",
+    "chile": "CL",
+    "colombia": "CO",
+    "costa_rica": "CR",
+    "dominican_republic": "DO",
+    "ecuador": "EC",
+    "el_salvador": "SV",
+    "guatemala": "GT",
+    "honduras": "HN",
+    "mexico": "MX",
+    "nicaragua": "NI",
+    "panama": "PA",
+    "paraguay": "PY",
+    "peru": "PE",
+    "united_states": "US",
+    "uruguay": "UY",
+    "venezuela": "VE",
+}
+# Every location_regions id seen on 2026-12-11.
+_REGION_IDS: dict[str, Region] = {
+    "central_america": "central_america",
+    "south_america": "south_america",
+}
 
 
 class GetOnBoardSource:
@@ -90,6 +121,7 @@ class GetOnBoardSource:
             url=raw.url,
             description_md=description_md,
             region_hint=_region_hint(attributes),
+            eligibility=_eligibility(raw.external_id, attributes),
             remote_modality=attributes.get("remote_modality"),
             salary_raw=_salary_raw(attributes),
             posted_at=_posted_at(attributes),
@@ -149,6 +181,63 @@ def _region_hint(attributes: dict[str, Any]) -> str | None:
     if isinstance(zone, str) and zone:
         parts.append(zone)
     return ", ".join(parts) or None
+
+
+class _UnknownLocation(ValueError):
+    pass
+
+
+# From remote_modality, not from countries: countries says "Remote" for every
+# remote posting, and remote_zone was null in every one seen.
+def _eligibility(external_id: str, attributes: dict[str, Any]) -> Eligibility | None:
+    modality = attributes.get("remote_modality")
+    if modality == "fully_remote":
+        return WORLDWIDE
+    if modality == "remote_local":
+        # Remote, for residents of the countries and regions it names.
+        places = _ids(attributes.get("location_tenants"))
+        zones = _ids(attributes.get("location_regions"))
+    elif modality in ("hybrid", "no_remote"):
+        # At the office: where the office is.
+        places = list(attributes.get("countries") or [])
+        zones = []
+    else:
+        return None
+    try:
+        countries = frozenset(_country_code(place) for place in places)
+        regions = frozenset(_region(zone) for zone in zones)
+    except _UnknownLocation as unknown:
+        # Unknown, not partial: a list without the unknown place would hide
+        # the posting from whoever lives there.
+        logger.warning(
+            "getonboard: %s has an unknown location %r", external_id, unknown.args[0]
+        )
+        return None
+    if not countries and not regions:
+        return None
+    return Eligibility(regions=regions, countries=countries)
+
+
+# An entry not expanded is {"id": 3, "type": "location_tenant"}: its numeric
+# id is unknown, and so is the eligibility.
+def _ids(relationship: dict[str, Any] | None) -> list[Any]:
+    return [entry.get("id") for entry in (relationship or {}).get("data") or []]
+
+
+def _country_code(place: Any) -> str:
+    code = None
+    if isinstance(place, str):
+        code = _COUNTRY_CODES.get(place.strip().lower().replace(" ", "_"))
+    if code is None:
+        raise _UnknownLocation(place)
+    return code
+
+
+def _region(zone: Any) -> Region:
+    region = _REGION_IDS.get(zone) if isinstance(zone, str) else None
+    if region is None:
+        raise _UnknownLocation(zone)
+    return region
 
 
 # No currency: the API does not state one. A posting worth 2800 here says
