@@ -103,13 +103,26 @@ if they are out of date. What was decided on the way is under B10 in
 the whole flow, a real sync with a second one refused, and a dismissal with
 the API stopped.
 
+**B11 · Facts schema — done.** The nine tables of §2.2 in `IMPLEMENTATION.md`,
+still empty: migration 005 creates the eight that hold the user's facts, and
+006 `resume_versions` and the foreign key `applications.resume_version_id`
+lacked since B4. What changed from the design is under B11 in
+`IMPLEMENTATION.md`: technologies belong to a job or project, not to a bullet;
+generating a resume again adds a version, each with a copy of its facts; and
+skill categories are free text. Checked on 2026-12-12: going down from 006 to
+004 leaves the schema as it was, and the dev database migrated with its 1180
+postings.
+
 ## Next
 
-**B11 · Facts schema.** The tables of §2.2 in `IMPLEMENTATION.md`, in migration
-005, with no endpoints yet (B12). Before writing it:
+**B12 · Facts CRUD.** The facts endpoints of §8 in `IMPLEMENTATION.md`, except
+the PDF import (B16). Before writing it:
 
-- `applications.resume_version_id` gets its foreign key here (see Pending).
-- `check (id = 1)` on `profile` needs a `name=`, like every `CheckConstraint`.
+- No row in `profile` means the user has not filled it in: `GET /api/facts`
+  has to answer without one.
+- Dates are stored whole, but only their month and year mean something.
+- Its tests commit, so the facts tables join the `TRUNCATE` of
+  `tests/integration/conftest.py`. The B11 tests only roll back.
 
 ## Pending
 
@@ -126,9 +139,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **The required check is the job id.** Renaming the `backend` or `frontend`
   job leaves every PR waiting for a check that never reports; change the
   ruleset with it.
-- **`frontend` is not a required check yet.** Add it to the ruleset. A check
-  only shows up in the ruleset picker after it has run once, so open B10's PR
-  first and edit the ruleset after.
+- **`frontend` is not a required check yet.** Add it to the ruleset: until
+  then, a PR that breaks the screen can be merged. It ran on B10's PR, so the
+  ruleset picker already offers it.
 - **After changing the API, run `npm run gen:api` in `web/`.** It rewrites
   `openapi.json` and `schema.d.ts`; commit both. `openapi-typescript` runs
   through `npx`, with its own TypeScript 5.9: it cannot be installed next to
@@ -170,7 +183,14 @@ Decisions deferred to later blocks, and things worth knowing before them:
   `create_all()`.
 - **Check constraints need a name.** The naming convention in
   `models/base.py` builds `ck_<table>_<name>`, so every `CheckConstraint`
-  needs `name=` (e.g. the `check (id = 1)` on `profile` in B11).
+  needs `name=`.
+- **A nullable JSONB column needs `JSONB(none_as_null=True)`.** Without it, a
+  Python None is stored as the JSON value `null`, which `IS NULL` does not
+  match, and nothing fails (seen in B11 with `validation_json`).
+- **A new table that references one the tests empty.** Add it to the
+  `TRUNCATE` of `tests/integration/conftest.py`: Postgres refuses to truncate
+  a table that another one references unless both are listed, and every test
+  that uses the `session` fixture errors.
 - **Indexes with `DESC` are declared after the class**, from the mapped
   column (`SyncRunRow.started_at.desc()`): written as `text("... DESC")`, the
   naming convention silently leaves that column out of the index name.
@@ -229,10 +249,25 @@ Decisions deferred to later blocks, and things worth knowing before them:
   changed. An application stays on the old posting too: decide that before
   applications can be written. `SyncSummary.orphans_closed` counts how often
   it happens; none so far.
-- **B11 · `applications.resume_version_id`.** It has no foreign key until
-  `resume_versions` exists. Add the constraint in the B11 migration and
-  `ForeignKey("resume_versions.id")` in `models/application.py` together, or
-  `alembic check` reports the difference.
+- **B13 · Categories are free text.** `Backend` and `backend` would print as
+  two groups: offer the categories already in use as suggestions.
+- **B14 · The template.** The designed HTML and CSS are not in the repo: the
+  author's file holds their real resume, and this repo is public. Bring the
+  structure and the CSS only, with made-up sample data. It loads its fonts from
+  Google Fonts, so bundle them or the PDF needs the network. The line with a
+  job's `stack` gets one title for every job, `Tecnologías`.
+- **B14 · The renderer's contract falls short.** §4.3 passes it an
+  `AdaptedResume` and a `Profile`, and neither has the education nor the
+  certifications. It needs the facts, which each version keeps in `facts_json`.
+- **B17 · What the LLM translates besides bullets.** Roles, locations, degrees,
+  project kinds, skill categories and spoken languages are free text in the
+  facts' language, and `AdaptedResume` (§7.2) has no place for them. Skills
+  should come back with their id, like bullets: `skill_not_declared` compares
+  names, and would block `Spanish (native)` when the fact says `Español
+  (nativo)`.
+- **B20 · A resume that was sent can still be edited.** The database only stops
+  it from being deleted. Editing one that an application points to has to
+  create another version, or the record of what was sent is lost.
 - **psycopg on the Windows host.** psycopg does not notice a refused connection
   and waits for the full `connect_timeout` (3 s) per address. `localhost`
   resolves to `::1` first, where compose publishes nothing, so every

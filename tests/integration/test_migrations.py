@@ -21,6 +21,19 @@ POSTINGS_TABLES = {
     "applications",
 }
 
+FACTS_TABLES = {
+    "profile",
+    "experiences",
+    "experience_bullets",
+    "projects",
+    "project_bullets",
+    "education",
+    "skills",
+    "certifications",
+}
+
+ALL_TABLES = POSTINGS_TABLES | FACTS_TABLES | {"resume_versions"}
+
 
 def tables(url: URL) -> set[str]:
     with connect(url) as conn:
@@ -72,13 +85,13 @@ def models_database(test_database_url: URL) -> URL:
 
 def test_upgrade_downgrade_upgrade_from_an_empty_database(empty_database: URL):
     alembic(empty_database, "upgrade", "head")
-    assert tables(empty_database) == POSTINGS_TABLES | {"alembic_version"}
+    assert tables(empty_database) == ALL_TABLES | {"alembic_version"}
 
     alembic(empty_database, "downgrade", "base")
     assert tables(empty_database) == {"alembic_version"}
 
     alembic(empty_database, "upgrade", "head")
-    assert tables(empty_database) == POSTINGS_TABLES | {"alembic_version"}
+    assert tables(empty_database) == ALL_TABLES | {"alembic_version"}
 
 
 def test_upgrade_at_head_does_nothing(empty_database: URL):

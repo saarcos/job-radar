@@ -18,7 +18,7 @@ No se rediscuten durante la implementación. Si algo no funciona, se anota y se 
 | 4 | ORM | SQLAlchemy 2.0 desde el primer commit | Sin etapa de SQL crudo "para aprender" |
 | 5 | Migraciones | Alembic, corriendo al arranque del contenedor | |
 | 6 | Idioma de los facts | Uno solo (el que elija el usuario en `profile.facts_language`) | Evita mantener dos versiones, que era el dolor original |
-| 7 | Idioma del CV | Se elige al generar/descargar; por defecto el de la oferta | Una versión por `(oferta, idioma)`. Las ediciones manuales **no** se arrastran entre idiomas |
+| 7 | Idioma del CV | Se elige al generar/descargar; por defecto el de la oferta | Regenerar crea otra versión: la vigente es la última por `(oferta, idioma)` y las anteriores quedan, porque una puede ser la que mandaste (B11). Las ediciones manuales **no** se arrastran entre idiomas |
 | 8 | Ofertas cerradas | Nunca se borran; `is_open = false` + `closed_at` | Si aplicaste, querés el registro |
 | 9 | Detección de cierre | Por avistamiento: ausente tras una corrida exitosa **y** sin `expires_at` futuro | Un sync fallido no puede cerrar nada; una fecha de vencimiento futura veta el cierre por ausencia |
 | 10 | Filtros | Guardados en `search_profiles` | Se usan siempre los mismos |
@@ -191,7 +191,7 @@ search_profiles
 applications
   id                 bigint pk identity
   job_posting_id     bigint fk unique
-  resume_version_id  bigint null   -- sin FK hasta B11: resume_versions no existe antes
+  resume_version_id  bigint fk null -> resume_versions   -- el CV enviado; no se puede borrar
   status             text check    -- 'applied'|'screening'|'interview'|'rejected'|'offer'|'ghosted'
   applied_at         timestamptz default now()
   notes              text null
@@ -221,72 +221,79 @@ Un aviso que caduca y una vacante que se llena son cosas distintas. Que el anunc
 
 ### 2.2 Lado CV (los "facts")
 
-Cada tabla espeja un bloque de la plantilla. Eso hace que la UI de edición salga casi sola.
+Cada tabla espeja un bloque de la plantilla. Eso hace que la UI de edición salga casi sola. Las convenciones de §2.1 valen acá también.
 
 ```
-profile                            -- fila única, id siempre 1
+profile                            -- a lo sumo una fila; sin fila = el usuario no cargó su CV
   id             int pk default 1 check (id = 1)
   full_name      text
   headline       text              -- default; el LLM lo adapta por oferta
   location       text
   email          text
   phone          text null
-  links          jsonb             -- [{label, url}]
-  facts_language text default 'es'
+  links          jsonb default '[]' -- [{label, url}]
+  facts_language text check        -- 'es' | 'en'; sin default: solo el usuario lo sabe
   summary        text null         -- resumen por defecto
 
 experiences
-  id          int pk
+  id          int pk identity
   role        text
   company     text
   location    text null
-  start_date  date
+  start_date  date                 -- se imprime mes y año; el día no significa nada
   end_date    date null            -- null = actualidad
+  stack       text[] default '{}'  -- las tecnologías de ESTE trabajo, tal como se imprimen
   sort_order  int
+  check (end_date >= start_date)
 
 experience_bullets
-  id             int pk
+  id             int pk identity
   experience_id  int fk -> experiences on delete cascade
   text           text
-  tech           text[]            -- tecnologías que ESTE bullet respalda
   sort_order     int
 
 projects
-  id          int pk
+  id          int pk identity
   name        text
-  kind        text                 -- 'personal' | 'university' | 'work'
+  kind        text null            -- 'Proyecto personal', con las palabras del usuario
   repo_url    text null
   live_url    text null
+  stack       text[] default '{}'
   sort_order  int
 
 project_bullets                    -- misma forma que experience_bullets
-  id, project_id fk, text, tech text[], sort_order
+  id, project_id fk on delete cascade, text, sort_order
 
 education
-  id, degree, institution, location, graduation_date, sort_order
+  id, degree, institution, location null, graduation_date null, sort_order
+                                   -- graduation_date null = en curso
 
-skills
-  id, category text, name text, sort_order
-                                   -- category: 'languages'|'backend'|'frontend'|'tools'|'languages_spoken'
+skills                             -- incluye los idiomas que habla el usuario
+  id, category, name, sort_order   -- category: el título del grupo, con las palabras del usuario
 
 certifications
-  id, name, issuer, issued_date, url, sort_order
+  id, name, issuer, issued_date null, url null, sort_order
 
-resume_versions
-  id                 bigint pk
+resume_versions                    -- cada CV generado; regenerar agrega una fila (§0.7)
+  id                 bigint pk identity  -- la vigente es la de id más alto por (oferta, idioma)
   job_posting_id     bigint fk null     -- null = CV base
-  language           text
+  language           text check         -- 'es' | 'en'
   content_json       jsonb              -- el AdaptedResume completo
-  validation_json    jsonb              -- el ValidationReport
+  facts_json         jsonb              -- el FactsBundle con el que se generó, copiado
+  validation_json    jsonb null         -- el ValidationReport; null = todavía sin validar
   model              text null
   prompt_version     text null
-  created_at         timestamptz
+  created_at         timestamptz default now()
   edited_at          timestamptz null   -- no null = el usuario lo tocó a mano
 ```
 
-**`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar.
+**`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar. No es único: mover un elemento pasaría por un estado con dos en la misma posición. Los empates se resuelven por `id`.
 
-**`tech[]` por bullet, no solo global:** es lo que permite al validador distinguir "esta tecnología la usé *en este trabajo*" de "la conozco". Sin eso el validador no sirve.
+**`stack` por trabajo y por proyecto, no por bullet (B11):** es lo que permite al validador distinguir "esta tecnología la usé *en este trabajo*" de "la conozco". La versión anterior pedía un `tech[]` en cada bullet, pero la plantilla lista las tecnologías por trabajo, y varias no aparecen en ningún bullet: habría que etiquetarlos todos a mano. Lo que se pierde es detectar que el LLM mueva una tecnología de un bullet a otro del mismo trabajo.
+
+**`facts_json` en cada versión (B11):** `content_json` no trae todo lo que se imprime (ni educación ni datos de contacto). Leyendo esos datos de los facts actuales, editar o borrar una experiencia cambiaría los CV ya enviados. Con la copia, cada versión se vuelve a descargar igual y se valida contra lo que recibió el LLM. A cambio, corregir un dato solo llega a los CV que se generen después.
+
+**`skills.category` y `projects.kind` son texto libre (B11):** una lista cerrada ata el CV a una carrera, y salirse de ella pediría una migración. Los grupos de skills se imprimen en el orden de su primera skill.
 
 ---
 
@@ -721,7 +728,7 @@ Es el núcleo. Tres piezas separadas: prompt, schema, validador.
 
 ### 7.1 Lo que recibe el LLM
 
-- `FactsBundle`: profile + experiences + bullets (con su `tech[]`) + projects + education + skills
+- `FactsBundle`: profile + experiences y projects (cada uno con su `stack` y sus bullets) + education + skills + certifications. Se guarda copiado en `facts_json` (§2.2), y contra esa copia se valida
 - `JobPosting`: título, empresa, `description_md`, idioma
 - El idioma destino
 
@@ -778,8 +785,9 @@ def validate(adapted: AdaptedResume, facts: FactsBundle) -> ValidationReport
 | `unknown_source` | blocking | Un `source_id` que no existe en los facts |
 | `duplicate_bullet` | blocking | El mismo `source_id` dos veces |
 | `invented_number` | blocking | Un número en el texto adaptado que no está en el bullet original |
-| `undeclared_tech` | blocking | Una tecnología reconocida que no está en el `tech[]` del bullet, ni en `skills`, ni implicada |
+| `undeclared_tech` | blocking | Una tecnología reconocida que no está en el bullet original, ni en el `stack` de su trabajo o proyecto, ni en `skills`, ni implicada |
 | `skill_not_declared` | blocking | `skills_highlighted` con algo que no está en `skills` |
+| `tech_not_in_job` | warning | Una tecnología que está en `skills`, pero no en el bullet original ni en el `stack` de su trabajo o proyecto, ni implicada por ellos: el usuario la conoce, pero no declaró usarla ahí |
 | `seniority_claim` | warning | El headline afirma un nivel que el perfil no declara |
 | `too_long` | warning | Supera el presupuesto de caracteres de una página |
 
@@ -837,8 +845,8 @@ DELETE /api/experiences/{id}
 POST   /api/facts/import                 → multipart PDF → draft
 POST   /api/facts/import/confirm
 
-POST   /api/jobs/{id}/resume             → { language } → devuelve la versión de ese
-                                            idioma si existe; si no, genera, valida y guarda
+POST   /api/jobs/{id}/resume             → { language } → devuelve la última versión
+                                            de ese idioma si existe; si no, genera, valida y guarda
 GET    /api/resume-versions/{id}
 PUT    /api/resume-versions/{id}         → edición manual; marca edited_at
 GET    /api/resume-versions/{id}.pdf     → el PDF
@@ -978,11 +986,21 @@ Lo que se decidió al implementarlo:
 
 ### Fase 2 — CV sin LLM
 
-**B11 · Esquema de facts** — tablas de §2.2 + migración. Incluye la FK de `applications.resume_version_id`, que quedó pendiente desde B4.
+**B11 · Esquema de facts**
+Las nueve tablas de §2.2, en las migraciones 005 (facts) y 006 (`resume_versions` y la FK de `applications.resume_version_id`, pendiente desde B4). Sin endpoints.
+
+Lo que cambió del diseño al compararlo con la plantilla, todo en §2.2 salvo lo indicado:
+- **Las tecnologías van por trabajo y proyecto (`stack`), no por bullet.** El validador suma un warning, `tech_not_in_job` (§7.3): la regla anterior aceptaba en cualquier trabajo todo lo que estuviera en `skills`.
+- **Regenerar un CV agrega una versión** en vez de pisar la anterior (decisión 7), y cada versión guarda en `facts_json` los facts con los que se generó.
+- **`skills.category` y `projects.kind` son texto libre**, para cualquier carrera.
+- `facts_language` no tiene default y no se siembra ningún perfil: el repo es para cualquiera que lo clone.
+- Pasan a opcionales `education.location`, `education.graduation_date` (en curso), `certifications.issued_date` y `url`, y `validation_json`: B17 guarda versiones antes de que exista el validador (B18).
+
+*Listo:* desde una base vacía, `alembic upgrade head` crea las nueve tablas. La base rechaza un segundo perfil, un trabajo que termina antes de empezar y borrar un CV enviado. Probado el 12-dic: bajar de 006 a 004 deja el esquema idéntico, y la base de desarrollo migró con sus 1180 ofertas.
 
 **B12 · CRUD de facts** — endpoints + tests.
 
-**B13 · Editor de facts** — pantalla con secciones, drag para reordenar, `tech[]` por bullet.
+**B13 · Editor de facts** — pantalla con secciones, drag para reordenar, `stack` por trabajo y proyecto, y las categorías ya usadas como sugerencia.
 
 **B14 · Render**
 Plantilla Jinja2 + el CSS de la plantilla ya diseñada + WeasyPrint. `GET /api/resume-versions/base.pdf`.
