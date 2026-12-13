@@ -1,7 +1,8 @@
 from sqlalchemy import Identity, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from jobradar.adapters.persistence.models.base import Base
+from jobradar.adapters.persistence.models.project_bullet import ProjectBulletRow
 
 
 class ProjectRow(Base):
@@ -17,6 +18,7 @@ class ProjectRow(Base):
         stack: The technologies used in it, as printed; see
             ExperienceRow.stack.
         sort_order: Position in the resume, lowest first; the id breaks ties.
+        bullets: What the user did in it, in order.
     """
 
     __tablename__ = "projects"
@@ -28,3 +30,11 @@ class ProjectRow(Base):
     live_url: Mapped[str | None]
     stack: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
     sort_order: Mapped[int]
+
+    # delete-orphan: giving the project another list deletes the bullets it had.
+    # passive_deletes: deleting the project leaves its bullets to ON DELETE CASCADE.
+    bullets: Mapped[list[ProjectBulletRow]] = relationship(
+        order_by=(ProjectBulletRow.sort_order, ProjectBulletRow.id),
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )

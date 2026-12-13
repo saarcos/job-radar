@@ -1,9 +1,9 @@
-from datetime import date
-
 from sqlalchemy import CheckConstraint, Identity, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from jobradar.adapters.persistence.models.base import Base
+from jobradar.adapters.persistence.models.experience_bullet import ExperienceBulletRow
+from jobradar.adapters.persistence.models.month import Month
 
 
 class ExperienceRow(Base):
@@ -14,14 +14,13 @@ class ExperienceRow(Base):
         role: The user's position.
         company: Who they worked for.
         location: Where, as printed ('Remote', 'Lima').
-        start_date: When it started. Resumes print month and year, so the day
-            means nothing.
-        end_date: When it ended, with the same precision; None if it is the
-            current job.
+        start_date: The month it started, as '2024-05'.
+        end_date: The month it ended; None if it is the current job.
         stack: The technologies used in this job, as printed. What an adapted
             resume claims about the job is checked against them and the job's
             bullets.
         sort_order: Position in the resume, lowest first; the id breaks ties.
+        bullets: What the user did in it, in order.
     """
 
     __tablename__ = "experiences"
@@ -33,9 +32,17 @@ class ExperienceRow(Base):
     role: Mapped[str]
     company: Mapped[str]
     location: Mapped[str | None]
-    start_date: Mapped[date]
-    end_date: Mapped[date | None]
+    start_date: Mapped[str] = mapped_column(Month)
+    end_date: Mapped[str | None] = mapped_column(Month)
     stack: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
     # Not unique, here and in every facts table: moving one item would fail
     # halfway, while two of them share a position.
     sort_order: Mapped[int]
+
+    # delete-orphan: giving the job another list deletes the bullets it had.
+    # passive_deletes: deleting the job leaves its bullets to ON DELETE CASCADE.
+    bullets: Mapped[list[ExperienceBulletRow]] = relationship(
+        order_by=(ExperienceBulletRow.sort_order, ExperienceBulletRow.id),
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )

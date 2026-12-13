@@ -1,4 +1,8 @@
-"""What the API receives and returns."""
+"""What the API receives and returns.
+
+The facts are only received here: routers/facts.py returns the domain's own
+classes.
+"""
 
 from datetime import datetime
 from typing import Annotated, Literal, Self
@@ -9,6 +13,7 @@ from pydantic import (
     Field,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
 from jobradar.application.job_detail import Job
@@ -164,6 +169,92 @@ class SearchProfileOut(BaseModel):
     country: str | None
     regions: list[str]
     is_default: bool
+
+
+# Checked by its shape only, and stored as written. Without the scheme, the
+# link in the PDF would lead nowhere.
+Url = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^https?://\S+$")
+]
+Email = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[^@\s]+@[^@\s]+$")
+]
+
+# Years are limited to catch a typo like 0203. As text, months compare in the
+# order of time.
+MonthText = Annotated[
+    str, StringConstraints(pattern="^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$")
+]
+
+
+class _FactIn(BaseModel):
+    """A fact to store. No field has a default, not even those that can be null.
+
+    Saving replaces the fact whole, so a field left out would erase what the
+    user wrote. It is a 422 instead.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class LinkIn(_FactIn):
+    label: Word
+    url: Url
+
+
+class ProfileIn(_FactIn):
+    full_name: Word
+    headline: Word
+    location: Word
+    email: Email
+    phone: Word | None
+    links: list[LinkIn]
+    facts_language: Language
+    summary: Word | None
+
+
+class ExperienceIn(_FactIn):
+    role: Word
+    company: Word
+    location: Word | None
+    start_date: MonthText
+    end_date: MonthText | None
+    stack: list[Word]
+    bullets: list[Word]
+
+    @model_validator(mode="after")
+    def _ends_after_it_starts(self) -> Self:
+        if self.end_date is not None and self.end_date < self.start_date:
+            raise ValueError("end_date is before start_date")
+        return self
+
+
+class ProjectIn(_FactIn):
+    name: Word
+    kind: Word | None
+    repo_url: Url | None
+    live_url: Url | None
+    stack: list[Word]
+    bullets: list[Word]
+
+
+class EducationIn(_FactIn):
+    degree: Word
+    institution: Word
+    location: Word | None
+    graduation_date: MonthText | None
+
+
+class SkillIn(_FactIn):
+    category: Word
+    name: Word
+
+
+class CertificationIn(_FactIn):
+    name: Word
+    issuer: Word
+    issued_date: MonthText | None
+    url: Url | None
 
 
 # Once each, in the order of the sightings: best source first.
