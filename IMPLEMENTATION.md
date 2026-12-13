@@ -728,7 +728,7 @@ Es el núcleo. Tres piezas separadas: prompt, schema, validador.
 
 ### 7.1 Lo que recibe el LLM
 
-- `FactsBundle`: profile + experiences + bullets (con su `tech[]`) + projects + education + skills
+- `FactsBundle`: profile + experiences y projects (cada uno con su `stack` y sus bullets) + education + skills + certifications. Se guarda copiado en `facts_json` (§2.2), y contra esa copia se valida
 - `JobPosting`: título, empresa, `description_md`, idioma
 - El idioma destino
 
@@ -785,8 +785,9 @@ def validate(adapted: AdaptedResume, facts: FactsBundle) -> ValidationReport
 | `unknown_source` | blocking | Un `source_id` que no existe en los facts |
 | `duplicate_bullet` | blocking | El mismo `source_id` dos veces |
 | `invented_number` | blocking | Un número en el texto adaptado que no está en el bullet original |
-| `undeclared_tech` | blocking | Una tecnología reconocida que no está en el `tech[]` del bullet, ni en `skills`, ni implicada |
+| `undeclared_tech` | blocking | Una tecnología reconocida que no está en el bullet original, ni en el `stack` de su trabajo o proyecto, ni en `skills`, ni implicada |
 | `skill_not_declared` | blocking | `skills_highlighted` con algo que no está en `skills` |
+| `tech_not_in_job` | warning | Una tecnología que está en `skills`, pero no en el bullet original ni en el `stack` de su trabajo o proyecto, ni implicada por ellos: el usuario la conoce, pero no declaró usarla ahí |
 | `seniority_claim` | warning | El headline afirma un nivel que el perfil no declara |
 | `too_long` | warning | Supera el presupuesto de caracteres de una página |
 
@@ -985,11 +986,21 @@ Lo que se decidió al implementarlo:
 
 ### Fase 2 — CV sin LLM
 
-**B11 · Esquema de facts** — tablas de §2.2 + migración. Incluye la FK de `applications.resume_version_id`, que quedó pendiente desde B4.
+**B11 · Esquema de facts**
+Las nueve tablas de §2.2, en las migraciones 005 (facts) y 006 (`resume_versions` y la FK de `applications.resume_version_id`, pendiente desde B4). Sin endpoints.
+
+Lo que cambió del diseño al compararlo con la plantilla, todo en §2.2 salvo lo indicado:
+- **Las tecnologías van por trabajo y proyecto (`stack`), no por bullet.** El validador suma un warning, `tech_not_in_job` (§7.3): la regla anterior aceptaba en cualquier trabajo todo lo que estuviera en `skills`.
+- **Regenerar un CV agrega una versión** en vez de pisar la anterior (decisión 7), y cada versión guarda en `facts_json` los facts con los que se generó.
+- **`skills.category` y `projects.kind` son texto libre**, para cualquier carrera.
+- `facts_language` no tiene default y no se siembra ningún perfil: el repo es para cualquiera que lo clone.
+- Pasan a opcionales `education.location`, `education.graduation_date` (en curso), `certifications.issued_date` y `url`, y `validation_json`: B17 guarda versiones antes de que exista el validador (B18).
+
+*Listo:* desde una base vacía, `alembic upgrade head` crea las nueve tablas. La base rechaza un segundo perfil, un trabajo que termina antes de empezar y borrar un CV enviado. Probado el 12-dic: bajar de 006 a 004 deja el esquema idéntico, y la base de desarrollo migró con sus 1180 ofertas.
 
 **B12 · CRUD de facts** — endpoints + tests.
 
-**B13 · Editor de facts** — pantalla con secciones, drag para reordenar, `tech[]` por bullet.
+**B13 · Editor de facts** — pantalla con secciones, drag para reordenar, `stack` por trabajo y proyecto, y las categorías ya usadas como sugerencia.
 
 **B14 · Render**
 Plantilla Jinja2 + el CSS de la plantilla ya diseñada + WeasyPrint. `GET /api/resume-versions/base.pdf`.
