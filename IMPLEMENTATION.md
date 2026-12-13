@@ -18,7 +18,7 @@ No se rediscuten durante la implementación. Si algo no funciona, se anota y se 
 | 4 | ORM | SQLAlchemy 2.0 desde el primer commit | Sin etapa de SQL crudo "para aprender" |
 | 5 | Migraciones | Alembic, corriendo al arranque del contenedor | |
 | 6 | Idioma de los facts | Uno solo (el que elija el usuario en `profile.facts_language`) | Evita mantener dos versiones, que era el dolor original |
-| 7 | Idioma del CV | Se elige al generar/descargar; por defecto el de la oferta | Una versión por `(oferta, idioma)`. Las ediciones manuales **no** se arrastran entre idiomas |
+| 7 | Idioma del CV | Se elige al generar/descargar; por defecto el de la oferta | Regenerar crea otra versión: la vigente es la última por `(oferta, idioma)` y las anteriores quedan, porque una puede ser la que mandaste (B11). Las ediciones manuales **no** se arrastran entre idiomas |
 | 8 | Ofertas cerradas | Nunca se borran; `is_open = false` + `closed_at` | Si aplicaste, querés el registro |
 | 9 | Detección de cierre | Por avistamiento: ausente tras una corrida exitosa **y** sin `expires_at` futuro | Un sync fallido no puede cerrar nada; una fecha de vencimiento futura veta el cierre por ausencia |
 | 10 | Filtros | Guardados en `search_profiles` | Se usan siempre los mismos |
@@ -191,7 +191,7 @@ search_profiles
 applications
   id                 bigint pk identity
   job_posting_id     bigint fk unique
-  resume_version_id  bigint null   -- sin FK hasta B11: resume_versions no existe antes
+  resume_version_id  bigint fk null -> resume_versions   -- el CV enviado; no se puede borrar
   status             text check    -- 'applied'|'screening'|'interview'|'rejected'|'offer'|'ghosted'
   applied_at         timestamptz default now()
   notes              text null
@@ -274,21 +274,24 @@ skills                             -- incluye los idiomas que habla el usuario
 certifications
   id, name, issuer, issued_date null, url null, sort_order
 
-resume_versions
-  id                 bigint pk
+resume_versions                    -- cada CV generado; regenerar agrega una fila (§0.7)
+  id                 bigint pk identity  -- la vigente es la de id más alto por (oferta, idioma)
   job_posting_id     bigint fk null     -- null = CV base
-  language           text
+  language           text check         -- 'es' | 'en'
   content_json       jsonb              -- el AdaptedResume completo
-  validation_json    jsonb              -- el ValidationReport
+  facts_json         jsonb              -- el FactsBundle con el que se generó, copiado
+  validation_json    jsonb null         -- el ValidationReport; null = todavía sin validar
   model              text null
   prompt_version     text null
-  created_at         timestamptz
+  created_at         timestamptz default now()
   edited_at          timestamptz null   -- no null = el usuario lo tocó a mano
 ```
 
 **`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar. No es único: mover un elemento pasaría por un estado con dos en la misma posición. Los empates se resuelven por `id`.
 
 **`stack` por trabajo y por proyecto, no por bullet (B11):** es lo que permite al validador distinguir "esta tecnología la usé *en este trabajo*" de "la conozco". La versión anterior pedía un `tech[]` en cada bullet, pero la plantilla lista las tecnologías por trabajo, y varias no aparecen en ningún bullet: habría que etiquetarlos todos a mano. Lo que se pierde es detectar que el LLM mueva una tecnología de un bullet a otro del mismo trabajo.
+
+**`facts_json` en cada versión (B11):** `content_json` no trae todo lo que se imprime (ni educación ni datos de contacto). Leyendo esos datos de los facts actuales, editar o borrar una experiencia cambiaría los CV ya enviados. Con la copia, cada versión se vuelve a descargar igual y se valida contra lo que recibió el LLM. A cambio, corregir un dato solo llega a los CV que se generen después.
 
 **`skills.category` y `projects.kind` son texto libre (B11):** una lista cerrada ata el CV a una carrera, y salirse de ella pediría una migración. Los grupos de skills se imprimen en el orden de su primera skill.
 
@@ -841,8 +844,8 @@ DELETE /api/experiences/{id}
 POST   /api/facts/import                 → multipart PDF → draft
 POST   /api/facts/import/confirm
 
-POST   /api/jobs/{id}/resume             → { language } → devuelve la versión de ese
-                                            idioma si existe; si no, genera, valida y guarda
+POST   /api/jobs/{id}/resume             → { language } → devuelve la última versión
+                                            de ese idioma si existe; si no, genera, valida y guarda
 GET    /api/resume-versions/{id}
 PUT    /api/resume-versions/{id}         → edición manual; marca edited_at
 GET    /api/resume-versions/{id}.pdf     → el PDF

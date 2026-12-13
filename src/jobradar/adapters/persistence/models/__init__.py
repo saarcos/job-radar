@@ -18,6 +18,7 @@ from jobradar.adapters.persistence.models.job_posting_source import (
 from jobradar.adapters.persistence.models.profile import ProfileRow
 from jobradar.adapters.persistence.models.project import ProjectRow
 from jobradar.adapters.persistence.models.project_bullet import ProjectBulletRow
+from jobradar.adapters.persistence.models.resume_version import ResumeVersionRow
 from jobradar.adapters.persistence.models.search_profile import SearchProfileRow
 from jobradar.adapters.persistence.models.skill import SkillRow
 from jobradar.adapters.persistence.models.source import SourceRow
@@ -35,6 +36,7 @@ __all__ = [
     "ProfileRow",
     "ProjectBulletRow",
     "ProjectRow",
+    "ResumeVersionRow",
     "SearchProfileRow",
     "SkillRow",
     "SourceRow",

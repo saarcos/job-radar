@@ -37,10 +37,10 @@ class ApplicationRow(Base):
     job_posting_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("job_postings.id"), unique=True
     )
-    # No foreign key yet: resume_versions is created in B11. That block adds
-    # ForeignKey("resume_versions.id") here and the constraint in its
-    # migration, together, or alembic check reports the difference.
-    resume_version_id: Mapped[int | None] = mapped_column(BigInteger)
+    # No ON DELETE: a resume that was sent cannot be deleted.
+    resume_version_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("resume_versions.id")
+    )
     status: Mapped[str]
     applied_at: Mapped[datetime] = mapped_column(server_default=func.now())
     notes: Mapped[str | None]
