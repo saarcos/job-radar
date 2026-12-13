@@ -62,6 +62,59 @@ def test_keeps_link_text_and_drops_target():
     assert to_markdown(raw_html) == "See our site"
 
 
+# Markdown only reads ** as bold when it touches the text: with a space in
+# between, the asterisks are shown. Every case comes from a real posting.
+@pytest.mark.parametrize(
+    ("raw_html", "markdown"),
+    [
+        ("<p><strong>Who we are&nbsp;</strong></p>", "**Who we are**"),
+        ("<p><strong>&nbsp; Smart:</strong> We care</p>", "**Smart:** We care"),
+        ("<p><strong>Client: </strong>A bank</p>", "**Client:** A bank"),
+        ("<p>For a<strong> Lead </strong>role</p>", "For a **Lead** role"),
+        ("<p><b>About us<br></b>We build</p>", "**About us**\nWe build"),
+        ("<p><em><strong>Note:&nbsp;</strong></em>Read</p>", "_**Note:**_ Read"),
+        ("<p><b><span>Our team<br></span></b></p>", "**Our team**"),
+    ],
+)
+def test_spaces_stay_out_of_bold(raw_html, markdown):
+    assert to_markdown(raw_html) == markdown
+
+
+@pytest.mark.parametrize(
+    ("raw_html", "markdown"),
+    [
+        ("<p>12 days<strong></strong></p>", "12 days"),
+        ("<p>It may<strong> </strong>also vary</p>", "It may also vary"),
+        ("<p>Pay<strong><em>&nbsp;</em></strong>varies</p>", "Pay varies"),
+        ("<p>As follows<strong>:</strong></p>", "As follows:"),
+    ],
+)
+def test_bold_without_words_leaves_no_marks(raw_html, markdown):
+    assert to_markdown(raw_html) == markdown
+
+
+# html2text strips the text before the link, and would write "tojobs@example.com".
+@pytest.mark.parametrize("space", [" ", "&nbsp;"])
+def test_keeps_the_space_before_a_link_in_bold(space):
+    raw_html = f'<p><em>Write to{space}<a href="x">jobs@example.com</a></em></p>'
+
+    assert to_markdown(raw_html) == "_Write to jobs@example.com_"
+
+
+# A pattern that can match a space in two ways doubles its time with each one:
+# this would never end, and neither would the sync.
+def test_many_spaces_in_bold_take_no_time():
+    raw_html = f"<p><strong>{' ' * 200}Text</strong></p>"
+
+    assert to_markdown(raw_html) == "**Text**"
+
+
+def test_joins_bold_split_in_two():
+    raw_html = "<p><strong>Flexi</strong><strong>bility</strong></p>"
+
+    assert to_markdown(raw_html) == "**Flexibility**"
+
+
 # Known and accepted: a link whose text is its own URL keeps the URL as text.
 def test_link_written_as_url_keeps_url():
     raw_html = (

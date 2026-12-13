@@ -1,3 +1,15 @@
+# ---- web: compiles the screen to plain HTML, JS and CSS ----
+FROM node:24-slim AS web
+
+WORKDIR /web
+
+# Dependencies only: this layer is rebuilt only when the lockfile changes.
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+
+COPY web ./
+RUN npm run build
+
 # ---- builder: resolves and installs everything into /app/.venv ----
 FROM python:3.12-slim AS builder
 
@@ -35,6 +47,8 @@ COPY --from=builder /app/.venv /app/.venv
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY --chmod=755 entrypoint.sh ./
+# Where api/main.py looks for it. Node itself stays in the web stage.
+COPY --from=web /web/dist ./web/dist
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1

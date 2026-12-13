@@ -334,6 +334,7 @@ job-radar/
 │   │   ├── main.py               # crea la app y monta los routers bajo /api
 │   │   ├── dependencies.py       # cablea adapters → routers; los routers no importan adapters/
 │   │   ├── schemas.py            # Pydantic de request/response
+│   │   ├── openapi.py            # escribe el contrato en web/openapi.json
 │   │   └── routers/{health,jobs,sync,search_profiles,facts,resumes,applications}.py
 │   └── cli.py                    # typer: sync, generate, export
 ├── tests/
@@ -344,10 +345,14 @@ job-radar/
 │   └── integration/test_*.py     # contra el Postgres de compose y el de CI
 └── web/                          # React + Vite + TS
     ├── package.json
+    ├── openapi.json              # el contrato de la API; de acá sale api/schema.d.ts
     └── src/
-        ├── api/client.ts
+        ├── api/{client,queries}.ts, schema.d.ts (generado)
+        ├── filters.ts            # perfil y pestaña, leídos de la URL
+        ├── marks.ts              # vista/descartada, a la vista antes de que la API responda
         ├── pages/{Jobs,JobDetail,Facts,Resume}.tsx
-        └── components/
+        ├── components/
+        └── test/fakeApi.ts       # la API en memoria, con los tipos generados
 ```
 
 **Regla de puertos.** Solo hay tres, y cada uno existe por un motivo verificable:
@@ -814,7 +819,8 @@ POST   /api/sync                         → corre el pipeline y espera (~8 s), 
                                             409 si hay otra corriendo
 GET    /api/sync/runs                    → las últimas 20 corridas, de todas las fuentes
 
-GET    /api/jobs?profile_id=&status=&page=&size=   → { items, total, page, size }, sin description_md
+GET    /api/jobs?profile_id=&status=&page=&size=   → { items, total, page, size }, sin description_md;
+                                            size hasta 2000: la pantalla pide la lista entera
 GET    /api/jobs/{id}                    → con description_md y un link por avistamiento
 PATCH  /api/jobs/{id}                    → { status: 'seen' | 'dismissed' }
 
@@ -861,7 +867,7 @@ Repo, `pyproject.toml` con el paquete declarado, Docker multi-stage sobre `pytho
 **B2 · CI y protección de rama**
 `.github/workflows/ci.yml` que corre en todo PR y en push a `main`:
 - job `backend`: Postgres 16 como `services:` con `--health-cmd pg_isready`, caché de dependencias, `ruff check`, `ruff format --check`, `mypy`, `pytest`
-- job `frontend` (se agrega en B10, cuando exista `web/`): `tsc --noEmit`, lint, `vite build`
+- job `frontend` (agregado en B10): tipos de la API al día, `tsc -b`, lint, `vitest`, `vite build`
 
 Branch protection en `main` exigiendo el check `backend`.
 *Listo:* rompés un test a propósito, abrís un PR, lo ves en rojo, lo arreglás, lo ves en verde y recién ahí podés mergear. **Este bloque es el que convierte el YAML en una práctica**: a partir de acá ningún bloque se mergea con el CI en rojo.
@@ -873,6 +879,7 @@ Reglas que cambiaron respecto de v1:
 - **Paréntesis en el título:** su contenido se borra solo si todas sus palabras son decoración conocida (`remote`, `latam`, `f/m/d`…: `TITLE_DECORATION` en `normalize.py`). Si no, se borran los paréntesis y se conserva el contenido. Borrarlo siempre fusionaba vacantes distintas: Jumio publicó a la vez en WWR `Machine Learning Engineer - IV (Computer Vision)` y `(Biometrics)`.
 - La decoración fuera de paréntesis (`Senior Backend Engineer - Remote`) no se reconoce y da otra key: queda como `xfail` estricto.
 - `to_markdown` conserva las URLs escritas como texto de un link: `ignore_links` borra el destino, no el texto, y WWR termina cada oferta con `To apply: https://...`.
+- **Antes de convertir, `to_markdown` ordena las negritas y cursivas** (B10): saca los espacios de adentro de la etiqueta, borra las que no tienen palabras y quita `<span>` y `<a>`. Markdown solo lee `**` como negrita si toca el texto, y la pantalla mostraba los asteriscos en 458 de 1211 avisos; quedan 14, casi todos con asteriscos escritos en la fuente. De paso se arreglaron palabras pegadas (`ourprivacy`), que también escapaban a la búsqueda del prefiltro.
 - Las stopwords inglesas de `language.py` usan `you` en lugar de `a`, que también es preposición en español.
 
 *Listo:* `pytest` verde; `to_markdown` sobre el fixture de WWR no contiene `<`, `>` ni `&nbsp;` y conserva las listas con `-`.
@@ -955,8 +962,19 @@ Lo que se decidió al implementarlo:
 *Listo:* el flujo completo funciona desde `curl` o `/docs`. Probado el 12-dic contra el contenedor: sync real en 8,2 s (24 ofertas nuevas, 1 cerrada) con una segunda simultánea rechazada con 409; 171 de 1177 ofertas con el perfil del autor, en 0,4 s por página; y una descartada que sigue descartada después de otra sync.
 
 **B10 · Pantalla de ofertas**
-Vite + React + TS + TanStack Query + react-router. Tabla con filtros, botón Sync, detalle, marcar vista/descartada. **Agregar el job `frontend` al `ci.yml`** en este mismo bloque.
-*Listo:* **acá el proyecto ya te sirve**, sin una línea de LLM.
+Vite + React + TS + TanStack Query + react-router + Tailwind. Lista a la izquierda y oferta abierta a la derecha, perfil y pestañas `All`/`New`/`Seen`/`Dismissed`, botón Sync, marcar vista/descartada. Job `frontend` en `ci.yml`.
+
+Lo que se decidió al implementarlo:
+- **La API sirve la pantalla.** El build entra en la imagen de Docker: un solo puerto, sin CORS y sin Node para quien la usa. En desarrollo, Vite reenvía `/api` al puerto 8000.
+- **Los tipos salen de la API.** Python → `web/openapi.json` (lo compara un test de pytest) → `schema.d.ts` (lo compara el CI). Cambiar la API sin regenerarlos deja el CI en rojo.
+- **Sin paginar.** Abrir o descartar mueve ofertas entre páginas, y la siguiente se saltearía algunas. Son 978 ofertas y 546 KB en el peor caso medido.
+- **Los filtros viven solo en la URL**: recargar conserva perfil, pestaña y oferta abierta.
+- **Las marcas no editan la lista recibida**: se anotan aparte y se aplican encima. Si una falla se retira sola, sin arrastrar a las que vinieron después. Los `PATCH` salen de a uno: un `seen` que llegara tarde pisaría el `dismissed`.
+- **En New, lo que abrís queda a la vista** hasta cambiar de filtro o sincronizar. Por eso la lista no se recarga al volver a la ventana.
+- **Abrir una descartada no la marca como vista**; se recupera con `Undo` o con `Restore`.
+- **No hay editor de perfiles**: se crean desde `/docs` o `curl`. Queda para antes de B21.
+
+*Listo:* **acá el proyecto ya te sirve**, sin una línea de LLM. Probado el 12-dic en el navegador contra el contenedor: abrir, descartar, deshacer y recargar; una sync real con una segunda pestaña rechazada; y descartar con la API apagada, que devuelve la oferta a la lista y muestra el error.
 
 ### Fase 2 — CV sin LLM
 

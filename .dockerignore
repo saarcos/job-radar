@@ -8,5 +8,7 @@
 .mypy_cache
 .pytest_cache
 tests
+web/node_modules
+web/dist
 IMPLEMENTATION.md
 NEXT.md

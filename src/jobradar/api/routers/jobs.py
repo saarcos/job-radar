@@ -17,7 +17,9 @@ def read_jobs(
     profile_id: int | None = None,
     status: Status | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
-    size: Annotated[int, Query(ge=1, le=200)] = 50,
+    # The screen asks for the whole list at once: marking postings moves them
+    # between pages, and the next page would skip some.
+    size: Annotated[int, Query(ge=1, le=2000)] = 50,
 ) -> JobPageOut:
     """The open postings a search profile shows, the default one if none is given.
 
