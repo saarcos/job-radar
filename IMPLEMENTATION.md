@@ -221,56 +221,58 @@ Un aviso que caduca y una vacante que se llena son cosas distintas. Que el anunc
 
 ### 2.2 Lado CV (los "facts")
 
-Cada tabla espeja un bloque de la plantilla. Eso hace que la UI de edición salga casi sola.
+Cada tabla espeja un bloque de la plantilla. Eso hace que la UI de edición salga casi sola. Las convenciones de §2.1 valen acá también.
 
 ```
-profile                            -- fila única, id siempre 1
+profile                            -- a lo sumo una fila; sin fila = el usuario no cargó su CV
   id             int pk default 1 check (id = 1)
   full_name      text
   headline       text              -- default; el LLM lo adapta por oferta
   location       text
   email          text
   phone          text null
-  links          jsonb             -- [{label, url}]
-  facts_language text default 'es'
+  links          jsonb default '[]' -- [{label, url}]
+  facts_language text check        -- 'es' | 'en'; sin default: solo el usuario lo sabe
   summary        text null         -- resumen por defecto
 
 experiences
-  id          int pk
+  id          int pk identity
   role        text
   company     text
   location    text null
-  start_date  date
+  start_date  date                 -- se imprime mes y año; el día no significa nada
   end_date    date null            -- null = actualidad
+  stack       text[] default '{}'  -- las tecnologías de ESTE trabajo, tal como se imprimen
   sort_order  int
+  check (end_date >= start_date)
 
 experience_bullets
-  id             int pk
+  id             int pk identity
   experience_id  int fk -> experiences on delete cascade
   text           text
-  tech           text[]            -- tecnologías que ESTE bullet respalda
   sort_order     int
 
 projects
-  id          int pk
+  id          int pk identity
   name        text
-  kind        text                 -- 'personal' | 'university' | 'work'
+  kind        text null            -- 'Proyecto personal', con las palabras del usuario
   repo_url    text null
   live_url    text null
+  stack       text[] default '{}'
   sort_order  int
 
 project_bullets                    -- misma forma que experience_bullets
-  id, project_id fk, text, tech text[], sort_order
+  id, project_id fk on delete cascade, text, sort_order
 
 education
-  id, degree, institution, location, graduation_date, sort_order
+  id, degree, institution, location null, graduation_date null, sort_order
+                                   -- graduation_date null = en curso
 
-skills
-  id, category text, name text, sort_order
-                                   -- category: 'languages'|'backend'|'frontend'|'tools'|'languages_spoken'
+skills                             -- incluye los idiomas que habla el usuario
+  id, category, name, sort_order   -- category: el título del grupo, con las palabras del usuario
 
 certifications
-  id, name, issuer, issued_date, url, sort_order
+  id, name, issuer, issued_date null, url null, sort_order
 
 resume_versions
   id                 bigint pk
@@ -284,9 +286,11 @@ resume_versions
   edited_at          timestamptz null   -- no null = el usuario lo tocó a mano
 ```
 
-**`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar.
+**`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar. No es único: mover un elemento pasaría por un estado con dos en la misma posición. Los empates se resuelven por `id`.
 
-**`tech[]` por bullet, no solo global:** es lo que permite al validador distinguir "esta tecnología la usé *en este trabajo*" de "la conozco". Sin eso el validador no sirve.
+**`stack` por trabajo y por proyecto, no por bullet (B11):** es lo que permite al validador distinguir "esta tecnología la usé *en este trabajo*" de "la conozco". La versión anterior pedía un `tech[]` en cada bullet, pero la plantilla lista las tecnologías por trabajo, y varias no aparecen en ningún bullet: habría que etiquetarlos todos a mano. Lo que se pierde es detectar que el LLM mueva una tecnología de un bullet a otro del mismo trabajo.
+
+**`skills.category` y `projects.kind` son texto libre (B11):** una lista cerrada ata el CV a una carrera, y salirse de ella pediría una migración. Los grupos de skills se imprimen en el orden de su primera skill.
 
 ---
 
