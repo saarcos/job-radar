@@ -1,13 +1,18 @@
 import { vi } from 'vitest'
 
 import type {
+  Certification,
+  Education,
+  Experience,
   Facts,
   JobDetail,
   JobPage,
   JobStatus,
   Profile,
   ProfileIn,
+  Project,
   SearchProfile,
+  Section,
   SyncRun,
   SyncSummary,
 } from '../api/client'
@@ -85,6 +90,50 @@ export function aboutUser(fields: Partial<Profile> = {}): Profile {
   }
 }
 
+const bullets = (texts: string[]) => texts.map((text, index) => ({ id: index + 1, text }))
+
+export function job(id: number, fields: Partial<Experience> = {}, did: string[] = []): Experience {
+  return {
+    id,
+    role: 'Developer',
+    company: `Company ${id}`,
+    location: null,
+    start_date: '2023-01',
+    end_date: null,
+    stack: [],
+    bullets: bullets(did),
+    ...fields,
+  }
+}
+
+export function project(id: number, fields: Partial<Project> = {}, did: string[] = []): Project {
+  return {
+    id,
+    name: `Project ${id}`,
+    kind: null,
+    repo_url: null,
+    live_url: null,
+    stack: [],
+    bullets: bullets(did),
+    ...fields,
+  }
+}
+
+export function degree(id: number, fields: Partial<Education> = {}): Education {
+  return {
+    id,
+    degree: `Degree ${id}`,
+    institution: 'Example University',
+    location: null,
+    graduation_date: null,
+    ...fields,
+  }
+}
+
+export function certification(id: number, fields: Partial<Certification> = {}): Certification {
+  return { id, name: `Certification ${id}`, issuer: 'Acme', issued_date: null, url: null, ...fields }
+}
+
 /** How the API says that a field is wrong. */
 export function refusal(...problems: { loc: (string | number)[]; type: string; msg: string }[]) {
   return { status: 422, body: { detail: problems } }
@@ -121,7 +170,7 @@ export class FakeApi {
   /** Runs before a fact is stored: wait in it to delay it, return an answer to refuse it. */
   beforeSaving: () => Promise<Answer | void> | Answer | void = () => {}
   /** What was sent to change the facts, in order. */
-  saves: { request: string; body: unknown }[] = []
+  saves: { request: string; body?: unknown }[] = []
   requests: string[] = []
 
   constructor() {
@@ -143,12 +192,16 @@ export class FakeApi {
     const method = init?.method ?? 'GET'
     this.requests.push(`${method} ${input}`)
     const { status = 200, body } = await this.answer(method, new URL(input, 'http://api'), init)
-    return new Response(JSON.stringify(body), { status })
+    return new Response(status === 204 ? null : JSON.stringify(body), { status })
   }
 
   private answer(method: string, url: URL, init?: RequestInit): Promise<Answer> | Answer {
     const id = /^\/api\/jobs\/(\d+)$/.exec(url.pathname)?.[1]
     if (id) return this.one(method, Number(id), init)
+    const item = /^\/api\/(experiences|projects|education|certifications)(?:\/(\d+))?$/.exec(
+      url.pathname,
+    )
+    if (item) return this.item(method, url, item[1] as Section, Number(item[2]), init)
     switch (`${method} ${url.pathname}`) {
       case 'GET /api/jobs':
         return this.list(url.searchParams)
@@ -170,14 +223,53 @@ export class FakeApi {
     }
   }
 
+  /** POST, PUT and DELETE of a job, a project, a degree or a certification. */
+  private item(
+    method: string,
+    url: URL,
+    section: Section,
+    id: number,
+    init?: RequestInit,
+  ): Promise<Answer> {
+    const items: { id: number }[] = this.facts[section]
+    const keep = (changed: { id: number }[]) => {
+      this.facts = { ...this.facts, [section]: changed }
+    }
+    return this.save(method, url, init, (body: { bullets?: string[] } | undefined) => {
+      if (method === 'POST') {
+        const stored = this.stored(Math.max(0, ...items.map((one) => one.id)) + 1, body)
+        keep([...items, stored])
+        return { status: 201, body: stored }
+      }
+      if (!items.some((one) => one.id === id)) {
+        return { status: 404, body: { detail: `${section} ${id} not found` } }
+      }
+      if (method === 'DELETE') {
+        keep(items.filter((one) => one.id !== id))
+        return { status: 204, body: null }
+      }
+      const stored = this.stored(id, body)
+      keep(items.map((one) => (one.id === id ? stored : one)))
+      return { body: stored }
+    })
+  }
+
+  // The bullets get new ids every time, as in the real one.
+  private lastBullet = 100
+  private stored(id: number, body: { bullets?: string[] } | undefined) {
+    if (!body?.bullets) return { ...body, id }
+    return { ...body, id, bullets: body.bullets.map((text) => ({ id: ++this.lastBullet, text })) }
+  }
+
   private async save<Body>(
     method: string,
     url: URL,
     init: RequestInit | undefined,
     store: (body: Body) => Answer,
   ): Promise<Answer> {
-    const body = JSON.parse(String(init?.body)) as Body
-    this.saves.push({ request: `${method} ${url.pathname}`, body })
+    const body = (init?.body ? JSON.parse(String(init.body)) : undefined) as Body
+    const request = `${method} ${url.pathname}`
+    this.saves.push(body === undefined ? { request } : { request, body })
     return (await this.beforeSaving()) ?? store(body)
   }
 

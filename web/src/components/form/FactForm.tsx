@@ -3,16 +3,26 @@ import { Link, useBlocker } from 'react-router'
 
 import { ApiError, messageOf, sentence } from '../../api/client'
 import { useSaveFacts } from '../../api/queries'
+import { formAt } from '../../facts'
 import { Problems } from './Field'
 
-type Props<Draft, Body> = {
+/** The fields of a form, given what they show and how to change it. */
+export type Fields<Draft> = (
+  draft: Draft,
+  change: (fields: Partial<Draft>) => void,
+) => React.ReactNode
+
+type Props<Stored, Draft, Body> = {
   title: string
-  /** What the form starts with; later changes to it are ignored. */
-  start: Draft
+  /** What the API has, null if nothing yet. Only read when the form is opened. */
+  stored: Stored | null
+  toDraft: (stored: Stored | null) => Draft
   toBody: (draft: Draft) => Body
-  /** Store the body, and return what was stored as a draft. */
-  save: (body: Body) => Promise<Draft>
-  children: (draft: Draft, change: (fields: Partial<Draft>) => void) => React.ReactNode
+  save: (body: Body) => Promise<Stored>
+  onSaved?: (stored: Stored) => void
+  /** Something else to do with it, next to Save. */
+  action?: React.ReactNode
+  children: Fields<Draft>
 }
 
 /**
@@ -21,14 +31,23 @@ type Props<Draft, Body> = {
  * The draft is never mixed with what the API has: it is sent whole by Save,
  * and leaving with a draft that was not sent asks first.
  */
-export function FactForm<Draft, Body>({ title, start, toBody, save, children }: Props<Draft, Body>) {
-  const [draft, setDraft] = useState(start)
-  const [stored, setStored] = useState(start)
+export function FactForm<Stored, Draft, Body>({
+  title,
+  stored,
+  toDraft,
+  toBody,
+  save,
+  onSaved,
+  action,
+  children,
+}: Props<Stored, Draft, Body>) {
+  const [draft, setDraft] = useState(() => toDraft(stored))
+  const [last, setLast] = useState(draft)
   const { mutate, reset, isPending, isSuccess, error } = useSaveFacts(save)
 
   // The bodies and not the drafts: an empty bullet is not sent, so it is not
   // a change.
-  const unsaved = JSON.stringify(toBody(draft)) !== JSON.stringify(toBody(stored))
+  const unsaved = JSON.stringify(toBody(draft)) !== JSON.stringify(toBody(last))
 
   function change(fields: Partial<Draft>) {
     setDraft((before) => ({ ...before, ...fields }))
@@ -40,10 +59,12 @@ export function FactForm<Draft, Body>({ title, start, toBody, save, children }: 
   function submit(event: React.FormEvent) {
     event.preventDefault()
     mutate(toBody(draft), {
-      onSuccess: (after) => {
-        setStored(after)
+      onSuccess: (saved) => {
+        const after = toDraft(saved)
+        setLast(after)
         // What was written meanwhile stays.
         setDraft((now) => (now === draft ? after : now))
+        onSaved?.(saved)
       },
     })
   }
@@ -76,6 +97,7 @@ export function FactForm<Draft, Body>({ title, start, toBody, save, children }: 
               Not saved. {explain(error)}
             </p>
           )}
+          {action && <div className="ml-auto">{action}</div>}
         </div>
       </div>
       <LeaveQuestion unsaved={unsaved} />
@@ -96,7 +118,7 @@ function explain(error: Error): string {
 function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      unsaved && currentLocation.pathname !== nextLocation.pathname,
+      unsaved && formAt(currentLocation) !== formAt(nextLocation),
   )
 
   // Closing the tab or reloading it: only the browser can ask, in its words.

@@ -1,3 +1,5 @@
+import type { Location } from 'react-router'
+
 /**
  * Something in a list being edited. The key is the screen's own: what is new
  * has no id yet, and a bullet gets another one every time it is saved.
@@ -15,3 +17,39 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
 
 /** What the API stores for an input that can be left empty. */
 export const orNull = (text: string) => (text.trim() === '' ? null : text)
+
+/** The items of a list written with commas. One inside parentheses is part of its item. */
+export const splitList = (text: string): string[] =>
+  text
+    .split(/,(?![^(]*\))/)
+    .map((item) => item.trim())
+    .filter((item) => item !== '')
+
+/** What a bullet starts with in a document. A space has to follow: -30% is a number. */
+const MARKER = /^\s*[•·▪◦‣*–-]\s+/
+
+/** The bullets of a text copied from a document. */
+export function bulletsFrom(text: string): string[] {
+  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== '')
+  // A PDF cuts a long bullet in several lines, and only the first has a marker.
+  const marked = lines.some((line) => MARKER.test(line))
+  const bullets: string[] = []
+  for (const line of lines) {
+    if (marked && !MARKER.test(line) && bullets.length > 0) {
+      bullets.push(`${bullets.pop()} ${line.trim()}`)
+    } else {
+      bullets.push(line.replace(MARKER, '').trim())
+    }
+  }
+  return bullets
+}
+
+/**
+ * Which form there is at an address. Going to another one loses its draft.
+ *
+ * A new item is at .../new until it is stored, and then at its own address
+ * with the same form, which that navigation carries in its state. Every other
+ * time that .../new is opened, it is another form.
+ */
+export const formAt = ({ pathname, state, key }: Location): string =>
+  state?.form ?? (pathname.endsWith('/new') ? key : pathname)

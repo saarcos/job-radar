@@ -1,4 +1,9 @@
+import { useEffect, useRef, useState } from 'react'
+
 import { moved, type Row, toRow } from '../../facts'
+
+/** Where in its text to go on writing. */
+type Caret = 'start' | 'end'
 
 type Props<T> = {
   /** What one of them is called: 'link'. */
@@ -7,19 +12,40 @@ type Props<T> = {
   onChange: (rows: Row<T>[]) => void
   /** What a new one starts with. */
   blank: T
-  children: (row: Row<T>, index: number, change: (fields: Partial<T>) => void) => React.ReactNode
+  children: (
+    row: Row<T>,
+    index: number,
+    change: (fields: Partial<T>) => void,
+    /** Put these in its place: the first one keeps the row, and the last one gets the caret. */
+    replace: (values: [T, ...T[]], caret: Caret) => void,
+  ) => React.ReactNode
 }
 
 /** A list edited inside a form: its rows are added, removed and moved. */
 export function Rows<T>({ item, rows, onChange, blank, children }: Props<T>) {
+  /** The last row added, to go on writing in it. */
+  const [added, setAdded] = useState<{ key: number | undefined; caret: Caret }>()
+
+  /** Change some rows for others, and focus the last one. */
+  function put(at: number, count: number, others: Row<T>[], caret: Caret) {
+    setAdded({ key: others.at(-1)?.key, caret })
+    onChange(rows.toSpliced(at, count, ...others))
+  }
+
   return (
     <div>
       <ol className="space-y-3">
         {rows.map((row, index) => (
-          <li key={row.key} className="flex items-start gap-2">
+          <Item key={row.key} caret={row.key === added?.key ? added.caret : undefined}>
             <div className="min-w-0 flex-1">
-              {children(row, index, (fields) =>
-                onChange(rows.with(index, { ...row, ...fields })),
+              {children(
+                row,
+                index,
+                (fields) => onChange(rows.with(index, { ...row, ...fields })),
+                ([first, ...rest], caret) => {
+                  const others = [{ ...first, key: row.key }, ...rest.map((value) => toRow(value))]
+                  put(index, 1, others, caret)
+                },
               )}
             </div>
             <MoveButtons
@@ -36,17 +62,36 @@ export function Rows<T>({ item, rows, onChange, blank, children }: Props<T>) {
             >
               ×
             </button>
-          </li>
+          </Item>
         ))}
       </ol>
       <button
         type="button"
-        onClick={() => onChange([...rows, toRow(blank)])}
+        onClick={() => put(rows.length, 0, [toRow(blank)], 'start')}
         className="mt-3 rounded border border-muted/50 px-3 py-1.5 text-sm font-medium hover:bg-pane"
       >
         Add a {item}
       </button>
     </div>
+  )
+}
+
+/** A row; with a caret, its first field is focused. */
+function Item({ caret, children }: { caret: Caret | undefined; children: React.ReactNode }) {
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    const field = row.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      'input, textarea',
+    )
+    if (!caret || !field) return
+    field.focus()
+    const at = caret === 'start' ? 0 : field.value.length
+    field.setSelectionRange(at, at)
+  }, [caret])
+  return (
+    <li ref={row} className="flex items-start gap-2">
+      {children}
+    </li>
   )
 }
 

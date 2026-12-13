@@ -225,7 +225,7 @@ class ExperienceIn(_FactIn):
     @model_validator(mode="after")
     def _ends_after_it_starts(self) -> Self:
         if self.end_date is not None and self.end_date < self.start_date:
-            raise ValueError("end_date is before start_date")
+            raise ValueError("it ends before it starts")
         return self
 
 

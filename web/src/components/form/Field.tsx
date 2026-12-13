@@ -10,6 +10,7 @@ const SHAPES = {
   text: undefined,
   email: 'It is not an email address',
   url: 'Start it with http:// or https://',
+  month: 'A year and a month, such as 2023-07',
 }
 type Kind = keyof typeof SHAPES
 
@@ -31,6 +32,8 @@ export function TextField({ kind = 'text', ...props }: Props & { kind?: Kind }) 
         <input
           {...control}
           type={kind}
+          // For browsers that show a month as any other text.
+          {...(kind === 'month' && { placeholder: '2023-07', pattern: '[0-9]{4}-[0-9]{2}' })}
           value={props.value}
           onChange={(event) => props.onChange(event.target.value)}
         />
@@ -72,6 +75,33 @@ export function Select({ options, ...props }: Props & { options: Record<string, 
         </select>
       )}
     </Field>
+  )
+}
+
+/** A list written with commas. */
+export const ListField = (props: Omit<Props, 'hint'>) => (
+  <TextField {...props} hint="Separated by commas, as they are printed." />
+)
+
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <label className="flex w-fit items-center gap-2">
+      <input
+        type="checkbox"
+        className="size-4 accent-scope"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
   )
 }
 

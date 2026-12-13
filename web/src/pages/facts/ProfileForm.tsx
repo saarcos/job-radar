@@ -45,9 +45,10 @@ export function ProfileForm() {
   return (
     <FactForm
       title="Profile"
-      start={toDraft(profile)}
+      stored={profile}
+      toDraft={toDraft}
       toBody={toBody}
-      save={async (body) => toDraft(await putProfile(body))}
+      save={putProfile}
     >
       {(draft, change) => (
         <>

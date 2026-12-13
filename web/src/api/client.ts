@@ -13,6 +13,21 @@ export type SyncSummary = Schemas['SyncSummary']
 export type Facts = Schemas['FactsBundle']
 export type Profile = Schemas['Profile']
 export type ProfileIn = Schemas['ProfileIn']
+export type Experience = Schemas['Experience']
+export type Project = Schemas['Project']
+export type Education = Schemas['Education']
+export type Certification = Schemas['Certification']
+
+/** The lists of the resume whose items are saved one by one, as the API calls them. */
+type Sections = {
+  experiences: { item: Experience; body: Schemas['ExperienceIn'] }
+  projects: { item: Project; body: Schemas['ProjectIn'] }
+  education: { item: Education; body: Schemas['EducationIn'] }
+  certifications: { item: Certification; body: Schemas['CertificationIn'] }
+}
+export type Section = keyof Sections
+export type Item<S extends Section> = Sections[S]['item']
+export type ItemBody<S extends Section> = Sections[S]['body']
 
 /** What the list shows. An undefined profile is the default one. */
 export type Filters = { profile?: number; status?: JobStatus }
@@ -44,6 +59,8 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init)
   if (!response.ok) throw await errorOf(response)
+  // Nothing to read, as when something is deleted: T is void.
+  if (response.status === 204) return undefined as T
   return response.json()
 }
 
@@ -104,3 +121,12 @@ export const postSync = () => request<SyncSummary>('/sync', { method: 'POST' })
 export const getFacts = () => request<Facts>('/facts')
 
 export const putProfile = (body: ProfileIn) => send<Profile>('PUT', '/profile', body)
+
+/** Store an item: a new one, at the end of its section, if it has no id yet. */
+export const saveItem = <S extends Section>(section: S, id: number | null, body: ItemBody<S>) =>
+  id === null
+    ? send<Item<S>>('POST', `/${section}`, body)
+    : send<Item<S>>('PUT', `/${section}/${id}`, body)
+
+export const deleteItem = (section: Section, id: number) =>
+  request<void>(`/${section}/${id}`, { method: 'DELETE' })

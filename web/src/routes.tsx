@@ -1,7 +1,11 @@
 import type { RouteObject } from 'react-router'
 
 import { Facts, NotFound, NothingOpen } from './pages/Facts'
+import { CertificationForm } from './pages/facts/CertificationForm'
+import { EducationForm } from './pages/facts/EducationForm'
+import { ExperienceForm } from './pages/facts/ExperienceForm'
 import { ProfileForm } from './pages/facts/ProfileForm'
+import { ProjectForm } from './pages/facts/ProjectForm'
 import { JobDetail, NoJobOpen } from './pages/JobDetail'
 import { Jobs } from './pages/Jobs'
 
@@ -23,6 +27,11 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, Component: NothingOpen },
       { path: 'profile', Component: ProfileForm },
+      // The id of an item, or 'new'.
+      { path: 'experiences/:id', Component: ExperienceForm },
+      { path: 'projects/:id', Component: ProjectForm },
+      { path: 'education/:id', Component: EducationForm },
+      { path: 'certifications/:id', Component: CertificationForm },
       { path: '*', Component: NotFound },
     ],
   },
