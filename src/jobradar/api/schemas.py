@@ -1,4 +1,8 @@
-"""What the API receives and returns."""
+"""What the API receives and returns.
+
+The facts are only received here: routers/facts.py returns the domain's own
+classes.
+"""
 
 from datetime import datetime
 from typing import Annotated, Literal, Self
@@ -164,6 +168,47 @@ class SearchProfileOut(BaseModel):
     country: str | None
     regions: list[str]
     is_default: bool
+
+
+# Checked by its shape only, and stored as written. Without the scheme, the
+# link in the PDF would lead nowhere.
+Url = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^https?://\S+$")
+]
+Email = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[^@\s]+@[^@\s]+$")
+]
+
+
+class _FactIn(BaseModel):
+    """A fact to store. No field has a default, not even those that can be null.
+
+    Saving replaces the fact whole, so a field left out would erase what the
+    user wrote. It is a 422 instead.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class LinkIn(_FactIn):
+    label: Word
+    url: Url
+
+
+class ProfileIn(_FactIn):
+    full_name: Word
+    headline: Word
+    location: Word
+    email: Email
+    phone: Word | None
+    links: list[LinkIn]
+    facts_language: Language
+    summary: Word | None
+
+
+class SkillIn(_FactIn):
+    category: Word
+    name: Word
 
 
 # Once each, in the order of the sightings: best source first.

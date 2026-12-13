@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from jobradar.api.routers import health, jobs, search_profiles, sync
+from jobradar.api.routers import facts, health, jobs, search_profiles, sync
 from jobradar.application.errors import (
     ConflictError,
     InvalidProfileError,
@@ -17,6 +17,7 @@ app.include_router(health.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(sync.router, prefix="/api")
 app.include_router(search_profiles.router, prefix="/api")
+app.include_router(facts.router, prefix="/api")
 
 
 # Here and not in each router: use cases raise these and know nothing of HTTP.

@@ -64,8 +64,8 @@ def sync_engine(test_database_url: URL) -> Iterator[Engine]:
 
 @pytest.fixture
 def session(sync_engine: Engine) -> Iterator[Session]:
-    """A session on the sync database, as the migrations leave it: no postings
-    nor runs, and only the seeded search profile.
+    """A session on the sync database, as the migrations leave it: no postings,
+    runs nor facts, and only the seeded search profile.
 
     Emptied with TRUNCATE, not by rolling back a transaction around the test:
     inside one transaction now() never moves, and the sync relies on each of
@@ -75,7 +75,9 @@ def session(sync_engine: Engine) -> Iterator[Session]:
         conn.execute(
             text(
                 "TRUNCATE job_postings, job_posting_sources, sync_runs, applications,"
-                " resume_versions, search_profiles RESTART IDENTITY"
+                " resume_versions, search_profiles, profile, experiences,"
+                " experience_bullets, projects, project_bullets, education, skills,"
+                " certifications RESTART IDENTITY"
             )
         )
         # What migrations 001 and 004 seed.

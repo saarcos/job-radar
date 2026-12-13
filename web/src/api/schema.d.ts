@@ -157,10 +157,191 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Facts
+         * @description Everything the user has written about themselves, in resume order.
+         *
+         *     `profile` is null until it is saved for the first time.
+         */
+        get: operations["read_facts_api_facts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Profile
+         * @description Create the profile, or replace it whole.
+         */
+        put: operations["put_profile_api_profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Skills
+         * @description Replace every skill with these, in this order.
+         */
+        put: operations["put_skills_api_skills_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Bullet
+         * @description One thing the user did, in a job or in a project.
+         *
+         *     Attributes:
+         *         id: Unique among the bullets of jobs, or among those of projects. A
+         *             bullet gets a new one every time its job or project is saved.
+         *         text: The bullet, as the user wrote it.
+         */
+        Bullet: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * Certification
+         * @description A certification of the user's.
+         *
+         *     Attributes:
+         *         id: The certification's id.
+         *         name: The certification's name.
+         *         issuer: Who issued it.
+         *         issued_date: The month it was issued; None if the user leaves it out.
+         *         url: Link to verify it.
+         */
+        Certification: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Issuer */
+            issuer: string;
+            /** Issued Date */
+            issued_date: string | null;
+            /** Url */
+            url: string | null;
+        };
+        /**
+         * Education
+         * @description A degree of the user's, finished or not.
+         *
+         *     Attributes:
+         *         id: The degree's id.
+         *         degree: The degree's name.
+         *         institution: Who gives it.
+         *         location: Where, as printed.
+         *         graduation_date: The month the user graduated; None if they have not
+         *             finished.
+         */
+        Education: {
+            /** Id */
+            id: number;
+            /** Degree */
+            degree: string;
+            /** Institution */
+            institution: string;
+            /** Location */
+            location: string | null;
+            /** Graduation Date */
+            graduation_date: string | null;
+        };
+        /**
+         * Experience
+         * @description A job the user had.
+         *
+         *     Attributes:
+         *         id: The job's id.
+         *         role: The user's position.
+         *         company: Who they worked for.
+         *         location: Where, as printed.
+         *         start_date: The month it started.
+         *         end_date: The month it ended; None if it is the current job.
+         *         stack: The technologies used in this job, as printed.
+         *         bullets: What the user did in it.
+         */
+        Experience: {
+            /** Id */
+            id: number;
+            /** Role */
+            role: string;
+            /** Company */
+            company: string;
+            /** Location */
+            location: string | null;
+            /** Start Date */
+            start_date: string;
+            /** End Date */
+            end_date: string | null;
+            /** Stack */
+            stack: string[];
+            /** Bullets */
+            bullets: components["schemas"]["Bullet"][];
+        };
+        /**
+         * FactsBundle
+         * @description All the facts, as they are stored.
+         *
+         *     Attributes:
+         *         profile: None if the user has not written it yet.
+         *         experiences: The user's jobs.
+         *         projects: Their projects.
+         *         education: Their degrees.
+         *         skills: Their skills.
+         *         certifications: Their certifications.
+         */
+        FactsBundle: {
+            profile: components["schemas"]["Profile"] | null;
+            /** Experiences */
+            experiences: components["schemas"]["Experience"][];
+            /** Projects */
+            projects: components["schemas"]["Project"][];
+            /** Education */
+            education: components["schemas"]["Education"][];
+            /** Skills */
+            skills: components["schemas"]["Skill"][];
+            /** Certifications */
+            certifications: components["schemas"]["Certification"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -291,6 +472,113 @@ export interface components {
             sources: string[];
         };
         /**
+         * Link
+         * @description A link printed next to the contact details.
+         *
+         *     Attributes:
+         *         label: What is printed ('GitHub').
+         *         url: Where it goes.
+         */
+        Link: {
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /** LinkIn */
+        LinkIn: {
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * Profile
+         * @description Who the user is: the top of the resume.
+         *
+         *     Attributes:
+         *         full_name: The user's name.
+         *         headline: The line under the name, before adapting it to a posting.
+         *         location: Where the user lives, as printed ('Lima, Peru').
+         *         email: Contact email.
+         *         phone: Contact phone, as printed.
+         *         links: Links to print.
+         *         facts_language: The language the facts are written in.
+         *         summary: The opening paragraph, before adapting it to a posting.
+         */
+        Profile: {
+            /** Full Name */
+            full_name: string;
+            /** Headline */
+            headline: string;
+            /** Location */
+            location: string;
+            /** Email */
+            email: string;
+            /** Phone */
+            phone: string | null;
+            /** Links */
+            links: components["schemas"]["Link"][];
+            /**
+             * Facts Language
+             * @enum {string}
+             */
+            facts_language: "es" | "en";
+            /** Summary */
+            summary: string | null;
+        };
+        /** ProfileIn */
+        ProfileIn: {
+            /** Full Name */
+            full_name: string;
+            /** Headline */
+            headline: string;
+            /** Location */
+            location: string;
+            /** Email */
+            email: string;
+            /** Phone */
+            phone: string | null;
+            /** Links */
+            links: components["schemas"]["LinkIn"][];
+            /**
+             * Facts Language
+             * @enum {string}
+             */
+            facts_language: "es" | "en";
+            /** Summary */
+            summary: string | null;
+        };
+        /**
+         * Project
+         * @description A project of the user's.
+         *
+         *     Attributes:
+         *         id: The project's id.
+         *         name: The project's name.
+         *         kind: What kind of project it is, as printed ('Personal project').
+         *         repo_url: Link to its code.
+         *         live_url: Link to the project running.
+         *         stack: The technologies used in it, as printed.
+         *         bullets: What the user did in it.
+         */
+        Project: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string | null;
+            /** Repo Url */
+            repo_url: string | null;
+            /** Live Url */
+            live_url: string | null;
+            /** Stack */
+            stack: string[];
+            /** Bullets */
+            bullets: components["schemas"]["Bullet"][];
+        };
+        /**
          * SearchProfileIn
          * @description A whole search profile: a field left out takes its neutral value.
          *
@@ -386,6 +674,31 @@ export interface components {
              * Format: date-time
              */
             last_seen_at: string;
+        };
+        /**
+         * Skill
+         * @description One skill of the user's, spoken languages included.
+         *
+         *     Attributes:
+         *         id: The skill's id; a new one every time the skills are saved.
+         *         category: The title it is printed under ('Backend', 'Languages').
+         *             Groups are printed in the order of their first skill.
+         *         name: The skill, as printed.
+         */
+        Skill: {
+            /** Id */
+            id: number;
+            /** Category */
+            category: string;
+            /** Name */
+            name: string;
+        };
+        /** SkillIn */
+        SkillIn: {
+            /** Category */
+            category: string;
+            /** Name */
+            name: string;
         };
         /**
          * SourceSummary
@@ -762,6 +1075,92 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_facts_api_facts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactsBundle"];
+                };
+            };
+        };
+    };
+    put_profile_api_profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_skills_api_skills_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillIn"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"][];
+                };
             };
             /** @description Validation Error */
             422: {

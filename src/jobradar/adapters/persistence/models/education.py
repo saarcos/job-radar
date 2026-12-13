@@ -1,9 +1,8 @@
-from datetime import date
-
 from sqlalchemy import Identity
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jobradar.adapters.persistence.models.base import Base
+from jobradar.adapters.persistence.models.month import Month
 
 
 class EducationRow(Base):
@@ -14,8 +13,8 @@ class EducationRow(Base):
         degree: The degree's name.
         institution: Who gives it.
         location: Where, as printed.
-        graduation_date: When the user graduated, read as month and year; None
-            if they have not finished.
+        graduation_date: The month the user graduated, as '2024-05'; None if
+            they have not finished.
         sort_order: Position in the resume, lowest first; the id breaks ties.
     """
 
@@ -25,5 +24,5 @@ class EducationRow(Base):
     degree: Mapped[str]
     institution: Mapped[str]
     location: Mapped[str | None]
-    graduation_date: Mapped[date | None]
+    graduation_date: Mapped[str | None] = mapped_column(Month)
     sort_order: Mapped[int]
