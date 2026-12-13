@@ -39,6 +39,10 @@ class ExperienceRow(Base):
     # halfway, while two of them share a position.
     sort_order: Mapped[int]
 
+    # delete-orphan: giving the job another list deletes the bullets it had.
+    # passive_deletes: deleting the job leaves its bullets to ON DELETE CASCADE.
     bullets: Mapped[list[ExperienceBulletRow]] = relationship(
-        order_by=(ExperienceBulletRow.sort_order, ExperienceBulletRow.id)
+        order_by=(ExperienceBulletRow.sort_order, ExperienceBulletRow.id),
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )

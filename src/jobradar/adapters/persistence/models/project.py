@@ -31,6 +31,10 @@ class ProjectRow(Base):
     stack: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
     sort_order: Mapped[int]
 
+    # delete-orphan: giving the project another list deletes the bullets it had.
+    # passive_deletes: deleting the project leaves its bullets to ON DELETE CASCADE.
     bullets: Mapped[list[ProjectBulletRow]] = relationship(
-        order_by=(ProjectBulletRow.sort_order, ProjectBulletRow.id)
+        order_by=(ProjectBulletRow.sort_order, ProjectBulletRow.id),
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )

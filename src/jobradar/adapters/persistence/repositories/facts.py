@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from jobradar.adapters.persistence.models import (
@@ -25,6 +25,9 @@ from jobradar.domain.facts import (
     Project,
     Skill,
 )
+
+# A row with a place in the resume, which the user adds, edits and moves alone.
+ItemRow = ExperienceRow | ProjectRow | EducationRow | CertificationRow
 
 # profile has a single row, and a CHECK that its id is this one.
 _PROFILE_ID = 1
@@ -95,6 +98,16 @@ def replace_skills(
     session.add_all(rows)
     session.flush()
     return tuple(to_skill(row) for row in rows)
+
+
+def next_place[Row: ItemRow](session: Session, table: type[Row]) -> int:
+    """The sort_order that puts a new row after every other one."""
+    last = session.scalar(select(func.max(table.sort_order)))
+    return 0 if last is None else last + 1
+
+
+def items_by_id[Row: ItemRow](session: Session, table: type[Row]) -> dict[int, Row]:
+    return {row.id: row for row in session.scalars(select(table))}
 
 
 def to_profile(row: ProfileRow) -> Profile:
