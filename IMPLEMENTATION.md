@@ -361,8 +361,11 @@ job-radar/
         ├── api/{client,queries}.ts, schema.d.ts (generado)
         ├── filters.ts            # perfil y pestaña, leídos de la URL
         ├── marks.ts              # vista/descartada, a la vista antes de que la API responda
+        ├── facts.ts              # listas que se editan, texto con comas, bullets pegados
         ├── pages/{Jobs,JobDetail,Facts,Resume}.tsx
+        │   └── facts/            # un formulario por cada cosa que se guarda
         ├── components/
+        │   └── form/             # lo común a esos formularios: guardar, errores, filas
         └── test/fakeApi.ts       # la API en memoria, con los tipos generados
 ```
 
@@ -1024,7 +1027,20 @@ Lo que se decidió al implementarlo, en §2.2 y §8 salvo lo indicado:
 
 *Listo:* el CV completo se carga, se edita, se reordena y se lee con `curl`. Probado el 13-dic contra un servidor con una base descartable: un `PUT` sin `bullets` y un orden incompleto no cambian nada, y borrar un trabajo no deja bullets sueltos.
 
-**B13 · Editor de facts** — pantalla con secciones, drag para reordenar, `stack` por trabajo y proyecto, y las categorías ya usadas como sugerencia.
+**B13 · Editor de facts**
+La pantalla `/resume`: las partes del CV a la izquierda y un formulario a la derecha, sobre los endpoints de B12. Sin dependencias nuevas.
+
+Lo que se decidió al implementarlo:
+- **Flechas para reordenar, en vez de arrastrar.** Andan con el teclado y no piden una librería, y un CV tiene pocos elementos por lista. En la lista de la izquierda, mover se guarda en el momento; adentro de un formulario, con `Save`.
+- **Cada formulario tiene su dirección** (`/resume/experiences/3`). Lo que se escribe no se mezcla con lo guardado: `Save` lo manda entero, e irse sin guardar pregunta antes.
+- **Algo nuevo pasa a su propia dirección al guardarlo, con el mismo formulario abierto**: guardarlo de nuevo lo edita en vez de duplicarlo, y lo escrito mientras se guardaba no se pierde.
+- **Cada error sale al lado de su campo**, que se busca por el `loc` del 422.
+- **El trabajo actual se marca con una casilla.** Si alcanzara con dejar vacía la fecha de fin, olvidarla lo imprimiría como actual. Igual con un título sin terminar.
+- **Las skills se editan por grupo**: un título y sus nombres, separados por comas. Las categorías ya usadas no hacen falta como sugerencia, porque están todas a la vista. Dos grupos con el mismo título se juntan al guardar.
+- **Una coma entre paréntesis no separa**: `inglés (profesional, 2 años)` es una sola skill.
+- **Pegar una lista crea un bullet por viñeta.** Un PDF corta los bullets largos en varias líneas: si hay viñetas, las líneas que no traen una se unen a la anterior.
+
+*Listo:* el CV completo se carga desde la pantalla. Probado el 13-dic en el navegador, con datos inventados y una base descartable: un CV entero cargado con el teclado, reordenado y recargado; guardar con la API apagada, que avisa y no pierde lo escrito; y mover un trabajo en una lista que había cambiado en otro lado, que avisa y la vuelve a leer.
 
 **B14 · Render**
 Plantilla Jinja2 + el CSS de la plantilla ya diseñada + WeasyPrint. `GET /api/resume-versions/base.pdf`.
