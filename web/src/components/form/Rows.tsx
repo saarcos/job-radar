@@ -95,7 +95,12 @@ function Item({ caret, children }: { caret: Caret | undefined; children: React.R
   )
 }
 
-/** Arrows to move something one place up or down its list. */
+/**
+ * Arrows to move something one place up or down its list.
+ *
+ * At the end of it, one of them does nothing. It is not disabled, because it
+ * would lose the focus: whoever moves with the keyboard would lose their place.
+ */
 export function MoveButtons({
   name,
   index,
@@ -108,19 +113,19 @@ export function MoveButtons({
   onMove: (to: number) => void
 }) {
   const arrows = [
-    { symbol: '↑', direction: 'up', to: index - 1 },
-    { symbol: '↓', direction: 'down', to: index + 1 },
+    { symbol: '↑', direction: 'up', to: index - 1, atTheEnd: index === 0 },
+    { symbol: '↓', direction: 'down', to: index + 1, atTheEnd: index === count - 1 },
   ]
   return (
     <div className="flex shrink-0">
-      {arrows.map(({ symbol, direction, to }) => (
+      {arrows.map(({ symbol, direction, to, atTheEnd }) => (
         <button
           key={direction}
           type="button"
           aria-label={`Move ${name} ${direction}`}
-          disabled={to < 0 || to >= count}
-          onClick={() => onMove(to)}
-          className="rounded px-2 py-1 text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:opacity-30"
+          aria-disabled={atTheEnd}
+          onClick={() => atTheEnd || onMove(to)}
+          className="rounded px-2 py-1 text-muted not-aria-disabled:hover:bg-hover not-aria-disabled:hover:text-ink aria-disabled:opacity-30"
         >
           {symbol}
         </button>

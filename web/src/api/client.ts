@@ -13,6 +13,8 @@ export type SyncSummary = Schemas['SyncSummary']
 export type Facts = Schemas['FactsBundle']
 export type Profile = Schemas['Profile']
 export type ProfileIn = Schemas['ProfileIn']
+export type Skill = Schemas['Skill']
+export type SkillIn = Schemas['SkillIn']
 export type Experience = Schemas['Experience']
 export type Project = Schemas['Project']
 export type Education = Schemas['Education']
@@ -130,3 +132,10 @@ export const saveItem = <S extends Section>(section: S, id: number | null, body:
 
 export const deleteItem = (section: Section, id: number) =>
   request<void>(`/${section}/${id}`, { method: 'DELETE' })
+
+/** Store the order of a section: the id of every item in it, once. */
+export const putOrder = (section: Section, ids: number[]) =>
+  send<void>('PUT', `/${section}/order`, ids)
+
+/** Store these skills in place of all there were. */
+export const putSkills = (body: SkillIn[]) => send<Skill[]>('PUT', '/skills', body)

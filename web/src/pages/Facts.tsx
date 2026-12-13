@@ -1,8 +1,10 @@
 import { Link, NavLink, Outlet, useMatch } from 'react-router'
 
-import { type Facts as Bundle, messageOf, type Section } from '../api/client'
-import { useFacts } from '../api/queries'
+import { type Facts as Bundle, messageOf, putOrder, type Section } from '../api/client'
+import { useFacts, useSaveFacts } from '../api/queries'
+import { MoveButtons } from '../components/form/Rows'
 import { Header } from '../components/Header'
+import { groupSkills, moved } from '../facts'
 
 /**
  * The parts of the resume on the left and the one being edited on the right.
@@ -45,6 +47,7 @@ export const NotFound = () => <p className="p-8 text-muted">Not found</p>
 type Entry = { id: number; name: string; about: string | null }
 
 function Parts({ facts }: { facts: Bundle }) {
+  const titles = groupSkills(facts.skills).map(({ category }) => category)
   return (
     <nav aria-label="Resume" className="space-y-4 py-3">
       <Part
@@ -78,6 +81,7 @@ function Parts({ facts }: { facts: Bundle }) {
           about: institution,
         }))}
       />
+      <Part to="/resume/skills" title="Skills" about={titles.join(', ') || 'Not filled in yet'} />
       <Entries
         section="certifications"
         title="Certifications"
@@ -100,6 +104,15 @@ function Entries({
   item: string
   entries: Entry[]
 }) {
+  const { mutate, isPending, error } = useSaveFacts((ids: number[]) => putOrder(section, ids))
+
+  function move(from: number, to: number) {
+    // The order is made from this list, so it waits for the last one to be in it.
+    if (isPending) return
+    const ids = entries.map(({ id }) => id)
+    mutate(moved(ids, from, to))
+  }
+
   return (
     <section>
       <div className="flex items-baseline justify-between px-5 pb-1">
@@ -108,9 +121,30 @@ function Entries({
           Add a {item}
         </Link>
       </div>
-      {entries.map(({ id, name, about }) => (
-        <Part key={id} to={`/resume/${section}/${id}`} title={name} about={about} />
-      ))}
+      <ol>
+        {entries.map(({ id, name, about }, index) => (
+          <li key={id} className="flex items-center has-aria-[current]:bg-white">
+            <div className="min-w-0 flex-1">
+              <Part to={`/resume/${section}/${id}`} title={name} about={about} />
+            </div>
+            {entries.length > 1 && (
+              <div className="pr-3">
+                <MoveButtons
+                  name={name}
+                  index={index}
+                  count={entries.length}
+                  onMove={(to) => move(index, to)}
+                />
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      {error && (
+        <p role="alert" className="px-5 pt-1 text-sm text-danger">
+          Not moved. {messageOf(error)}
+        </p>
+      )}
     </section>
   )
 }

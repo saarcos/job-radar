@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { bulletsFrom, splitList } from './facts'
+import { bulletsFrom, groupSkills, splitList } from './facts'
 
 describe('splitting a list by commas', () => {
   test.each([
@@ -11,6 +11,7 @@ describe('splitting a list by commas', () => {
     ['English (professional, daily), Spanish', ['English (professional, daily)', 'Spanish']],
     ['Go (a, b, c), SQL (d, e), CSS', ['Go (a, b, c)', 'SQL (d, e)', 'CSS']],
     ['Go, SQL (basic)', ['Go', 'SQL (basic)']],
+    ['Go, SQL\nCSS,\n\nHTML', ['Go', 'SQL', 'CSS', 'HTML']],
   ])('%j', (text, list) => {
     expect(splitList(text)).toEqual(list)
   })
@@ -30,4 +31,15 @@ describe('the bullets in a pasted text', () => {
   ])('%s', (_, text, bullets) => {
     expect(bulletsFrom(text)).toEqual(bullets)
   })
+})
+
+test('the skills with the same title are together, where it first appears', () => {
+  const skill = (category: string, name: string) => ({ category, name })
+
+  expect(
+    groupSkills([skill('Backend', 'Go'), skill('Tools', 'Git'), skill('Backend', 'Python')]),
+  ).toEqual([
+    { category: 'Backend', names: ['Go', 'Python'] },
+    { category: 'Tools', names: ['Git'] },
+  ])
 })

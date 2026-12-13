@@ -17,7 +17,7 @@ type Kind = keyof typeof SHAPES
 type Props = {
   label: string
   /** Its name in the API, such as 'links.0.url': its errors are found by it. */
-  name: string
+  name?: string
   value: string
   onChange: (value: string) => void
   /** It can be left empty. */
@@ -78,10 +78,25 @@ export function Select({ options, ...props }: Props & { options: Record<string, 
   )
 }
 
-/** A list written with commas. */
-export const ListField = (props: Omit<Props, 'hint'>) => (
-  <TextField {...props} hint="Separated by commas, as they are printed." />
-)
+/** A list written with commas, in a box that grows with it. */
+export function ListField({
+  hint = 'Separated by commas, as they are printed.',
+  ...props
+}: Props) {
+  return (
+    <Field {...props} hint={hint}>
+      {({ className, ...control }) => (
+        <textarea
+          {...control}
+          className={`${className} field-sizing-content`}
+          rows={2}
+          value={props.value}
+          onChange={(event) => props.onChange(event.target.value)}
+        />
+      )}
+    </Field>
+  )
+}
 
 export function Checkbox({
   label,

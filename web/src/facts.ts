@@ -1,5 +1,7 @@
 import type { Location } from 'react-router'
 
+import type { SkillIn } from './api/client'
+
 /**
  * Something in a list being edited. The key is the screen's own: what is new
  * has no id yet, and a bullet gets another one every time it is saved.
@@ -18,12 +20,25 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
 /** What the API stores for an input that can be left empty. */
 export const orNull = (text: string) => (text.trim() === '' ? null : text)
 
-/** The items of a list written with commas. One inside parentheses is part of its item. */
+/**
+ * The items of a list written with commas, or one per line.
+ *
+ * A comma inside parentheses is part of its item: 'English (work, 2 years)'.
+ */
 export const splitList = (text: string): string[] =>
   text
-    .split(/,(?![^(]*\))/)
+    .split(/[,\n](?![^(]*\))/)
     .map((item) => item.trim())
     .filter((item) => item !== '')
+
+/** The names of the skills under each title, in the order the titles first appear. */
+export function groupSkills(skills: readonly SkillIn[]): { category: string; names: string[] }[] {
+  const groups = new Map<string, string[]>()
+  for (const { category, name } of skills) {
+    groups.set(category, [...(groups.get(category) ?? []), name])
+  }
+  return [...groups].map(([category, names]) => ({ category, names }))
+}
 
 /** What a bullet starts with in a document. A space has to follow: -30% is a number. */
 const MARKER = /^\s*[•·▪◦‣*–-]\s+/

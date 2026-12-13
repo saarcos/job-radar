@@ -9,6 +9,7 @@ import {
   job,
   project,
   refusal,
+  skills,
 } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
@@ -25,6 +26,8 @@ const parts = () => screen.findByRole('navigation', { name: 'Resume' })
 const month = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const pick = (label: string, value: string) =>
   fireEvent.change(month(label), { target: { value } })
+/** At the end of its list: it stays in place, to not lose the focus. */
+const atTheEnd = (name: string) => button(name).getAttribute('aria-disabled') === 'true'
 const bullets = () =>
   screen
     .getAllByRole<HTMLTextAreaElement>('textbox', { name: /^Bullet \d+$/ })
@@ -79,6 +82,7 @@ describe('the resume', () => {
       experiences: [job(2, { company: 'Globex', role: 'Lead' }), job(1, { company: 'Initech' })],
       projects: [project(1, { name: 'Radar', kind: 'Personal project' }), project(2)],
       education: [degree(1, { degree: 'Computer Science' })],
+      skills: skills({ Backend: ['Go', 'Python'], Tools: ['Git'] }),
       certifications: [certification(1, { name: 'Cloud Basics' })],
     }
     renderScreen('/resume')
@@ -94,6 +98,7 @@ describe('the resume', () => {
       ['Project 2', '/resume/projects/2'],
       ['Add a degree', '/resume/education/new'],
       ['Computer ScienceExample University', '/resume/education/1'],
+      ['SkillsBackend, Tools', '/resume/skills'],
       ['Add a certification', '/resume/certifications/new'],
       ['Cloud BasicsAcme', '/resume/certifications/1'],
     ])
@@ -151,8 +156,8 @@ describe('the profile', () => {
     const { user } = renderScreen('/resume/profile')
     await field('Full name')
 
-    expect(button('Move link 1 up').disabled).toBe(true)
-    expect(button('Move link 3 down').disabled).toBe(true)
+    expect(atTheEnd('Move link 1 up')).toBe(true)
+    expect(atTheEnd('Move link 3 down')).toBe(true)
     await user.click(button('Move link 3 up'))
     await user.click(button('Move link 1 down'))
     await user.click(button('Remove link 3'))
@@ -591,5 +596,178 @@ describe('deleting', () => {
 
     await field('Role')
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  })
+})
+
+describe('the skills', () => {
+  const sent = (groups: Record<string, string[]>) =>
+    skills(groups).map(({ category, name }) => ({ category, name }))
+
+  test('are written by group, and stored one by one', async () => {
+    const { user } = renderScreen('/resume')
+    const link = within(await parts()).getByRole('link', { name: /Skills/ })
+    expect(link.textContent).toBe('SkillsNot filled in yet')
+    await user.click(link)
+
+    await user.click(await screen.findByRole('button', { name: 'Add a group' }))
+    await user.keyboard('Backend')
+    await user.type(await field('Skills of group 1'), 'Go, Python')
+    await user.click(button('Add a group'))
+    await user.keyboard('Languages')
+    await user.type(await field('Skills of group 2'), 'English (work, 2 years)')
+    await user.click(button('Save'))
+
+    await screen.findByText('Saved')
+    const body = sent({ Backend: ['Go', 'Python'], Languages: ['English (work, 2 years)'] })
+    expect(api.saves).toEqual([{ request: 'PUT /api/skills', body }])
+    expect(link.textContent).toBe('SkillsBackend, Languages')
+  })
+
+  test('can have a group renamed, moved and removed', async () => {
+    api.facts.skills = skills({ Backend: ['Go', 'Python'], Tools: ['Git'], Cloud: ['AWS'] })
+    const { user } = renderScreen('/resume/skills')
+
+    await user.type(await field('Title of group 1'), ' and data')
+    await user.click(button('Move group 3 up'))
+    await user.click(button('Remove group 3'))
+    await user.click(button('Save'))
+
+    await screen.findByText('Saved')
+    expect(api.saves[0]?.body).toEqual(
+      sent({ 'Backend and data': ['Go', 'Python'], Cloud: ['AWS'] }),
+    )
+  })
+
+  test('with the same title become one group', async () => {
+    api.facts.skills = skills({ Backend: ['Go'], Tools: ['Git'] })
+    const { user } = renderScreen('/resume/skills')
+
+    await user.click(await screen.findByRole('button', { name: 'Add a group' }))
+    await user.keyboard('Backend ')
+    await user.type(await field('Skills of group 3'), 'Python')
+    await user.click(button('Save'))
+
+    await screen.findByText('Saved')
+    expect(api.saves[0]?.body).toEqual(sent({ Backend: ['Go', 'Python'], Tools: ['Git'] }))
+    expect((await field('Skills of group 1')).value).toBe('Go, Python')
+    expect(screen.queryByRole('textbox', { name: 'Title of group 3' })).toBeNull()
+  })
+
+  test('are not stored without a title, nor with one of only spaces', async () => {
+    const { user } = renderScreen('/resume/skills')
+    await user.click(await screen.findByRole('button', { name: 'Add a group' }))
+    await user.keyboard('  ')
+    await user.type(await field('Skills of group 1'), 'Python')
+
+    await user.click(button('Save'))
+
+    expect((await field('Title of group 1')).validity.valueMissing).toBe(true)
+    expect(api.saves).toEqual([])
+  })
+})
+
+describe('the order of a list', () => {
+  beforeEach(() => {
+    api.facts.experiences = [
+      job(1, { company: 'Globex' }),
+      job(2, { company: 'Initech' }),
+      job(3, { company: 'Hooli' }),
+    ]
+  })
+  const companies = async () =>
+    within(await parts())
+      .getAllByRole('link', { name: /Developer$/ })
+      .map((link) => link.textContent?.replace('Developer', ''))
+
+  test('is changed with the arrows, and stored at once', async () => {
+    const { user } = renderScreen('/resume')
+    await parts()
+    expect([atTheEnd('Move Globex up'), atTheEnd('Move Globex down')]).toEqual([true, false])
+    expect([atTheEnd('Move Hooli up'), atTheEnd('Move Hooli down')]).toEqual([false, true])
+
+    await user.click(button('Move Hooli up'))
+
+    await waitFor(async () => expect(await companies()).toEqual(['Globex', 'Hooli', 'Initech']))
+    expect(api.saves).toEqual([{ request: 'PUT /api/experiences/order', body: [1, 3, 2] }])
+  })
+
+  test('is changed with the keyboard, without losing the place', async () => {
+    const { user } = renderScreen('/resume')
+    await parts()
+    button('Move Hooli up').focus()
+
+    await user.keyboard('{Enter}')
+    await waitFor(async () => expect(await companies()).toEqual(['Globex', 'Hooli', 'Initech']))
+    await user.keyboard('{Enter}')
+    await waitFor(async () => expect(await companies()).toEqual(['Hooli', 'Globex', 'Initech']))
+    // It is the first one: there is nothing else to do.
+    await user.keyboard('{Enter}')
+
+    expect(document.activeElement).toBe(button('Move Hooli up'))
+    expect(api.saves).toHaveLength(2)
+  })
+
+  test.each([
+    ['projects' as const, [project(1, { name: 'One' }), project(2, { name: 'Two' })]],
+    ['education' as const, [degree(1, { degree: 'One' }), degree(2, { degree: 'Two' })]],
+    [
+      'certifications' as const,
+      [certification(1, { name: 'One' }), certification(2, { name: 'Two' })],
+    ],
+  ])('can be changed in %s too', async (section, items) => {
+    api.facts = { ...api.facts, [section]: items }
+    const { user } = renderScreen('/resume')
+    await parts()
+
+    await user.click(button('Move One down'))
+
+    await waitFor(() => expect(api.facts[section].map(({ id }) => id)).toEqual([2, 1]))
+  })
+
+  test('has no arrows with only one item', async () => {
+    api.facts.experiences = [job(1, { company: 'Globex' })]
+    renderScreen('/resume')
+    await parts()
+
+    expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull()
+  })
+
+  test('leaves the open form as it is', async () => {
+    const { user, currentAddress } = renderScreen('/resume/experiences/1')
+    await user.type(await field('Company'), ' Corp')
+
+    await user.click(button('Move Globex down'))
+
+    await waitFor(async () => expect(await companies()).toEqual(['Initech', 'Globex', 'Hooli']))
+    expect((await field('Company')).value).toBe('Globex Corp')
+    expect(currentAddress()).toBe('/resume/experiences/1')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  test('is read again when it had changed somewhere else', async () => {
+    const { user } = renderScreen('/resume')
+    await parts()
+    api.facts = { ...api.facts, experiences: api.facts.experiences.slice(0, 2) }
+
+    await user.click(button('Move Hooli up'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Not moved. The list has changed since it was read; reload it and try again',
+    )
+    expect(await companies()).toEqual(['Globex', 'Initech'])
+  })
+
+  test('ignores an arrow while the last one is being stored', async () => {
+    let finish = () => {}
+    api.beforeSaving = () => new Promise<void>((resolve) => (finish = resolve))
+    const { user } = renderScreen('/resume')
+    await parts()
+
+    await user.click(button('Move Hooli up'))
+    await user.click(button('Move Hooli up'))
+    finish()
+
+    await waitFor(async () => expect(await companies()).toEqual(['Globex', 'Hooli', 'Initech']))
+    expect(api.saves).toHaveLength(1)
   })
 })

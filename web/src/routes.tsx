@@ -6,6 +6,7 @@ import { EducationForm } from './pages/facts/EducationForm'
 import { ExperienceForm } from './pages/facts/ExperienceForm'
 import { ProfileForm } from './pages/facts/ProfileForm'
 import { ProjectForm } from './pages/facts/ProjectForm'
+import { SkillsForm } from './pages/facts/SkillsForm'
 import { JobDetail, NoJobOpen } from './pages/JobDetail'
 import { Jobs } from './pages/Jobs'
 
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, Component: NothingOpen },
       { path: 'profile', Component: ProfileForm },
+      { path: 'skills', Component: SkillsForm },
       // The id of an item, or 'new'.
       { path: 'experiences/:id', Component: ExperienceForm },
       { path: 'projects/:id', Component: ProjectForm },

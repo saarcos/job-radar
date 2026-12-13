@@ -13,6 +13,7 @@ import type {
   Project,
   SearchProfile,
   Section,
+  SkillIn,
   SyncRun,
   SyncSummary,
 } from '../api/client'
@@ -89,6 +90,12 @@ export function aboutUser(fields: Partial<Profile> = {}): Profile {
     ...fields,
   }
 }
+
+/** The skills as the API stores them, given those of each title. */
+export const skills = (groups: Record<string, string[]>) =>
+  Object.entries(groups)
+    .flatMap(([category, names]) => names.map((name) => ({ category, name })))
+    .map((skill, index) => ({ id: index + 1, ...skill }))
 
 const bullets = (texts: string[]) => texts.map((text, index) => ({ id: index + 1, text }))
 
@@ -202,6 +209,8 @@ export class FakeApi {
       url.pathname,
     )
     if (item) return this.item(method, url, item[1] as Section, Number(item[2]), init)
+    const section = /^\/api\/(\w+)\/order$/.exec(url.pathname)?.[1]
+    if (section) return this.order(method, url, section as Section, init)
     switch (`${method} ${url.pathname}`) {
       case 'GET /api/jobs':
         return this.list(url.searchParams)
@@ -217,6 +226,13 @@ export class FakeApi {
         return this.save(method, url, init, (body: ProfileIn) => {
           this.facts = { ...this.facts, profile: body }
           return { body }
+        })
+      case 'PUT /api/skills':
+        return this.save(method, url, init, (body: SkillIn[]) => {
+          // With new ids every time, as in the real one.
+          const stored = body.map((skill) => ({ id: ++this.lastId, ...skill }))
+          this.facts = { ...this.facts, skills: stored }
+          return { body: stored }
         })
       default:
         return { status: 404, body: { detail: 'Not Found' } }
@@ -254,11 +270,24 @@ export class FakeApi {
     })
   }
 
+  private order(method: string, url: URL, section: Section, init?: RequestInit): Promise<Answer> {
+    return this.save(method, url, init, (ids: number[]) => {
+      const items: { id: number }[] = this.facts[section]
+      const ordered = ids.flatMap((id) => items.find((item) => item.id === id) ?? [])
+      if (ordered.length !== items.length || ids.length !== items.length) {
+        const detail = 'the list has changed since it was read; reload it and try again'
+        return { status: 409, body: { detail } }
+      }
+      this.facts = { ...this.facts, [section]: ordered }
+      return { status: 204, body: null }
+    })
+  }
+
   // The bullets get new ids every time, as in the real one.
-  private lastBullet = 100
+  private lastId = 100
   private stored(id: number, body: { bullets?: string[] } | undefined) {
     if (!body?.bullets) return { ...body, id }
-    return { ...body, id, bullets: body.bullets.map((text) => ({ id: ++this.lastBullet, text })) }
+    return { ...body, id, bullets: body.bullets.map((text) => ({ id: ++this.lastId, text })) }
   }
 
   private async save<Body>(
