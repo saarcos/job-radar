@@ -113,16 +113,34 @@ skill categories are free text. Checked on 2026-12-12: going down from 006 to
 004 leaves the schema as it was, and the dev database migrated with its 1180
 postings.
 
+**B12 · Facts CRUD — done.** `GET /api/facts` returns the whole `FactsBundle`
+(`domain/facts.py`), and 18 more endpoints write it, with no migration. Each
+thing the user edits as one is saved as one: the profile, all the skills, or a
+job with its bullets. Jobs, projects, education and certifications share four
+functions in `application/facts.py`, and a `Section` says what changes from one
+to another. Months are `"2023-07"` everywhere but in Postgres
+(`models/month.py`). What was decided on the way is under B12 in
+`IMPLEMENTATION.md`. Checked on 2026-12-13 with `curl` against a server on a
+throwaway database.
+
 ## Next
 
-**B12 · Facts CRUD.** The facts endpoints of §8 in `IMPLEMENTATION.md`, except
-the PDF import (B16). Before writing it:
+**B13 · Facts editor.** The screen that fills in the resume, over the endpoints
+of §8 in `IMPLEMENTATION.md`. Before writing it:
 
-- No row in `profile` means the user has not filled it in: `GET /api/facts`
-  has to answer without one.
-- Dates are stored whole, but only their month and year mean something.
-- Its tests commit, so the facts tables join the `TRUNCATE` of
-  `tests/integration/conftest.py`. The B11 tests only roll back.
+- Every field has to be sent. An input left empty is `null`, not `""`, which is
+  a 422.
+- Bullets and skills get new ids every time they are saved, and unsaved ones
+  have none: the keys of a list being edited have to be the screen's own.
+- `request()` in `web/src/api/client.ts` always reads a JSON body, and `DELETE`
+  and `/order` answer 204 without one.
+- For a 422, `detailOf()` in that file only says "the API answered 422": the
+  fields at fault come as a list in `detail`, each with its `loc`.
+- A 409 from `/order` means that the list on the screen is old: read it again.
+- A new item goes last, and a resume shows the latest job first: it has to be
+  moved after adding it.
+- Tell the user to write numbers as digits (§7.3): the validator cannot check
+  "two years".
 
 ## Pending
 
@@ -256,9 +274,16 @@ Decisions deferred to later blocks, and things worth knowing before them:
   structure and the CSS only, with made-up sample data. It loads its fonts from
   Google Fonts, so bundle them or the PDF needs the network. The line with a
   job's `stack` gets one title for every job, `Tecnologías`.
+- **B14 and B17 · There may be no profile.** `FactsBundle.profile` is None until
+  it is saved, and nothing can be printed without a name: both need an error
+  for it.
 - **B14 · The renderer's contract falls short.** §4.3 passes it an
   `AdaptedResume` and a `Profile`, and neither has the education nor the
   certifications. It needs the facts, which each version keeps in `facts_json`.
+- **B16 · An import is not a `FactsBundle` yet.** §7.4 says the draft is one,
+  but its parts have ids and a draft has none: the `...In` classes of
+  `api/schemas.py` have the right shape. Confirming it has to store everything
+  in one commit, and `add_item()` commits by itself.
 - **B17 · What the LLM translates besides bullets.** Roles, locations, degrees,
   project kinds, skill categories and spoken languages are free text in the
   facts' language, and `AdaptedResume` (§7.2) has no place for them. Skills

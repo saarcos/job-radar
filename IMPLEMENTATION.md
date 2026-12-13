@@ -240,7 +240,7 @@ experiences
   role        text
   company     text
   location    text null
-  start_date  date                 -- se imprime mes y año; el día no significa nada
+  start_date  date                 -- un mes: en la base es su día 1, en el código '2023-07' (B12)
   end_date    date null            -- null = actualidad
   stack       text[] default '{}'  -- las tecnologías de ESTE trabajo, tal como se imprimen
   sort_order  int
@@ -287,7 +287,9 @@ resume_versions                    -- cada CV generado; regenerar agrega una fil
   edited_at          timestamptz null   -- no null = el usuario lo tocó a mano
 ```
 
-**`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar. No es único: mover un elemento pasaría por un estado con dos en la misma posición. Los empates se resuelven por `id`.
+**`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar. No es único: mover un elemento pasaría por un estado con dos en la misma posición. Los empates se resuelven por `id`. No sale de la base: la API manda y recibe listas en orden (§8).
+
+**Los ids de bullets y skills cambian al guardar (B12):** un trabajo se guarda con todos sus bullets, que se borran y se vuelven a insertar. Nada de lo planeado compara esos ids con los facts actuales, porque cada CV se valida contra su `facts_json`. Lo que se pierde es poder avisar que un bullet cambió desde que se generó un CV. Conservarlos después no pide migración, pero no arregla los CV ya generados.
 
 **`stack` por trabajo y por proyecto, no por bullet (B11):** es lo que permite al validador distinguir "esta tecnología la usé *en este trabajo*" de "la conozco". La versión anterior pedía un `tech[]` en cada bullet, pero la plantilla lista las tecnologías por trabajo, y varias no aparecen en ningún bullet: habría que etiquetarlos todos a mano. Lo que se pierde es detectar que el LLM mueva una tecnología de un bullet a otro del mismo trabajo.
 
@@ -313,6 +315,7 @@ job-radar/
 │   ├── config.py                 # pydantic-settings
 │   ├── domain/                   # NO importa nada de adapters/, api/ ni librerías de IO
 │   │   ├── entities.py           # dataclasses puros: RawJob, JobData, SearchProfile, StoredPosting
+│   │   ├── facts.py              # dataclasses puros: FactsBundle y sus partes
 │   │   ├── normalize.py          # company(), title(), canonical_key()
 │   │   ├── html_text.py          # to_markdown()
 │   │   ├── language.py           # detect()
@@ -329,6 +332,7 @@ job-radar/
 │   │   ├── list_jobs.py
 │   │   ├── job_detail.py         # get_job(), set_status()
 │   │   ├── search_profiles.py    # CRUD; siempre hay exactamente un perfil por defecto
+│   │   ├── facts.py              # leer todo; guardar cada cosa que se edita como una sola
 │   │   ├── errors.py             # NotFoundError, ConflictError…; api/main.py los traduce a HTTP
 │   │   ├── import_facts.py
 │   │   └── generate_resume.py
@@ -728,7 +732,7 @@ Es el núcleo. Tres piezas separadas: prompt, schema, validador.
 
 ### 7.1 Lo que recibe el LLM
 
-- `FactsBundle`: profile + experiences y projects (cada uno con su `stack` y sus bullets) + education + skills + certifications. Se guarda copiado en `facts_json` (§2.2), y contra esa copia se valida
+- `FactsBundle`: profile + experiences y projects (cada uno con su `stack` y sus bullets) + education + skills + certifications. Vive en `domain/facts.py`, con las listas en el orden del CV y los meses como `"2023-07"`. Se guarda copiado en `facts_json` (§2.2), y contra esa copia se valida
 - `JobPosting`: título, empresa, `description_md`, idioma
 - El idioma destino
 
@@ -837,11 +841,16 @@ POST   /api/search-profiles
 PUT    /api/search-profiles/{id}         → reemplaza entero: lo omitido vuelve a su valor neutro
 DELETE /api/search-profiles/{id}         → 409 si es el perfil por defecto
 
-GET    /api/facts                        → el FactsBundle completo
-PUT    /api/profile
-POST   /api/experiences                  → CRUD estándar; igual para bullets,
-PUT    /api/experiences/{id}                projects, education, skills, certifications
+GET    /api/facts                        → el FactsBundle completo, en el orden del CV;
+                                            profile es null si todavía no se cargó
+PUT    /api/profile                      → lo crea o lo reemplaza
+PUT    /api/skills                       → [{ category, name }]: las reemplaza todas, en ese orden
+POST   /api/experiences                  → un trabajo con los textos de sus bullets; queda último.
+                                            Estas cuatro, igual en projects, education y certifications
+PUT    /api/experiences/{id}             → lo reemplaza entero, bullets incluidos; no cambia de lugar
 DELETE /api/experiences/{id}
+PUT    /api/experiences/order            → [3, 1, 2]: todos los ids, en el orden nuevo;
+                                            409 si no son exactamente los guardados
 POST   /api/facts/import                 → multipart PDF → draft
 POST   /api/facts/import/confirm
 
@@ -857,6 +866,10 @@ PATCH  /api/applications/{id}
 ```
 
 **Cada caso de uso que escribe hace su propio commit (B9).** No se hace al cerrar el request: FastAPI cierra la sesión después de mandar la respuesta, así que un commit que fallara ahí ya habría respondido 200.
+
+**Los facts se guardan por lo que se edita como una sola cosa (B12):** un trabajo con sus bullets, o todas las skills. Fila por fila, corregir un trabajo serían varias llamadas y podría quedar a medias; por sección entera, una pestaña vieja borraría en silencio lo cargado en otra.
+
+**En los facts no hay campos opcionales (B12):** lo que no tiene valor se manda como `null` o `[]`. Al revés que en los perfiles de búsqueda, donde lo omitido vuelve a su valor neutro: acá, olvidarse `bullets` borraría texto escrito a mano. Es un 422.
 
 **Los errores** salen de `application/errors.py` y `api/main.py` los traduce: `NotFoundError` 404, `ConflictError` 409, `InvalidProfileError` 422. El mensaje va en `detail`.
 
@@ -998,7 +1011,18 @@ Lo que cambió del diseño al compararlo con la plantilla, todo en §2.2 salvo l
 
 *Listo:* desde una base vacía, `alembic upgrade head` crea las nueve tablas. La base rechaza un segundo perfil, un trabajo que termina antes de empezar y borrar un CV enviado. Probado el 12-dic: bajar de 006 a 004 deja el esquema idéntico, y la base de desarrollo migró con sus 1180 ofertas.
 
-**B12 · CRUD de facts** — endpoints + tests.
+**B12 · CRUD de facts**
+Los 19 endpoints de facts de §8, menos el import de PDF (B16). Sin migración.
+
+Lo que se decidió al implementarlo, en §2.2 y §8 salvo lo indicado:
+- **Se guarda lo que en pantalla se edita como una sola cosa**, en vez de un CRUD por tabla.
+- **El orden se cambia con `/order`**, en una llamada; `sort_order` no aparece en la API.
+- **Los meses viajan como `"2023-07"`**. Con días, un trabajo del 20 al 1 de mayo rompería el `CHECK` aunque empiece y termine el mismo mes. La conversión está en un solo lugar, el tipo de columna `Month`.
+- **Ningún campo es opcional**, y los bullets y las skills cambian de id al guardarse.
+- **La API devuelve los dataclasses de `domain/facts.py`**, sin copiarlos en `schemas.py`: son el mismo objeto que se guarda en `facts_json` y recibe el validador.
+- **Las URLs y el email se validan por su forma y se guardan como se escribieron.** El tipo de Pydantic convierte `https://github.com` en `https://github.com/`.
+
+*Listo:* el CV completo se carga, se edita, se reordena y se lee con `curl`. Probado el 13-dic contra un servidor con una base descartable: un `PUT` sin `bullets` y un orden incompleto no cambian nada, y borrar un trabajo no deja bullets sueltos.
 
 **B13 · Editor de facts** — pantalla con secciones, drag para reordenar, `stack` por trabajo y proyecto, y las categorías ya usadas como sugerencia.
 
