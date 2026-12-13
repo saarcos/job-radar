@@ -10,6 +10,9 @@ export type Mark = Schemas['JobStatusIn']['status']
 export type SearchProfile = Schemas['SearchProfileOut']
 export type SyncRun = Schemas['SyncRunOut']
 export type SyncSummary = Schemas['SyncSummary']
+export type Facts = Schemas['FactsBundle']
+export type Profile = Schemas['Profile']
+export type ProfileIn = Schemas['ProfileIn']
 
 /** What the list shows. An undefined profile is the default one. */
 export type Filters = { profile?: number; status?: JobStatus }
@@ -17,36 +20,67 @@ export type Filters = { profile?: number; status?: JobStatus }
 /** As many as the API sends at once; more than the list has ever had. */
 const EVERY_JOB = 2000
 
+/** Something the API refused in the body it was sent. */
+export type Problem = {
+  /** Where, such as 'links.0.url'; empty if it is the body as a whole. */
+  field: string
+  /** Pydantic's name for it, such as 'string_too_short'. */
+  type: string
+  message: string
+}
+
 /** The API answered with an error; the message is what it said. */
 export class ApiError extends Error {
   readonly status: number
+  readonly problems: Problem[]
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, problems: Problem[] = []) {
     super(message)
     this.status = status
+    this.problems = problems
   }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init)
-  if (!response.ok) throw new ApiError(await detailOf(response), response.status)
+  if (!response.ok) throw await errorOf(response)
   return response.json()
 }
+
+const send = <T>(method: string, path: string, body: unknown) =>
+  request<T>(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 
 // The API sends { detail: "..." }, or a list of fields for a malformed
 // request. Anything else did not come from it: Vite's proxy answers an empty
 // 500 when the API is down.
-async function detailOf(response: Response): Promise<string> {
-  const body = await response.json().catch(() => null)
-  return typeof body?.detail === 'string' ? body.detail : `the API answered ${response.status}`
+async function errorOf(response: Response): Promise<ApiError> {
+  const { status } = response
+  const detail = (await response.json().catch(() => null))?.detail
+  if (typeof detail === 'string') return new ApiError(detail, status)
+  const problems = Array.isArray(detail) ? detail.map(toProblem) : []
+  return new ApiError(`the API answered ${status}`, status, problems)
 }
+
+const toProblem = ({ loc, type, msg }: Schemas['ValidationError']): Problem => ({
+  // The first part says that it is in the body.
+  field: loc.slice(1).join('.'),
+  type,
+  // Pydantic's own words, before those of a check of ours.
+  message: msg.replace(/^Value error, /, ''),
+})
 
 /** What to show for anything a request can throw. */
 export function messageOf(error: Error): string {
   // fetch throws a TypeError when nothing answered at all.
   if (!(error instanceof ApiError)) return 'The API does not answer'
-  return error.message.charAt(0).toUpperCase() + error.message.slice(1)
+  return sentence(error.message)
 }
+
+export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 export function getJobs({ profile, status }: Filters): Promise<JobPage> {
   const params = new URLSearchParams()
@@ -59,14 +93,14 @@ export function getJobs({ profile, status }: Filters): Promise<JobPage> {
 export const getJob = (id: number) => request<JobDetail>(`/jobs/${id}`)
 
 export const patchJob = (id: number, status: Mark) =>
-  request<JobDetail>(`/jobs/${id}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status }),
-  })
+  send<JobDetail>('PATCH', `/jobs/${id}`, { status })
 
 export const getProfiles = () => request<SearchProfile[]>('/search-profiles')
 
 export const getRuns = () => request<SyncRun[]>('/sync/runs')
 
 export const postSync = () => request<SyncSummary>('/sync', { method: 'POST' })
+
+export const getFacts = () => request<Facts>('/facts')
+
+export const putProfile = (body: ProfileIn) => send<Profile>('PUT', '/profile', body)

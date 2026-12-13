@@ -1,9 +1,12 @@
 import { vi } from 'vitest'
 
 import type {
+  Facts,
   JobDetail,
   JobPage,
   JobStatus,
+  Profile,
+  ProfileIn,
   SearchProfile,
   SyncRun,
   SyncSummary,
@@ -67,6 +70,26 @@ export function run(source: string, fields: Partial<SyncRun> = {}): SyncRun {
   }
 }
 
+/** The user's own profile; profile() above makes a search profile. */
+export function aboutUser(fields: Partial<Profile> = {}): Profile {
+  return {
+    full_name: 'Ada Example',
+    headline: 'Backend developer',
+    location: 'Lima, Peru',
+    email: 'ada@example.com',
+    phone: null,
+    links: [],
+    facts_language: 'en',
+    summary: null,
+    ...fields,
+  }
+}
+
+/** How the API says that a field is wrong. */
+export function refusal(...problems: { loc: (string | number)[]; type: string; msg: string }[]) {
+  return { status: 422, body: { detail: problems } }
+}
+
 type Answer = { status?: number; body: unknown }
 
 /**
@@ -87,6 +110,18 @@ export class FakeApi {
   sync: () => Promise<Answer> | Answer = () => ({ body: this.summary() })
   /** Runs before a PATCH is stored: wait in it to delay one, throw to refuse it. */
   beforeMarking: (id: number, status: JobStatus) => Promise<void> | void = () => {}
+  facts: Facts = {
+    profile: null,
+    experiences: [],
+    projects: [],
+    education: [],
+    skills: [],
+    certifications: [],
+  }
+  /** Runs before a fact is stored: wait in it to delay it, return an answer to refuse it. */
+  beforeSaving: () => Promise<Answer | void> | Answer | void = () => {}
+  /** What was sent to change the facts, in order. */
+  saves: { request: string; body: unknown }[] = []
   requests: string[] = []
 
   constructor() {
@@ -123,9 +158,27 @@ export class FakeApi {
         return { body: this.runs }
       case 'POST /api/sync':
         return this.sync()
+      case 'GET /api/facts':
+        return { body: this.facts }
+      case 'PUT /api/profile':
+        return this.save(method, url, init, (body: ProfileIn) => {
+          this.facts = { ...this.facts, profile: body }
+          return { body }
+        })
       default:
         return { status: 404, body: { detail: 'Not Found' } }
     }
+  }
+
+  private async save<Body>(
+    method: string,
+    url: URL,
+    init: RequestInit | undefined,
+    store: (body: Body) => Answer,
+  ): Promise<Answer> {
+    const body = JSON.parse(String(init?.body)) as Body
+    this.saves.push({ request: `${method} ${url.pathname}`, body })
+    return (await this.beforeSaving()) ?? store(body)
   }
 
   private list(params: URLSearchParams): Answer {

@@ -4,8 +4,8 @@ import { Outlet, useMatch, useNavigate } from 'react-router'
 import type { JobSummary } from '../api/client'
 import { useJobs, useSync } from '../api/queries'
 import { Filters } from '../components/Filters'
+import { Header } from '../components/Header'
 import { JobList } from '../components/JobList'
-import { Radar } from '../components/Radar'
 import { SyncButton } from '../components/SyncButton'
 import { Toast } from '../components/Toast'
 import { searchFor, useFilters } from '../filters'
@@ -60,14 +60,10 @@ export function Jobs() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-scope px-5 py-3 text-white">
-        <h1 className="flex items-center gap-2.5 text-lg font-semibold">
-          <Radar sweeping={sync.isPending} />
-          Job Radar
-        </h1>
+      <Header page="Postings" sweeping={sync.isPending}>
         <Filters />
         <SyncButton sync={sync} />
-      </header>
+      </Header>
       <div className="flex min-h-0 flex-1">
         <section
           className={`w-full overflow-y-auto bg-pane md:block md:w-104 md:shrink-0 ${open ? 'hidden' : ''}`}

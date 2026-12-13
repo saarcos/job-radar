@@ -1,5 +1,7 @@
 import type { RouteObject } from 'react-router'
 
+import { Facts, NotFound, NothingOpen } from './pages/Facts'
+import { ProfileForm } from './pages/facts/ProfileForm'
 import { JobDetail, NoJobOpen } from './pages/JobDetail'
 import { Jobs } from './pages/Jobs'
 
@@ -13,6 +15,15 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, Component: NoJobOpen },
       { path: 'jobs/:id', Component: JobDetail },
+    ],
+  },
+  {
+    path: '/resume',
+    Component: Facts,
+    children: [
+      { index: true, Component: NothingOpen },
+      { path: 'profile', Component: ProfileForm },
+      { path: '*', Component: NotFound },
     ],
   },
 ]
