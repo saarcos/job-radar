@@ -5,8 +5,9 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from pypdf import PdfReader
-from sqlalchemy import select, text
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import LLMCallRow, ResumeVersionRow
@@ -14,7 +15,7 @@ from jobradar.api.dependencies import llm_client
 from jobradar.api.main import app
 from jobradar.application.resume_prompt import PROMPT_VERSION
 from jobradar.domain.adaptation import AdaptedResume
-from jobradar.ports.llm import LLMError, LLMUsage
+from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 from tests.fakes import FakeLLMClient
 
 PROFILE = {
@@ -233,3 +234,46 @@ def test_what_cannot_be_adapted_does_not_call_the_model(
 
 def test_an_unknown_version_has_no_pdf(client: TestClient):
     assert client.get("/api/resume-versions/999.pdf").status_code == 404
+
+
+class Watching(FakeLLMClient):
+    """A model that notes how many connections wait inside a transaction while it
+    writes: a call takes some 20 seconds."""
+
+    def __init__(self, answer: AdaptedResume, engine: Engine) -> None:
+        super().__init__(answer)
+        self.engine = engine
+        self.waiting: int | None = None
+
+    def complete_structured[T: BaseModel](
+        self,
+        *,
+        system: str,
+        user: str,
+        schema: type[T],
+        max_tokens: int = 16000,
+    ) -> LLMResult[T]:
+        with self.engine.connect() as connection:
+            self.waiting = connection.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity"
+                    " WHERE datname = current_database()"
+                    " AND state = 'idle in transaction'"
+                )
+            )
+        return super().complete_structured(
+            system=system, user=user, schema=schema, max_tokens=max_tokens
+        )
+
+
+def test_no_transaction_stays_open_while_the_model_writes(
+    client: TestClient, session: Session, sync_engine: Engine
+):
+    add_facts(client)
+    posting = add_posting(session)
+    session.close()
+    model = use(Watching(answer(client), sync_engine))
+
+    assert generate(client, posting).status_code == 200
+
+    assert model.waiting == 0

@@ -70,6 +70,9 @@ def generate_resume(
         company=posting.company,
         description=posting.description_md,
     )
+    # A call takes some 20 seconds: like a sync, which fetches before it writes,
+    # it is made with no transaction open. Nothing was written yet.
+    session.rollback()
     try:
         result = llm.complete_structured(
             system=SYSTEM, user=message, schema=AdaptedResume
