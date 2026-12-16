@@ -334,6 +334,7 @@ job-radar/
 │   │   ├── search_profiles.py    # CRUD; siempre hay exactamente un perfil por defecto
 │   │   ├── facts.py              # leer todo; guardar cada cosa que se edita como una sola
 │   │   ├── errors.py             # NotFoundError, ConflictError…; api/main.py los traduce a HTTP
+│   │   ├── resumes.py            # el PDF del CV base
 │   │   ├── import_facts.py
 │   │   └── generate_resume.py
 │   ├── adapters/
@@ -457,9 +458,13 @@ Una sola operación. El modelo es configuración (`LLM_MODEL` en `.env`), no có
 
 ```python
 class ResumeRenderer(Protocol):
-    def to_html(self, resume: AdaptedResume, profile: Profile) -> str: ...
-    def to_pdf(self, resume: AdaptedResume, profile: Profile) -> bytes: ...
+    def to_html(self, facts: FactsBundle, language: Language) -> str: ...
+    def to_pdf(self, facts: FactsBundle, language: Language) -> bytes: ...
 ```
+
+**Recibe un `FactsBundle` (B14).** Imprime lo que le dan, entero y en orden. Un CV adaptado es otro `FactsBundle`, con lo que se eligió y se reescribió: B17 lo arma desde el `AdaptedResume` y el `facts_json`, sin otra plantilla ni otro tipo. La versión anterior pasaba `AdaptedResume` y `Profile`, y ninguno trae la educación ni las certificaciones. A cambio, el tipo no distingue lo que escribió el usuario de lo adaptado.
+
+`language` es el de los títulos y los meses: los textos se imprimen como están. Sin perfil, `ValueError`.
 
 ---
 
@@ -862,7 +867,8 @@ POST   /api/jobs/{id}/resume             → { language } → devuelve la últim
 GET    /api/resume-versions/{id}
 PUT    /api/resume-versions/{id}         → edición manual; marca edited_at
 GET    /api/resume-versions/{id}.pdf     → el PDF
-GET    /api/resume-versions/base.pdf?language=es
+GET    /api/resume-versions/base.pdf     → todos los facts, en `facts_language`; 409 sin perfil.
+                                            `?language=` llega con B17
 
 POST   /api/jobs/{id}/application        → { status, notes }
 PATCH  /api/applications/{id}
@@ -1044,6 +1050,16 @@ Lo que se decidió al implementarlo:
 
 **B14 · Render**
 Plantilla Jinja2 + el CSS de la plantilla ya diseñada + WeasyPrint. `GET /api/resume-versions/base.pdf`.
+
+Lo que se decidió al implementarlo, además de §4.3:
+- **El CV base no guarda fila en `resume_versions`.** Se arma en cada `GET` con los facts de ese momento.
+- **Sale en `facts_language`.** Sin LLM no se puede traducir el contenido.
+- **Las certificaciones van después de la educación**, y las habilidades cierran.
+- **Los links se imprimen como la URL sin `https://`**, para que se lean en papel. El `label` no se imprime.
+- **Las fuentes van en el paquete** (IBM Plex Sans y Source Serif 4, licencia OFL): el PDF no usa la red.
+- **WeasyPrint pide Pango**, una librería de sistema: la instalan el `Dockerfile` y CI, y en Windows hace falta MSYS2.
+- **Si no entra en una página, salen dos.** La letra no se achica sola.
+
 *Listo:* descargás tu CV base en PDF, en una página, sin LLM de por medio.
 
 ### Fase 3 — LLM

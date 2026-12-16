@@ -58,6 +58,25 @@ describe('the menu', () => {
 })
 
 describe('the resume', () => {
+  test('can be downloaded as a PDF once there is a profile', async () => {
+    api.facts.profile = aboutUser()
+    renderScreen('/resume')
+
+    const link = await screen.findByRole('link', { name: 'Download PDF' })
+
+    expect(link.getAttribute('href')).toBe('/api/resume-versions/base.pdf')
+    expect(link.hasAttribute('download')).toBe(true)
+  })
+
+  test('has nothing to download without a profile', async () => {
+    api.facts.profile = null
+    renderScreen('/resume')
+
+    await parts()
+
+    expect(screen.queryByRole('link', { name: 'Download PDF' })).toBeNull()
+  })
+
   test('shows why it could not load', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
     renderScreen('/resume/profile')
@@ -75,7 +94,7 @@ describe('the resume', () => {
     },
   )
 
-  test('lists its parts in the order they are printed', async () => {
+  test('lists its parts, each with its items in order', async () => {
     api.facts = {
       ...api.facts,
       profile: aboutUser(),
