@@ -1,6 +1,9 @@
 from collections.abc import Sequence
 
+from pydantic import BaseModel
+
 from jobradar.domain.entities import JobData, RawJob
+from jobradar.ports.llm import LLMError, LLMResult
 
 
 class FakeSource:
@@ -32,3 +35,33 @@ class FakeSource:
 
     def to_job(self, raw: RawJob) -> JobData:
         return self._postings[raw.payload["index"]][1]
+
+
+class FakeLLMClient:
+    """An LLMClient that answers what it was given, or fails.
+
+    Attributes:
+        calls: The system, user and schema of each call, in order.
+    """
+
+    def __init__(
+        self, answer: BaseModel | None = None, error: LLMError | None = None
+    ) -> None:
+        self.calls: list[tuple[str, str, type[BaseModel]]] = []
+        self._answer = answer
+        self._error = error
+
+    def complete_structured[T: BaseModel](
+        self,
+        *,
+        system: str,
+        user: str,
+        schema: type[T],
+        max_tokens: int = 16000,
+    ) -> LLMResult[T]:
+        self.calls.append((system, user, schema))
+        if self._error is not None:
+            raise self._error
+        # A test that gives an answer of another shape is wrong, not the model.
+        assert isinstance(self._answer, schema), f"no {schema.__name__} to answer"
+        return LLMResult(self._answer, model="fake", tokens_in=0, tokens_out=0)

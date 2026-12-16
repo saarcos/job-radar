@@ -1,7 +1,10 @@
 from functools import lru_cache
+from typing import get_args
 
-from pydantic import PostgresDsn
+from pydantic import PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from jobradar.ports.llm import LLMProvider
 
 
 class Settings(BaseSettings):
@@ -11,6 +14,38 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: PostgresDsn
+
+    # "provider:model", so one line changes both and they cannot disagree.
+    llm_model: str = "anthropic:claude-opus-5-5"
+    # Optional: without them everything but what calls a model works. SecretStr
+    # keeps them out of logs and tracebacks.
+    anthropic_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+
+    @field_validator("llm_model")
+    @classmethod
+    def _names_a_known_provider(cls, value: str) -> str:
+        provider, _, model = value.partition(":")
+        providers = get_args(LLMProvider)
+        if provider not in providers or not model:
+            raise ValueError(
+                f"expected provider:model, with provider one of {providers}"
+            )
+        return value
+
+    # As .env.example leaves them until the user fills them in.
+    @field_validator("anthropic_api_key", "openai_api_key", mode="before")
+    @classmethod
+    def _empty_is_missing(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @property
+    def llm_provider(self) -> str:
+        return self.llm_model.partition(":")[0]
+
+    @property
+    def llm_model_name(self) -> str:
+        return self.llm_model.partition(":")[2]
 
 
 @lru_cache
