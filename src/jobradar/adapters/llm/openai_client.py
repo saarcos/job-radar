@@ -3,7 +3,8 @@
 import openai
 from pydantic import BaseModel, ValidationError
 
-from jobradar.ports.llm import LLMError, LLMResult
+from jobradar.adapters.llm.prices import priced
+from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 
 
 class OpenAIClient:
@@ -74,29 +75,35 @@ class OpenAIClient:
         except openai.APIConnectionError as error:
             raise LLMError("could not reach OpenAI") from error
 
+        usage: tuple[LLMUsage, ...] = ()
+        if response.usage is not None:
+            usage = (
+                priced(
+                    "openai",
+                    response.model,
+                    response.usage.input_tokens,
+                    response.usage.output_tokens,
+                ),
+            )
         if response.error is not None:
-            raise LLMError(f"OpenAI answered: {response.error.message}")
+            raise LLMError(f"OpenAI answered: {response.error.message}", usage)
         if response.status == "incomplete":
             details = response.incomplete_details
             if details is not None and details.reason == "content_filter":
-                raise LLMError("the model declined to answer")
-            raise LLMError(f"the answer was cut short at {max_tokens} tokens")
+                raise LLMError("the model declined to answer", usage)
+            raise LLMError(f"the answer was cut short at {max_tokens} tokens", usage)
         text = ""
         for item in response.output:
             if item.type != "message":
                 continue
             for part in item.content:
                 if part.type == "refusal":
-                    raise LLMError("the model declined to answer")
+                    raise LLMError("the model declined to answer", usage)
                 text += part.text
         try:
             value = schema.model_validate_json(text)
         except ValidationError as error:
-            raise LLMError(f"the answer did not fit {schema.__name__}") from error
-        usage = response.usage
-        return LLMResult(
-            value,
-            response.model,
-            usage.input_tokens if usage else 0,
-            usage.output_tokens if usage else 0,
-        )
+            raise LLMError(
+                f"the answer did not fit {schema.__name__}", usage
+            ) from error
+        return LLMResult(value, response.model, usage)

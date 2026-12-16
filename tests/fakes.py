@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from pydantic import BaseModel
 
 from jobradar.domain.entities import JobData, RawJob
-from jobradar.ports.llm import LLMError, LLMResult
+from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 
 
 class FakeSource:
@@ -64,4 +64,4 @@ class FakeLLMClient:
             raise self._error
         # A test that gives an answer of another shape is wrong, not the model.
         assert isinstance(self._answer, schema), f"no {schema.__name__} to answer"
-        return LLMResult(self._answer, model="fake", tokens_in=0, tokens_out=0)
+        return LLMResult(self._answer, "fake", (LLMUsage("fake", 0, 0, None, None),))

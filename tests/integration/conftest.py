@@ -77,7 +77,7 @@ def session(sync_engine: Engine) -> Iterator[Session]:
                 "TRUNCATE job_postings, job_posting_sources, sync_runs, applications,"
                 " resume_versions, search_profiles, profile, experiences,"
                 " experience_bullets, projects, project_bullets, education, skills,"
-                " certifications RESTART IDENTITY"
+                " certifications, llm_calls RESTART IDENTITY"
             )
         )
         # What migrations 001 and 004 seed.

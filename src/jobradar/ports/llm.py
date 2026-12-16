@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal, Protocol
 
 from pydantic import BaseModel
@@ -7,12 +8,40 @@ from pydantic import BaseModel
 LLMProvider = Literal["anthropic", "openai"]
 
 
+@dataclass(frozen=True)
+class LLMUsage:
+    """What one attempt of a model read, wrote and cost.
+
+    Attributes:
+        model: The model, as the API names it.
+        tokens_in: Tokens read, as billed.
+        tokens_out: Tokens written, reasoning included.
+        cost_usd: What it cost at list price; None if the model has no known
+            price.
+        prices_version: Which prices that was; None without a cost.
+    """
+
+    model: str
+    tokens_in: int
+    tokens_out: int
+    cost_usd: Decimal | None
+    prices_version: str | None
+
+
 class LLMError(Exception):
     """No answer could be had from the model.
 
     A missing or refused key, a refusal, an answer cut short, or an API that
     fails. The message is for the user: it says what happened.
+
+    Attributes:
+        usage: The attempts the API reported, which are billed although no
+            answer came of them; empty if nothing answered.
     """
+
+    def __init__(self, message: str, usage: tuple[LLMUsage, ...] = ()) -> None:
+        super().__init__(message)
+        self.usage = usage
 
 
 @dataclass(frozen=True)
@@ -22,14 +51,13 @@ class LLMResult[T: BaseModel]:
     Attributes:
         value: The answer, validated against the schema asked for.
         model: The model that wrote it, as the API names it.
-        tokens_in: Tokens read, as billed.
-        tokens_out: Tokens written, reasoning included.
+        usage: Every attempt it took, in order: more than one if a model
+            declined and another answered.
     """
 
     value: T
     model: str
-    tokens_in: int
-    tokens_out: int
+    usage: tuple[LLMUsage, ...]
 
 
 class LLMClient(Protocol):

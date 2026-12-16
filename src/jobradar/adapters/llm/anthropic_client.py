@@ -1,9 +1,11 @@
 """Claude, through Anthropic's SDK."""
 
 import anthropic
+from anthropic.types.beta import BetaMessage
 from pydantic import BaseModel, ValidationError
 
-from jobradar.ports.llm import LLMError, LLMResult
+from jobradar.adapters.llm.prices import priced
+from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 
 # Lets the API retry on another model what this one declines. A model without
 # fallbacks runs alone, so no list of models is kept here.
@@ -77,10 +79,11 @@ class AnthropicClient:
         except anthropic.APIConnectionError as error:
             raise LLMError("could not reach Anthropic") from error
 
+        usage = _usage(message)
         if message.stop_reason == "refusal":
-            raise LLMError("the model declined to answer")
+            raise LLMError("the model declined to answer", usage)
         if message.stop_reason == "max_tokens":
-            raise LLMError(f"the answer was cut short at {max_tokens} tokens")
+            raise LLMError(f"the answer was cut short at {max_tokens} tokens", usage)
         # After a fallback, what came before it is the declined model's.
         text = ""
         for block in message.content:
@@ -91,10 +94,33 @@ class AnthropicClient:
         try:
             value = schema.model_validate_json(text)
         except ValidationError as error:
-            raise LLMError(f"the answer did not fit {schema.__name__}") from error
-        return LLMResult(
-            value,
+            raise LLMError(
+                f"the answer did not fit {schema.__name__}", usage
+            ) from error
+        return LLMResult(value, message.model, usage)
+
+
+def _usage(message: BetaMessage) -> tuple[LLMUsage, ...]:
+    # With a fallback, message.usage counts only the model that answered:
+    # iterations has every attempt. No prompt caching is used, so there are no
+    # cache tokens to add.
+    attempts = tuple(
+        priced(
+            "anthropic",
+            entry.model or message.model,
+            entry.input_tokens,
+            entry.output_tokens,
+        )
+        for entry in message.usage.iterations or []
+        if entry.type == "message" or entry.type == "fallback_message"
+    )
+    if attempts:
+        return attempts
+    return (
+        priced(
+            "anthropic",
             message.model,
             message.usage.input_tokens,
             message.usage.output_tokens,
-        )
+        ),
+    )

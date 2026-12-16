@@ -285,6 +285,17 @@ resume_versions                    -- cada CV generado; regenerar agrega una fil
   prompt_version     text null
   created_at         timestamptz default now()
   edited_at          timestamptz null   -- no null = el usuario lo tocó a mano
+
+llm_calls                            -- cada intento de un modelo, para saber cuánto se gasta (B17)
+  id                 bigint pk identity
+  created_at         timestamptz default now()
+  model              text               -- como lo nombra la API
+  job_posting_id     bigint fk null
+  tokens_in          int
+  tokens_out         int                -- incluye el razonamiento
+  cost_usd           numeric(12,6) null -- al precio de ese día; null = modelo sin precio
+  prices_version     text null          -- versión de genai-prices que dio el precio
+  error              text null          -- por qué no hubo respuesta útil
 ```
 
 **`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar. No es único: mover un elemento pasaría por un estado con dos en la misma posición. Los empates se resuelven por `id`. No sale de la base: la API manda y recibe listas en orden (§8).
@@ -442,11 +453,19 @@ class LLMClient(Protocol):
 
 
 @dataclass(frozen=True)
-class LLMResult[T: BaseModel]:
-    value: T
+class LLMUsage:  # un intento, como se cobra
     model: str
     tokens_in: int
     tokens_out: int
+    cost_usd: Decimal | None
+    prices_version: str | None
+
+
+@dataclass(frozen=True)
+class LLMResult[T: BaseModel]:
+    value: T
+    model: str
+    usage: tuple[LLMUsage, ...]
 ```
 
 Una sola operación, con **salida estructurada**: la API restringe lo que el modelo puede escribir al esquema de `schema`. Garantiza la forma, no que lo escrito sea cierto (§7.3). **El esquema va con todos los campos obligatorios**: OpenAI lo exige en modo estricto y Anthropic limita los opcionales.
@@ -1102,8 +1121,9 @@ Lo que se decidió al implementarlo, además de §4.3:
 **B17 registra además cada llamada al modelo (16-dic)**, para saber cuánto se gasta:
 - Una fila por llamada en una tabla nueva (`llm_calls`): fecha, modelo, tokens de entrada y salida, costo y la oferta. Las columnas se cierran en §2 antes de escribir la migración.
 - **También las que fallan.** Un rechazo, una respuesta cortada o una que no encaja se cobran igual: `LLMError` tiene que llevar los tokens cuando la API los informó, y hoy no los lleva.
-- El costo se calcula al registrar y se guarda: un cambio de precios no altera lo ya gastado. Los precios por modelo se mantienen en el repo, sin LiteLLM; un modelo sin precio se registra con los tokens y el costo en `null`.
-- Verificar contra la API si, cuando Anthropic reintenta con otro modelo (`fallbacks`), los tokens informados incluyen el primer intento.
+- El costo se calcula al registrar y se guarda: un cambio de precios no altera lo ya gastado. Los precios salen de `genai-prices` (del equipo de Pydantic), con los datos que trae el paquete y sin red; se actualizan con `uv lock --upgrade-package genai-prices` y cada fila guarda esa versión. Lo calcula el adaptador LLM, que sabe qué proveedor respondió. Un modelo que la librería no conoce se registra con los tokens y el costo en `null`.
+- Con `fallbacks`, `usage` cuenta solo al modelo que respondió: cada intento sale de `usage.iterations` y va en su propia fila.
+- **El total puede salir por encima de lo real, no por debajo:** un rechazo antes de escribir nada no se cobra en algunas categorías, y se registra igual. Si la API no llega a responder no hay tokens ni fila.
 
 **B18 · Validador** — `validation.py` + `tech_aliases.yaml` + tests con casos de alucinación plantados a mano.
 
