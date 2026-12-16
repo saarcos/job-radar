@@ -153,18 +153,26 @@ gets back an instance of a Pydantic class, or raises `LLMError`.
 `claude-opus-5-5`. **The OpenAI adapter has never called the real API**: there
 was no key, and it is tested against made-up HTTP responses only.
 
+**B17 · Adaptation — done.** `POST /api/jobs/{id}/resume` adapts the facts to a
+posting with the model of `LLM_MODEL`, and `GET /api/resume-versions/{id}.pdf`
+prints the result; the posting's screen has **Get resume**, **Regenerate** and
+the download. The model answers an `AdaptedResume` (`domain/adaptation.py`),
+and `adapt()` puts it over the facts: every job stays, projects are the chosen
+ones, every skill is printed with the highlighted ones first, and free text is
+translated. The prompt is in `application/resume_prompt.py`, with its
+`PROMPT_VERSION`. Every attempt of a model is recorded in `llm_calls`
+(migration 007) with its cost from `genai-prices`, failed ones too. What was
+decided on the way is under B17 in `IMPLEMENTATION.md`. Checked on 2026-12-16
+against the dev database: a real resume for a GitLab posting (US$0.067), and a
+posting with planted instructions, none of which the model followed.
+
 ## Next
 
-**B17 · Adaptation**, before B16: the prompt, `AdaptedResume` (§7.2) and
-`POST /api/jobs/{id}/resume`. What it has to bring from B15:
-
-- Build the client in `api/dependencies.py` from `llm_provider`,
-  `llm_model_name` and that provider's key. Nothing builds one yet.
-- Turn `LLMError` into a response in `api/main.py`.
-- Give every field of the schema a value: no optional ones.
-- Record every call, failed ones too, in a new `llm_calls` table with its
-  cost. `LLMError` has to carry the tokens. The details are under B17 in
-  `IMPLEMENTATION.md`, and B22 shows the totals.
+**B18 · Validator**: `domain/validation.py`, `tech_aliases.yaml` and tests
+with hallucinations planted by hand (§7.3). B17 adds to it, as listed under B18
+in `IMPLEMENTATION.md`: check `headline`, `summary` and `translations` too,
+report what `adapt()` drops, and decide on numbers written as words. Store the
+report in `resume_versions.validation_json`, which is None until then.
 
 ## Pending
 
@@ -275,7 +283,7 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **Resume language for a posting without one.** `detect()` returns None
   when no stopword list reaches 5% of the words (1 of 1153 postings on
   2026-12-11, in German). The prefilter drops it when the profile sets
-  `languages`; what the resume defaults to (§0.7) is still open. Portuguese
+  `languages`; its resume is in the language of the facts (B17). Portuguese
   still comes out `'es'`: it shares `de`, `que` and `para`.
 - **Unknown Get on Board locations.** On 2026-12-11 two postings named ids
   the adapter's tables lack: the region `europe` and the country
@@ -303,19 +311,14 @@ Decisions deferred to later blocks, and things worth knowing before them:
   in one commit, and `add_item()` commits by itself.
 - **The first real call to OpenAI** will tell whether its adapter works:
   the request, the strict schema and the shape of the answer come from its
-  SDK's types, not from a real response.
-- **B17 · Printing an adapted resume.** The renderer takes a `FactsBundle`:
-  build one from the `AdaptedResume` and the version's `facts_json`, and pass
-  the version's language. `base.pdf` gets its `?language=` then. The language
-  only changes the headings and the months.
+  SDK's types, not from a real response. Its prices come from `genai-prices`;
+  only `gpt-4o` was checked to have one.
+- **Adapted resumes are 2 pages too** for the author's facts: nothing was left
+  out for length on 2026-12-16. Shorten it in the prompt only if it matters.
+- **Fallbacks are tested with made-up responses.** `usage.iterations` is read
+  as the documentation describes it; no real call has fallen back yet.
 - **B20 · The base resume has no version.** `base.pdf` stores no row, so an
   application sent with it cannot point to what was sent.
-- **B17 · What the LLM translates besides bullets.** Roles, locations, degrees,
-  project kinds, skill categories and spoken languages are free text in the
-  facts' language, and `AdaptedResume` (§7.2) has no place for them. Skills
-  should come back with their id, like bullets: `skill_not_declared` compares
-  names, and would block `Spanish (native)` when the fact says `Español
-  (nativo)`.
 - **B20 · A resume that was sent can still be edited.** The database only stops
   it from being deleted. Editing one that an application points to has to
   create another version, or the record of what was sent is lost.

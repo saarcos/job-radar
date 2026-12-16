@@ -10,7 +10,7 @@ from typing import Any
 from jobradar.domain.facts import Bullet, FactsBundle
 from jobradar.domain.language import Language
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 SYSTEM = """\
 You adapt a candidate's resume to one job posting. You get the language of the \
@@ -44,9 +44,10 @@ Language:
 - Write the headline, the summary and the bullets in the language of the resume.
 - If that is not facts_language, translations must list every role, location, \
 degree, project kind, skill category and skill name that reads differently in \
-it: the original exactly as the facts write it, and its translation. Names of \
-companies, institutions, projects, certifications and technologies are not \
-translated.
+it: the original exactly as the facts write it, and its translation. List also \
+the name of a project when it describes the project instead of naming it \
+("Sistema de gestión de inventario" is translated, "JobRadar" is not). Names of \
+companies, institutions, certifications and technologies are not translated.
 - If it is facts_language, translations is empty."""
 
 _LANGUAGE_NAMES: dict[Language, str] = {"es": "Spanish", "en": "English"}

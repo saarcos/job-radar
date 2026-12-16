@@ -4,6 +4,7 @@ import { Link, useOutletContext, useParams } from 'react-router'
 
 import { type JobDetail as Job, messageOf } from '../api/client'
 import { useJob } from '../api/queries'
+import { JobResume } from '../components/JobResume'
 import { age, day, sourceName, words } from '../format'
 import type { JobsContext } from './Jobs'
 
@@ -63,6 +64,7 @@ function OpenJob({ job, now }: { job: Job; now: number }) {
         </button>
       </div>
       <Facts job={job} now={now} />
+      <JobResume job={job} />
       {job.description_md ? (
         <div className="prose mt-6 max-w-[70ch] border-t border-hover pt-6 prose-headings:text-lg prose-headings:text-ink">
           {/* HTML in the text is shown as text, and no image is fetched from

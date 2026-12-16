@@ -221,6 +221,7 @@ TRANSLATIONS = [
         ("Remoto", "Remote"),
         ("Lima, Perú", "Lima, Peru"),
         ("Proyecto personal", "Personal project"),
+        ("Tienda", "Shop"),
         ("Ingeniería", "Engineering"),
         ("Lenguajes", "Languages"),
         ("Español (nativo)", "Spanish (native)"),
@@ -242,7 +243,8 @@ def test_free_text_is_translated_into_another_language() -> None:
     job, degree = resume.experiences[0], resume.education[0]
     assert (job.role, job.location) == ("Developer", "Remote")
     assert (degree.degree, degree.location) == ("Engineering", "Lima, Peru")
-    assert resume.projects[0].kind == "Personal project"
+    project = resume.projects[0]
+    assert (project.name, project.kind) == ("Shop", "Personal project")
     assert (resume.skills[1].category, resume.skills[3].name) == (
         "Languages",
         "Spanish (native)",

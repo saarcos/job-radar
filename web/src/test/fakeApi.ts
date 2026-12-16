@@ -11,6 +11,8 @@ import type {
   Profile,
   ProfileIn,
   Project,
+  Resume,
+  ResumeIn,
   SearchProfile,
   Section,
   SkillIn,
@@ -141,6 +143,20 @@ export function certification(id: number, fields: Partial<Certification> = {}): 
   return { id, name: `Certification ${id}`, issuer: 'Acme', issued_date: null, url: null, ...fields }
 }
 
+export function resume(fields: Partial<Resume> = {}): Resume {
+  return {
+    id: 7,
+    job_posting_id: 1,
+    language: 'en',
+    model: 'claude-opus-5-5',
+    prompt_version: '1',
+    created_at: '2026-12-16T14:32:00Z',
+    edited_at: null,
+    generated: true,
+    ...fields,
+  }
+}
+
 /** How the API says that a field is wrong. */
 export function refusal(...problems: { loc: (string | number)[]; type: string; msg: string }[]) {
   return { status: 422, body: { detail: problems } }
@@ -179,6 +195,10 @@ export class FakeApi {
   /** What was sent to change the facts, in order. */
   saves: { request: string; body?: unknown }[] = []
   requests: string[] = []
+  /** What POST /api/jobs/{id}/resume answers; it is recorded in saves too. */
+  resume: (jobId: number, body: ResumeIn) => Promise<Answer> | Answer = (jobId, body) => ({
+    body: resume({ job_posting_id: jobId, language: body.language ?? 'en' }),
+  })
 
   constructor() {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => this.fetch(input, init))
@@ -205,6 +225,12 @@ export class FakeApi {
   private answer(method: string, url: URL, init?: RequestInit): Promise<Answer> | Answer {
     const id = /^\/api\/jobs\/(\d+)$/.exec(url.pathname)?.[1]
     if (id) return this.one(method, Number(id), init)
+    const resumeOf = /^\/api\/jobs\/(\d+)\/resume$/.exec(url.pathname)?.[1]
+    if (resumeOf && method === 'POST') {
+      const body = JSON.parse(String(init?.body)) as ResumeIn
+      this.saves.push({ request: `${method} ${url.pathname}`, body })
+      return this.resume(Number(resumeOf), body)
+    }
     const item = /^\/api\/(experiences|projects|education|certifications)(?:\/(\d+))?$/.exec(
       url.pathname,
     )

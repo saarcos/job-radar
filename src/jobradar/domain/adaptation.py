@@ -36,7 +36,12 @@ class AdaptedEntry(BaseModel):
 
 
 class Translation(BaseModel):
-    """A text of the facts that is neither rewritten nor a proper name."""
+    """A text of the facts that is not rewritten: a role, a project's name...
+
+    Proper names are left as they are, but which names are proper only the
+    model can tell: 'Sistema de gestión de órdenes' is translated, 'JobRadar'
+    is not.
+    """
 
     original: str  # as written in the facts
     translation: str
@@ -103,6 +108,7 @@ def adapt(
             projects.append(
                 replace(
                     project,
+                    name=translated(project.name),
                     kind=optional(project.kind),
                     bullets=_bullets("proj", project.bullets, entry.bullets),
                 )

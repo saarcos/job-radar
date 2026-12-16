@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from jobradar.adapters.persistence.models import LLMCallRow, ResumeVersionRow
 from jobradar.api.dependencies import llm_client
 from jobradar.api.main import app
+from jobradar.application.resume_prompt import PROMPT_VERSION
 from jobradar.domain.adaptation import AdaptedResume
 from jobradar.ports.llm import LLMError, LLMUsage
 from tests.fakes import FakeLLMClient
@@ -114,7 +115,7 @@ def test_a_resume_is_generated_and_downloaded(client: TestClient, session: Sessi
         "en",
         True,
     )
-    assert (body["model"], body["prompt_version"]) == ("fake", "1")
+    assert (body["model"], body["prompt_version"]) == ("fake", PROMPT_VERSION)
     printed = pdf_text(client, body["id"])
     assert "Designed the API." in printed
     assert "ada@example.com" in printed
