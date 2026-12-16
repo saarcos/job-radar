@@ -1058,7 +1058,7 @@ Lo que se decidió al implementarlo, además de §4.3:
 - **Los links se imprimen como la URL sin `https://`**, para que se lean en papel. El `label` no se imprime.
 - **Las fuentes van en el paquete** (IBM Plex Sans y Source Serif 4, licencia OFL): el PDF no usa la red.
 - **WeasyPrint pide Pango**, una librería de sistema: la instalan el `Dockerfile` y CI, y en Windows hace falta MSYS2.
-- **Si no entra en una página, salen dos.** La letra no se achica sola.
+- **Si no entra en una página, salen dos.** La letra no se achica sola. La plantilla original, impresa en Chrome, también ocupa dos con tres proyectos (15-dic): lo de «en una página» depende de cuánto haya cargado.
 
 *Listo:* descargás tu CV base en PDF, en una página, sin LLM de por medio.
 
