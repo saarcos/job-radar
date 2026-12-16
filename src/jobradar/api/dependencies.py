@@ -6,10 +6,14 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from jobradar.adapters.llm.anthropic_client import AnthropicClient
+from jobradar.adapters.llm.openai_client import OpenAIClient
 from jobradar.adapters.persistence.db import get_session, ping
 from jobradar.adapters.render.weasyprint_renderer import WeasyPrintRenderer
 from jobradar.adapters.sources import SOURCES
+from jobradar.config import Settings, get_settings
 from jobradar.ports.job_source import JobSource
+from jobradar.ports.llm import LLMClient
 from jobradar.ports.renderer import ResumeRenderer
 
 # One per request. Nothing commits it when the request ends: a use case that
@@ -34,3 +38,19 @@ def resume_renderer() -> ResumeRenderer:
 
 
 Renderer = Annotated[ResumeRenderer, Depends(resume_renderer)]
+
+
+def llm_client(settings: Annotated[Settings, Depends(get_settings)]) -> LLMClient:
+    """The adapter of LLM_MODEL's provider. A missing key fails on the first call."""
+    if settings.llm_provider == "openai":
+        key = settings.openai_api_key
+        return OpenAIClient(
+            key.get_secret_value() if key else None, settings.llm_model_name
+        )
+    key = settings.anthropic_api_key
+    return AnthropicClient(
+        key.get_secret_value() if key else None, settings.llm_model_name
+    )
+
+
+Model = Annotated[LLMClient, Depends(llm_client)]

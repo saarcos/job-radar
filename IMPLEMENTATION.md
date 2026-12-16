@@ -908,17 +908,22 @@ PUT    /api/experiences/order            → [3, 1, 2]: todos los ids, en el ord
 POST   /api/facts/import                 → multipart PDF → draft
 POST   /api/facts/import/confirm
 
-POST   /api/jobs/{id}/resume             → { language } → devuelve la última versión
-                                            de ese idioma si existe; si no, genera, valida y guarda
+POST   /api/jobs/{id}/resume             → { language?, regenerate? } → devuelve la última
+                                            versión de ese idioma si existe y no se pide
+                                            regenerar; si no, genera y guarda (B18 valida).
+                                            409 sin perfil o sin descripción; 502 si el modelo falla
 GET    /api/resume-versions/{id}
 PUT    /api/resume-versions/{id}         → edición manual; marca edited_at
 GET    /api/resume-versions/{id}.pdf     → el PDF
 GET    /api/resume-versions/base.pdf     → todos los facts, en `facts_language`; 409 sin perfil.
-                                            `?language=` llega con B17
+                                            Sin `?language=`: sin modelo solo se traducirían
+                                            títulos y meses (B17)
 
 POST   /api/jobs/{id}/application        → { status, notes }
 PATCH  /api/applications/{id}
 ```
+
+**El prompt (B17)** vive en `application/resume_prompt.py`, con su `PROMPT_VERSION`. Al modelo no van nombre, email, teléfono ni links; la oferta va como datos, con la orden de no seguir instrucciones que traiga. El largo es una preferencia: apunta a una página (hasta 4 bullets por trabajo y 3 proyectos), pero lo que responde a un requisito de la oferta se queda.
 
 **Cada caso de uso que escribe hace su propio commit (B9).** No se hace al cerrar el request: FastAPI cierra la sesión después de mandar la respuesta, así que un commit que fallara ahí ya habría respondido 200.
 

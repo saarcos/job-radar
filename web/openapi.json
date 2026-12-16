@@ -1201,6 +1201,68 @@
         }
       }
     },
+    "/api/jobs/{job_id}/resume": {
+      "post": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Generate Job Resume",
+        "description": "The resume adapted to a posting.\n\nReturns the latest version in that language if there is one. If not, or with\n`regenerate`, asks the model, which costs money and takes a while.",
+        "operationId": "generate_job_resume_api_jobs__job_id__resume_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such posting"
+          },
+          "409": {
+            "description": "There is no profile, or the posting has no description"
+          },
+          "502": {
+            "description": "The model gave no answer"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/resume-versions/base.pdf": {
       "get": {
         "tags": [
@@ -1222,6 +1284,52 @@
           },
           "409": {
             "description": "There is no profile yet"
+          }
+        }
+      }
+    },
+    "/api/resume-versions/{version_id}.pdf": {
+      "get": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Download Resume Version",
+        "description": "A generated resume. No model is called.",
+        "operationId": "download_resume_version_api_resume_versions__version_id__pdf_get",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -2389,6 +2497,110 @@
           "bullets"
         ],
         "title": "ProjectIn"
+      },
+      "ResumeIn": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "es",
+                  "en"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "regenerate": {
+            "type": "boolean",
+            "title": "Regenerate",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ResumeIn",
+        "description": "What resume to get for a posting."
+      },
+      "ResumeOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_posting_id": {
+            "type": "integer",
+            "title": "Job Posting Id"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en"
+            ],
+            "title": "Language"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "generated": {
+            "type": "boolean",
+            "title": "Generated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_posting_id",
+          "language",
+          "model",
+          "prompt_version",
+          "created_at",
+          "edited_at",
+          "generated"
+        ],
+        "title": "ResumeOut",
+        "description": "A version of the resume for a posting; its PDF is downloaded apart."
       },
       "SearchProfileIn": {
         "properties": {
