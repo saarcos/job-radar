@@ -7,8 +7,10 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.db import get_session, ping
+from jobradar.adapters.render.weasyprint_renderer import WeasyPrintRenderer
 from jobradar.adapters.sources import SOURCES
 from jobradar.ports.job_source import JobSource
+from jobradar.ports.renderer import ResumeRenderer
 
 # One per request. Nothing commits it when the request ends: a use case that
 # writes commits by itself. FastAPI closes it after sending the response, so a
@@ -25,3 +27,10 @@ def job_sources() -> Sequence[JobSource]:
 
 
 JobSources = Annotated[Sequence[JobSource], Depends(job_sources)]
+
+
+def resume_renderer() -> ResumeRenderer:
+    return WeasyPrintRenderer()
+
+
+Renderer = Annotated[ResumeRenderer, Depends(resume_renderer)]

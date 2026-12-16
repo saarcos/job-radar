@@ -38,6 +38,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ---- runtime: only what is needed to migrate and serve ----
 FROM python:3.12-slim
 
+# What WeasyPrint draws PDFs with. The fonts of the resume are in the package.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --system app
 
 WORKDIR /app
@@ -50,8 +56,11 @@ COPY --chmod=755 entrypoint.sh ./
 # Where api/main.py looks for it. Node itself stays in the web stage.
 COPY --from=web /web/dist ./web/dist
 
+# XDG_CACHE_HOME: the app user has no home, and Fontconfig, which WeasyPrint
+# uses, logs an error on every PDF without a writable cache.
 ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    XDG_CACHE_HOME=/tmp/cache
 
 USER app
 EXPOSE 8000

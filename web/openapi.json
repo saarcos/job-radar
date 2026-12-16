@@ -1200,6 +1200,31 @@
           }
         }
       }
+    },
+    "/api/resume-versions/base.pdf": {
+      "get": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Download Base Resume",
+        "description": "The whole resume, with every fact, in the language of the facts.",
+        "operationId": "download_base_resume_api_resume_versions_base_pdf_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no profile yet"
+          }
+        }
+      }
     }
   },
   "components": {
