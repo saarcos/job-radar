@@ -123,24 +123,36 @@ to another. Months are `"2023-07"` everywhere but in Postgres
 `IMPLEMENTATION.md`. Checked on 2026-12-13 with `curl` against a server on a
 throwaway database.
 
+**B13 · Facts editor — done.** `/resume` lists the parts of the resume and
+opens one form at a time, each at its own address. `FactForm`
+(`components/form/`) holds what all six share: the draft, saving it whole, the
+errors next to their fields and the question before leaving. `ItemForm`
+(`pages/facts/`) adds what the four lists need: create, open by id and delete.
+Skills are edited by group, and arrows move things instead of dragging them.
+What was decided on the way is under B13 in `IMPLEMENTATION.md`. Checked on
+2026-12-13 in Chrome, with made-up data and a throwaway database: a whole resume
+written with the keyboard, a save with the API stopped, and a list that had
+changed somewhere else.
+
 ## Next
 
-**B13 · Facts editor.** The screen that fills in the resume, over the endpoints
-of §8 in `IMPLEMENTATION.md`. Before writing it:
+**B14 · Render.** The resume as a PDF, without an LLM: Jinja2, the CSS of the
+designed template and WeasyPrint, at `GET /api/resume-versions/base.pdf`. Before
+writing it:
 
-- Every field has to be sent. An input left empty is `null`, not `""`, which is
-  a 422.
-- Bullets and skills get new ids every time they are saved, and unsaved ones
-  have none: the keys of a list being edited have to be the screen's own.
-- `request()` in `web/src/api/client.ts` always reads a JSON body, and `DELETE`
-  and `/order` answer 204 without one.
-- For a 422, `detailOf()` in that file only says "the API answered 422": the
-  fields at fault come as a list in `detail`, each with its `loc`.
-- A 409 from `/order` means that the list on the screen is old: read it again.
-- A new item goes last, and a resume shows the latest job first: it has to be
-  moved after adding it.
-- Tell the user to write numbers as digits (§7.3): the validator cannot check
-  "two years".
+- The designed HTML and CSS are not in the repo: the author's file holds their
+  real resume, and this repo is public. Bring the structure and the CSS only,
+  with made-up sample data.
+- It loads its fonts from Google Fonts: bundle them, or the PDF needs the
+  network.
+- The line with a job's `stack` gets one title for every job, `Tecnologías`.
+- It has no certifications, and the editor does: decide where they are printed.
+  The editor lists them last.
+- The renderer's contract falls short. §4.3 passes it an `AdaptedResume` and a
+  `Profile`, and neither has the education nor the certifications. It needs the
+  facts, which each version keeps in `facts_json`.
+- `FactsBundle.profile` is None until it is saved, and nothing can be printed
+  without a name: it needs an error for it, and B17 needs the same one.
 
 ## Pending
 
@@ -267,19 +279,12 @@ Decisions deferred to later blocks, and things worth knowing before them:
   changed. An application stays on the old posting too: decide that before
   applications can be written. `SyncSummary.orphans_closed` counts how often
   it happens; none so far.
-- **B13 · Categories are free text.** `Backend` and `backend` would print as
-  two groups: offer the categories already in use as suggestions.
-- **B14 · The template.** The designed HTML and CSS are not in the repo: the
-  author's file holds their real resume, and this repo is public. Bring the
-  structure and the CSS only, with made-up sample data. It loads its fonts from
-  Google Fonts, so bundle them or the PDF needs the network. The line with a
-  job's `stack` gets one title for every job, `Tecnologías`.
-- **B14 and B17 · There may be no profile.** `FactsBundle.profile` is None until
-  it is saved, and nothing can be printed without a name: both need an error
-  for it.
-- **B14 · The renderer's contract falls short.** §4.3 passes it an
-  `AdaptedResume` and a `Profile`, and neither has the education nor the
-  certifications. It needs the facts, which each version keeps in `facts_json`.
+- **The look of the screens.** It gets a redesign in a block of its own, once
+  everything works (decided in B13). Until then, new screens reuse the styles
+  there are.
+- **Months outside Chrome.** `<input type="month">` has a picker only in
+  Chromium. Firefox and Safari show a text box, which asks for `2023-07`; it has
+  not been tried there.
 - **B16 · An import is not a `FactsBundle` yet.** §7.4 says the draft is one,
   but its parts have ids and a draft has none: the `...In` classes of
   `api/schemas.py` have the right shape. Confirming it has to store everything

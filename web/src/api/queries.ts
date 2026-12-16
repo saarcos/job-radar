@@ -1,6 +1,6 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { type Filters, getJob, getJobs, getProfiles, getRuns, postSync } from './client'
+import { type Filters, getFacts, getJob, getJobs, getProfiles, getRuns, postSync } from './client'
 
 export function createQueryClient() {
   // The API is on this machine: it is there with no internet connection, when
@@ -40,5 +40,16 @@ export function useSync() {
         queryClient.invalidateQueries({ queryKey: ['job'] }),
         queryClient.invalidateQueries({ queryKey: ['runs'] }),
       ]),
+  })
+}
+
+export const useFacts = () => useQuery({ queryKey: ['facts'], queryFn: getFacts })
+
+/** Change the facts. It is done once they are read again: the screen shows what is stored. */
+export function useSaveFacts<Body, Saved>(save: (body: Body) => Promise<Saved>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: save,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['facts'] }),
   })
 }

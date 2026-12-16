@@ -20,7 +20,9 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Open http://localhost:8000 and press **Sync** to fetch the postings.
+Open http://localhost:8000 and press **Sync** to fetch the postings. Under
+**Resume** you write yours: jobs, projects, education, skills and
+certifications. The resumes tailored to each posting will be made from it.
 
 `docker compose up -d` returns as soon as the containers start. The API needs a
 couple of seconds more, because migrations run first: if the page does not load,
