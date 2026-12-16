@@ -134,25 +134,21 @@ What was decided on the way is under B13 in `IMPLEMENTATION.md`. Checked on
 written with the keyboard, a save with the API stopped, and a list that had
 changed somewhere else.
 
+**B14 · Render — done.** `GET /api/resume-versions/base.pdf` prints every fact
+on A4, and `/resume` has a **Download PDF** link once there is a profile.
+`ResumeRenderer` (`ports/renderer.py`) takes a `FactsBundle` and a language;
+`adapters/render/` implements it with Jinja2, WeasyPrint and the fonts it
+bundles. WeasyPrint needs Pango: the Dockerfile and CI install it, and the
+README says how on the host. What was decided on the way is under B14 in
+`IMPLEMENTATION.md`. Checked on 2026-12-15 with made-up data, in the built
+image and a throwaway database: one page, the bundled fonts, and 409 without a
+profile.
+
 ## Next
 
-**B14 · Render.** The resume as a PDF, without an LLM: Jinja2, the CSS of the
-designed template and WeasyPrint, at `GET /api/resume-versions/base.pdf`. Before
-writing it:
-
-- The designed HTML and CSS are not in the repo: the author's file holds their
-  real resume, and this repo is public. Bring the structure and the CSS only,
-  with made-up sample data.
-- It loads its fonts from Google Fonts: bundle them, or the PDF needs the
-  network.
-- The line with a job's `stack` gets one title for every job, `Tecnologías`.
-- It has no certifications, and the editor does: decide where they are printed.
-  The editor lists them last.
-- The renderer's contract falls short. §4.3 passes it an `AdaptedResume` and a
-  `Profile`, and neither has the education nor the certifications. It needs the
-  facts, which each version keeps in `facts_json`.
-- `FactsBundle.profile` is None until it is saved, and nothing can be printed
-  without a name: it needs an error for it, and B17 needs the same one.
+**B15 · LLM port.** `LLMClient`, `FakeLLMClient`, the real client and
+`LLM_API_KEY` in `.env` (§4.2 of `IMPLEMENTATION.md`). No test calls a real
+model.
 
 ## Pending
 
@@ -289,6 +285,12 @@ Decisions deferred to later blocks, and things worth knowing before them:
   but its parts have ids and a draft has none: the `...In` classes of
   `api/schemas.py` have the right shape. Confirming it has to store everything
   in one commit, and `add_item()` commits by itself.
+- **B17 · Printing an adapted resume.** The renderer takes a `FactsBundle`:
+  build one from the `AdaptedResume` and the version's `facts_json`, and pass
+  the version's language. `base.pdf` gets its `?language=` then. The language
+  only changes the headings and the months.
+- **B20 · The base resume has no version.** `base.pdf` stores no row, so an
+  application sent with it cannot point to what was sent.
 - **B17 · What the LLM translates besides bullets.** Roles, locations, degrees,
   project kinds, skill categories and spoken languages are free text in the
   facts' language, and `AdaptedResume` (§7.2) has no place for them. Skills

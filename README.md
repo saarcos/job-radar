@@ -12,6 +12,15 @@ It runs entirely on your machine with Docker Compose: no deployment, no auth.
 - Only to run the app or the checks outside Docker:
   [uv](https://docs.astral.sh/uv/), which installs Python 3.12 by itself if
   needed, and [Node 24](https://nodejs.org/) for the web app.
+- Also outside Docker: Pango, which draws the PDFs. On Debian or Ubuntu,
+  `apt install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0`; on macOS,
+  `brew install pango`; on Windows, install [MSYS2](https://www.msys2.org/) and
+  then Pango with it, from PowerShell:
+
+  ```powershell
+  winget install --id MSYS2.MSYS2 -e
+  C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm mingw-w64-x86_64-pango"
+  ```
 
 ## Run it
 
@@ -22,7 +31,9 @@ docker compose up -d
 
 Open http://localhost:8000 and press **Sync** to fetch the postings. Under
 **Resume** you write yours: jobs, projects, education, skills and
-certifications. The resumes tailored to each posting will be made from it.
+certifications. **Download PDF** there gives you that resume on A4, with all of
+it, in the language you wrote it in. The resumes tailored to each posting will be
+made from the same facts.
 
 `docker compose up -d` returns as soon as the containers start. The API needs a
 couple of seconds more, because migrations run first: if the page does not load,
@@ -53,6 +64,9 @@ curl -X POST localhost:8000/api/search-profiles \
   -H "Content-Type: application/json" \
   -d '{"name": "Mine", "country": "EC", "regions": ["latam", "south_america", "americas"], "include_keywords": ["python"]}'
 curl "localhost:8000/api/jobs?profile_id=2"
+
+# Your resume as a PDF. Needs a saved profile.
+curl -o cv.pdf localhost:8000/api/resume-versions/base.pdf
 
 # Hide a posting, and list the hidden ones.
 curl -X PATCH localhost:8000/api/jobs/1 \

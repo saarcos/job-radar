@@ -22,6 +22,16 @@ export function Facts() {
           <section
             className={`w-full overflow-y-auto bg-pane md:block md:w-104 md:shrink-0 ${open ? 'hidden' : ''}`}
           >
+            {/* Without a profile there is no name to print. It prints what is saved. */}
+            {facts.profile && (
+              <a
+                href="/api/resume-versions/base.pdf"
+                download
+                className="mx-5 mt-3 inline-block rounded border border-muted/50 px-3 py-1.5 text-sm font-medium hover:bg-hover"
+              >
+                Download PDF
+              </a>
+            )}
             <Parts facts={facts} />
           </section>
           <main className={`min-w-0 flex-1 md:block ${open ? '' : 'hidden'}`}>

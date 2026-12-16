@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="{{ language }}">
+<head>
+<meta charset="utf-8">
+<title>CV {{ profile.full_name }}</title>
+<meta name="author" content="{{ profile.full_name }}">
+<link rel="stylesheet" href="resume.css">
+</head>
+<body>
+
+{% macro link(url) %}<a href="{{ url }}">{{ url | address }}</a>{% endmacro %}
+
+{% macro bullet_list(bullets) %}
+{% if bullets %}
+<ul class="bullets">
+  {% for bullet in bullets %}
+  <li>{{ bullet.text }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+
+{% macro entry_head(title, org, meta) %}
+<div class="entry-head">
+  <div class="entry-title">{{ title }}{% if org %} <span class="org">· {{ org }}</span>{% endif %}</div>
+  {% if meta %}
+  <div class="entry-meta">{{ meta | select | join(" · ") }}</div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+<header class="masthead">
+  <h1 class="name">{{ profile.full_name }}</h1>
+  <div class="headline">{{ profile.headline }}</div>
+  <div class="contact">
+    <span>{{ profile.location }}</span>
+    <a href="mailto:{{ profile.email }}">{{ profile.email }}</a>
+    {% if profile.phone %}
+    <span>{{ profile.phone }}</span>
+    {% endif %}
+    {% for item in profile.links %}
+    {{ link(item.url) }}
+    {% endfor %}
+  </div>
+</header>
+
+{% if profile.summary %}
+<p class="summary">{{ profile.summary }}</p>
+{% endif %}
+
+{% if facts.experiences %}
+<section>
+  <h2>{{ labels.experiences }}</h2>
+  {% for job in facts.experiences %}
+  <div class="entry">
+    {% set end = job.end_date | month(language) if job.end_date else labels.present %}
+    {{ entry_head(job.role, job.company, [job.location, job.start_date | month(language) ~ " – " ~ end]) }}
+    {{ bullet_list(job.bullets) }}
+    {% if job.stack %}
+    <div class="stack"><b>{{ labels.stack }}:</b> {{ job.stack | join(", ") }}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if facts.projects %}
+<section>
+  <h2>{{ labels.projects }}</h2>
+  {% for project in facts.projects %}
+  <div class="entry">
+    {{ entry_head(project.name, none, [project.kind]) }}
+    {{ bullet_list(project.bullets) }}
+    {% set urls = [project.repo_url, project.live_url] | select | list %}
+    {% if project.stack or urls %}
+    <div class="stack">
+      {% if project.stack %}
+      <b>{{ labels.stack }}:</b> {{ project.stack | join(", ") }}{% if urls %} · {% endif %}
+      {% endif %}
+      {% for url in urls %}
+      {{ link(url) }}{% if not loop.last %} · {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if facts.education %}
+<section>
+  <h2>{{ labels.education }}</h2>
+  {% for degree in facts.education %}
+  <div class="entry">
+    {% set graduation = degree.graduation_date | month(language) if degree.graduation_date else labels.in_progress %}
+    {{ entry_head(degree.degree, degree.institution, [degree.location, graduation]) }}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if facts.certifications %}
+<section>
+  <h2>{{ labels.certifications }}</h2>
+  {% for certification in facts.certifications %}
+  <div class="entry">
+    {% set issued = certification.issued_date | month(language) if certification.issued_date else none %}
+    {{ entry_head(certification.name, certification.issuer, [issued]) }}
+    {% if certification.url %}
+    <div class="stack">{{ link(certification.url) }}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if skills %}
+<section>
+  <h2>{{ labels.skills }}</h2>
+  <div class="skills">
+    {% for category, names in skills.items() %}
+    <div class="skill-row">
+      <span class="skill-label">{{ category }}</span>
+      <span class="skill-value">{{ names | join(", ") }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+</body>
+</html>
