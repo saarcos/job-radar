@@ -35,6 +35,12 @@ certifications. **Download PDF** there gives you that resume on A4, with all of
 it, in the language you wrote it in. The resumes tailored to each posting will be
 made from the same facts.
 
+Adapting a resume to a posting, which is not built yet, will call a language
+model. To have it ready, put in `.env` the key of one provider,
+`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and name the model in `LLM_MODEL` as
+`provider:model`; the default is `anthropic:claude-opus-5-5`. Both providers bill
+for what you use. Everything else works without a key.
+
 `docker compose up -d` returns as soon as the containers start. The API needs a
 couple of seconds more, because migrations run first: if the page does not load,
 try again. Interactive API docs: http://localhost:8000/docs.

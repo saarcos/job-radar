@@ -14,6 +14,7 @@ dependencies = [
     "html2text>=2025.4.15",
     "httpx2>=2.16.0",
     "jinja2>=3.1.6",
+    "openai>=3.71.0",
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.2",
     "pydantic-settings>=2.16.2",

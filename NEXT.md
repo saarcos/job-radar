@@ -144,11 +144,27 @@ README says how on the host. What was decided on the way is under B14 in
 image and a throwaway database: one page, the bundled fonts, and 409 without a
 profile.
 
+**B15 · LLM port — done.** `LLMClient` (`ports/llm.py`) asks a model once and
+gets back an instance of a Pydantic class, or raises `LLMError`.
+`adapters/llm/` implements it for Anthropic and for OpenAI, `FakeLLMClient`
+(`tests/fakes.py`) stands in for both, and `LLM_MODEL` picks the model as
+`provider:model`. What was decided on the way is in §4.2 of
+`IMPLEMENTATION.md`. On 2026-12-16 the Anthropic adapter made one real call to
+`claude-opus-5-5`. **The OpenAI adapter has never called the real API**: there
+was no key, and it is tested against made-up HTTP responses only.
+
 ## Next
 
-**B15 · LLM port.** `LLMClient`, `FakeLLMClient`, the real client and
-`LLM_API_KEY` in `.env` (§4.2 of `IMPLEMENTATION.md`). No test calls a real
-model.
+**B17 · Adaptation**, before B16: the prompt, `AdaptedResume` (§7.2) and
+`POST /api/jobs/{id}/resume`. What it has to bring from B15:
+
+- Build the client in `api/dependencies.py` from `llm_provider`,
+  `llm_model_name` and that provider's key. Nothing builds one yet.
+- Turn `LLMError` into a response in `api/main.py`.
+- Give every field of the schema a value: no optional ones.
+- Record every call, failed ones too, in a new `llm_calls` table with its
+  cost. `LLMError` has to carry the tokens. The details are under B17 in
+  `IMPLEMENTATION.md`, and B22 shows the totals.
 
 ## Pending
 
@@ -285,6 +301,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
   but its parts have ids and a draft has none: the `...In` classes of
   `api/schemas.py` have the right shape. Confirming it has to store everything
   in one commit, and `add_item()` commits by itself.
+- **The first real call to OpenAI** will tell whether its adapter works:
+  the request, the strict schema and the shape of the answer come from its
+  SDK's types, not from a real response.
 - **B17 · Printing an adapted resume.** The renderer takes a `FactsBundle`:
   build one from the `AdaptedResume` and the version's `facts_json`, and pass
   the version's language. `base.pdf` gets its `?language=` then. The language

@@ -22,7 +22,7 @@ No se rediscuten durante la implementación. Si algo no funciona, se anota y se 
 | 8 | Ofertas cerradas | Nunca se borran; `is_open = false` + `closed_at` | Si aplicaste, querés el registro |
 | 9 | Detección de cierre | Por avistamiento: ausente tras una corrida exitosa **y** sin `expires_at` futuro | Un sync fallido no puede cerrar nada; una fecha de vencimiento futura veta el cierre por ausencia |
 | 10 | Filtros | Guardados en `search_profiles` | Se usan siempre los mismos |
-| 11 | API key | Variable de entorno en `.env` | Local y de un usuario; guardarla en la base no aporta |
+| 11 | API key | Variable de entorno en `.env`, una por proveedor (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) | Local y de un usuario; guardarla en la base no aporta |
 | 12 | PDF | HTML + CSS → WeasyPrint, en el backend | CSS normal en vez de la API de react-pdf |
 | 13 | Plantilla de CV | Una sola, fija, de una columna | Dos columnas rompen la extracción de varios ATS |
 | 14 | Import de PDF | Atajo opcional; **revisión obligatoria** antes de guardar | El parseo va a salir a medias siempre |
@@ -339,7 +339,7 @@ job-radar/
 │   │   └── generate_resume.py
 │   ├── adapters/
 │   │   ├── sources/{getonboard,weworkremotely,remotive}.py
-│   │   ├── llm/{anthropic_client,fake_client}.py
+│   │   ├── llm/{anthropic_client,openai_client}.py
 │   │   ├── persistence/{db,models,repositories/}.py
 │   │   └── render/{weasyprint_renderer.py, templates/resume.html.j2, templates/resume.css}
 │   ├── api/
@@ -430,29 +430,36 @@ Cada adaptador extrae su propio `external_id` y mapea su propio payload. La pers
 ### 4.2 `ports/llm.py`
 
 ```python
-T = TypeVar("T", bound=BaseModel)
-
-
 class LLMClient(Protocol):
-    def complete_structured(
+    def complete_structured[T: BaseModel](
         self,
         *,
         system: str,
         user: str,
         schema: type[T],
-        max_tokens: int = 4096,
+        max_tokens: int = 16000,
     ) -> LLMResult[T]: ...
 
 
-@dataclass
-class LLMResult(Generic[T]):
+@dataclass(frozen=True)
+class LLMResult[T: BaseModel]:
     value: T
     model: str
     tokens_in: int
     tokens_out: int
 ```
 
-Una sola operación. El modelo es configuración (`LLM_MODEL` en `.env`), no código.
+Una sola operación, con **salida estructurada**: la API restringe lo que el modelo puede escribir al esquema de `schema`. Garantiza la forma, no que lo escrito sea cierto (§7.3). **El esquema va con todos los campos obligatorios**: OpenAI lo exige en modo estricto y Anthropic limita los opcionales.
+
+**El modelo es configuración**, como `proveedor:modelo` en `LLM_MODEL` (`anthropic:claude-opus-5-5` por defecto): una sola línea cambia los dos y no pueden contradecirse. Las keys son opcionales: sin ellas la app arranca y solo falla lo que llama a un modelo.
+
+**Cualquier fallo es un `LLMError`**, con un mensaje para el usuario: sin key, key rechazada, rechazo del modelo, respuesta cortada, respuesta que no encaja o API caída.
+
+**`max_tokens` es 16000** porque el razonamiento del modelo cuenta dentro del límite.
+
+**Los adaptadores no usan el `parse()` de los SDK**, que valida el texto antes de que se pueda mirar por qué terminó: un rechazo se vería como un JSON inválido. El de Anthropic pide además que la API reintente con otro modelo lo que el primero rechace (`fallbacks`). El de OpenAI manda `store: false`, para que no guarde la respuesta, que lleva datos personales.
+
+---
 
 ### 4.3 `ports/renderer.py`
 
@@ -1064,11 +1071,19 @@ Lo que se decidió al implementarlo, además de §4.3:
 
 ### Fase 3 — LLM
 
-**B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + cliente real + `LLM_API_KEY` en `.env`. Ningún test llama a un modelo real.
+**Orden (16-dic): B15 → B17 → B18 → B19 → B20 → B16 → B22 → B21.** El import es un atajo opcional (§0.14) y lo que sirve para postular es la adaptación. Los números no cambian.
+
+**B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + un adaptador para Anthropic y otro para OpenAI (§4.2). Ningún test llama a un modelo real. El `FakeLLMClient` vive en `tests/fakes.py`, como `FakeSource`. Elegir el adaptador según `LLM_MODEL` se cablea en B17, con su primer usuario. Un selector de modelo en pantalla, si hace falta, va en B19.
 
 **B16 · Import de PDF** — extracción, draft, pantalla de revisión bullet por bullet, confirm.
 
 **B17 · Adaptación** — prompt + `AdaptedResume` + `POST /api/jobs/{id}/resume` con selector de idioma.
+
+**B17 registra además cada llamada al modelo (16-dic)**, para saber cuánto se gasta:
+- Una fila por llamada en una tabla nueva (`llm_calls`): fecha, modelo, tokens de entrada y salida, costo y la oferta. Las columnas se cierran en §2 antes de escribir la migración.
+- **También las que fallan.** Un rechazo, una respuesta cortada o una que no encaja se cobran igual: `LLMError` tiene que llevar los tokens cuando la API los informó, y hoy no los lleva.
+- El costo se calcula al registrar y se guarda: un cambio de precios no altera lo ya gastado. Los precios por modelo se mantienen en el repo, sin LiteLLM; un modelo sin precio se registra con los tokens y el costo en `null`.
+- Verificar contra la API si, cuando Anthropic reintenta con otro modelo (`fallbacks`), los tokens informados incluyen el primer intento.
 
 **B18 · Validador** — `validation.py` + `tech_aliases.yaml` + tests con casos de alucinación plantados a mano.
 
@@ -1077,6 +1092,8 @@ Lo que se decidió al implementarlo, además de §4.3:
 **B20 · Aplicaciones** — marcar aplicada, estado, historial.
 
 ### Fase 4 — Cierre
+
+**B22 · Gasto** — los totales de `llm_calls` en pantalla, por modelo y por mes. Va antes de B21.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 
