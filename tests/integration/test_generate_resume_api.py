@@ -1,0 +1,279 @@
+"""Adapting the resume to a posting, against a real Postgres and a fake model."""
+
+from io import BytesIO
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+from pypdf import PdfReader
+from sqlalchemy import Engine, select, text
+from sqlalchemy.orm import Session
+
+from jobradar.adapters.persistence.models import LLMCallRow, ResumeVersionRow
+from jobradar.api.dependencies import llm_client
+from jobradar.api.main import app
+from jobradar.application.resume_prompt import PROMPT_VERSION
+from jobradar.domain.adaptation import AdaptedResume
+from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
+from tests.fakes import FakeLLMClient
+
+PROFILE = {
+    "full_name": "Ada Example",
+    "headline": "Desarrolladora",
+    "location": "Lima, Perú",
+    "email": "ada@example.com",
+    "phone": "+51 900 000 000",
+    "links": [{"label": "GitHub", "url": "https://github.com/ada-example"}],
+    "facts_language": "es",
+    "summary": None,
+}
+JOB = {
+    "role": "Desarrolladora",
+    "company": "Acme",
+    "location": None,
+    "start_date": "2023-01",
+    "end_date": None,
+    "stack": ["Go"],
+    "bullets": ["Diseñé la API."],
+}
+
+
+def answer(client: TestClient, bullet: str = "Designed the API.") -> AdaptedResume:
+    (job,) = client.get("/api/facts").json()["experiences"]
+    source_id = f"exp:{job['bullets'][0]['id']}"
+    return AdaptedResume.model_validate(
+        {
+            "headline": "Backend Developer",
+            "summary": "",
+            "experiences": [
+                {
+                    "id": job["id"],
+                    "bullets": [{"source_id": source_id, "text": bullet}],
+                }
+            ],
+            "projects": [],
+            "skills_highlighted": [],
+            "translations": [],
+        }
+    )
+
+
+def use(model: FakeLLMClient) -> FakeLLMClient:
+    app.dependency_overrides[llm_client] = lambda: model
+    return model
+
+
+def add_posting(
+    session: Session,
+    language: str | None = "en",
+    description: str | None = "We need REST APIs.",
+) -> int:
+    posting = session.execute(
+        text(
+            "INSERT INTO job_postings"
+            " (canonical_key, company, title, url, language, description_md)"
+            " VALUES ('globex|backend', 'Globex', 'Backend', 'https://example.com/1',"
+            " :language, :description) RETURNING id"
+        ),
+        {"language": language, "description": description},
+    ).scalar_one()
+    session.commit()
+    return posting
+
+
+def add_facts(client: TestClient) -> None:
+    assert client.put("/api/profile", json=PROFILE).status_code == 200
+    assert client.post("/api/experiences", json=JOB).status_code == 201
+
+
+def generate(client: TestClient, posting: int, **body: Any):
+    return client.post(f"/api/jobs/{posting}/resume", json=body)
+
+
+def pdf_text(client: TestClient, version: int) -> str:
+    response = client.get(f"/api/resume-versions/{version}.pdf")
+    assert response.status_code == 200, response.text
+    pages = PdfReader(BytesIO(response.content)).pages
+    return "\n".join(page.extract_text() for page in pages)
+
+
+def calls(session: Session) -> list[LLMCallRow]:
+    return list(session.scalars(select(LLMCallRow).order_by(LLMCallRow.id)))
+
+
+def test_a_resume_is_generated_and_downloaded(client: TestClient, session: Session):
+    add_facts(client)
+    posting = add_posting(session)
+    use(FakeLLMClient(answer(client)))
+
+    response = generate(client, posting)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["job_posting_id"], body["language"], body["generated"]) == (
+        posting,
+        "en",
+        True,
+    )
+    assert (body["model"], body["prompt_version"]) == ("fake", PROMPT_VERSION)
+    printed = pdf_text(client, body["id"])
+    assert "Designed the API." in printed
+    assert "ada@example.com" in printed
+    assert [call.job_posting_id for call in calls(session)] == [posting]
+
+
+def test_the_model_gets_the_posting_and_the_facts_without_the_contact_data(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    model = use(FakeLLMClient(answer(client)))
+
+    generate(client, add_posting(session))
+
+    ((system, user, schema),) = model.calls
+    assert schema is AdaptedResume
+    assert "REST APIs" in user
+    assert "Diseñé la API." in user
+    assert "English" in user
+    for private in ["Ada Example", "ada@example.com", "900 000 000", "ada-example"]:
+        assert private not in system + user
+
+
+def test_the_same_language_again_returns_what_there_is_and_costs_nothing(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    model = use(FakeLLMClient(answer(client)))
+    first = generate(client, posting).json()
+
+    second = generate(client, posting).json()
+
+    assert (second["id"], second["generated"]) == (first["id"], False)
+    assert len(model.calls) == 1
+
+
+@pytest.mark.parametrize("body", [{"regenerate": True}, {"language": "es"}])
+def test_regenerating_or_another_language_adds_a_version(
+    client: TestClient, session: Session, body: dict[str, Any]
+):
+    add_facts(client)
+    posting = add_posting(session)
+    model = use(FakeLLMClient(answer(client)))
+    first = generate(client, posting).json()
+
+    second = generate(client, posting, **body).json()
+
+    assert second["id"] > first["id"]
+    assert len(model.calls) == 2
+
+
+def test_a_posting_without_a_language_gets_the_facts_one(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+
+    response = generate(client, add_posting(session, language=None))
+
+    assert response.json()["language"] == "es"
+
+
+def test_editing_the_facts_later_does_not_change_the_resume(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    version = generate(client, add_posting(session)).json()["id"]
+
+    client.put("/api/profile", json={**PROFILE, "email": "new@example.com"})
+
+    assert "ada@example.com" in pdf_text(client, version)
+
+
+def test_a_failed_call_is_recorded_and_saves_no_resume(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    usage = (LLMUsage("claude-opus-5-5", 100, 16000, None, None),)
+    use(FakeLLMClient(error=LLMError("the answer was cut short", usage)))
+
+    response = generate(client, posting)
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "the answer was cut short"
+    (call,) = calls(session)
+    assert (call.job_posting_id, call.tokens_out, call.error) == (
+        posting,
+        16000,
+        "the answer was cut short",
+    )
+    assert session.scalars(select(ResumeVersionRow)).all() == []
+
+
+def test_what_cannot_be_adapted_does_not_call_the_model(
+    client: TestClient, session: Session
+):
+    model = use(FakeLLMClient())
+    posting = add_posting(session, description=None)
+
+    without_profile = generate(client, posting)
+    add_facts(client)
+    without_description = generate(client, posting)
+    unknown = generate(client, posting + 1)
+
+    assert without_profile.status_code == 409
+    assert "profile" in without_profile.json()["detail"]
+    assert without_description.status_code == 409
+    assert "description" in without_description.json()["detail"]
+    assert unknown.status_code == 404
+    assert model.calls == []
+
+
+def test_an_unknown_version_has_no_pdf(client: TestClient):
+    assert client.get("/api/resume-versions/999.pdf").status_code == 404
+
+
+class Watching(FakeLLMClient):
+    """A model that notes how many connections wait inside a transaction while it
+    writes: a call takes some 20 seconds."""
+
+    def __init__(self, answer: AdaptedResume, engine: Engine) -> None:
+        super().__init__(answer)
+        self.engine = engine
+        self.waiting: int | None = None
+
+    def complete_structured[T: BaseModel](
+        self,
+        *,
+        system: str,
+        user: str,
+        schema: type[T],
+        max_tokens: int = 16000,
+    ) -> LLMResult[T]:
+        with self.engine.connect() as connection:
+            self.waiting = connection.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity"
+                    " WHERE datname = current_database()"
+                    " AND state = 'idle in transaction'"
+                )
+            )
+        return super().complete_structured(
+            system=system, user=user, schema=schema, max_tokens=max_tokens
+        )
+
+
+def test_no_transaction_stays_open_while_the_model_writes(
+    client: TestClient, session: Session, sync_engine: Engine
+):
+    add_facts(client)
+    posting = add_posting(session)
+    session.close()
+    model = use(Watching(answer(client), sync_engine))
+
+    assert generate(client, posting).status_code == 200
+
+    assert model.waiting == 0

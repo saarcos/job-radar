@@ -32,14 +32,21 @@ docker compose up -d
 Open http://localhost:8000 and press **Sync** to fetch the postings. Under
 **Resume** you write yours: jobs, projects, education, skills and
 certifications. **Download PDF** there gives you that resume on A4, with all of
-it, in the language you wrote it in. The resumes tailored to each posting will be
-made from the same facts.
+it, in the language you wrote it in.
 
-Adapting a resume to a posting, which is not built yet, will call a language
-model. To have it ready, put in `.env` the key of one provider,
-`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and name the model in `LLM_MODEL` as
-`provider:model`; the default is `anthropic:claude-opus-5-5`. Both providers bill
-for what you use. Everything else works without a key.
+Open a posting and press **Get resume** to have that resume adapted to it: a
+language model chooses, reorders, rewrites and translates your facts, in the
+language you pick. It takes some 20 seconds, and on 2026-12-16 it cost about
+US$0.07 with Claude Opus 5.5. Asking again for the same posting and language
+returns the same resume at no cost; **Regenerate** asks the model again. Every
+call is recorded with its estimated cost in the table `llm_calls`. **Read each
+resume before sending it**: nothing checks yet that the model invented nothing.
+
+This needs the key of one provider in `.env`, `ANTHROPIC_API_KEY` or
+`OPENAI_API_KEY`, and the model in `LLM_MODEL` as `provider:model`; the default
+is `anthropic:claude-opus-5-5`. Both providers bill for what you use, and your
+facts, without your name or contact details, are sent to them. Everything else
+works without a key.
 
 `docker compose up -d` returns as soon as the containers start. The API needs a
 couple of seconds more, because migrations run first: if the page does not load,
@@ -73,6 +80,12 @@ curl "localhost:8000/api/jobs?profile_id=2"
 
 # Your resume as a PDF. Needs a saved profile.
 curl -o cv.pdf localhost:8000/api/resume-versions/base.pdf
+
+# Your resume adapted to posting 1, in its language, or in English. The answer
+# has the id of the version; here, 3. Calls the model only if there is none yet.
+curl -X POST localhost:8000/api/jobs/1/resume \
+  -H "Content-Type: application/json" -d '{"language": "en"}'
+curl -o cv-en.pdf localhost:8000/api/resume-versions/3.pdf
 
 # Hide a posting, and list the hidden ones.
 curl -X PATCH localhost:8000/api/jobs/1 \

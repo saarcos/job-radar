@@ -7,6 +7,7 @@ from openai import DefaultHttpxClient
 from pydantic import BaseModel
 
 from jobradar.adapters.llm.openai_client import OpenAIClient
+from jobradar.adapters.llm.prices import priced
 from jobradar.ports.llm import LLMError, LLMResult
 
 
@@ -67,7 +68,9 @@ def test_the_answer_comes_back_as_the_schema_with_what_it_cost():
     result = ask(Api(response()))
 
     assert result == LLMResult(
-        City(name="Quito", population=2000000), "some-model-2026", 120, 45
+        City(name="Quito", population=2000000),
+        "some-model-2026",
+        (priced("openai", "some-model-2026", 120, 45),),
     )
 
 
@@ -94,8 +97,10 @@ def test_the_request_asks_for_the_schema_and_for_nothing_to_be_kept():
 def test_a_refusal_is_an_error():
     refusal = {"type": "refusal", "refusal": "I cannot"}
 
-    with pytest.raises(LLMError, match="declined"):
+    with pytest.raises(LLMError, match="declined") as raised:
         ask(Api(response(refusal)))
+
+    assert raised.value.usage == (priced("openai", "some-model-2026", 120, 45),)
 
 
 @pytest.mark.parametrize(
@@ -106,8 +111,10 @@ def test_an_answer_that_did_not_finish_is_an_error(reason: str, says: str):
     half = {"type": "output_text", "text": '{"name": "Qu', "annotations": []}
     body = response(half, status="incomplete", incomplete_details={"reason": reason})
 
-    with pytest.raises(LLMError, match=says):
+    with pytest.raises(LLMError, match=says) as raised:
         ask(Api(body))
+
+    assert raised.value.usage == (priced("openai", "some-model-2026", 120, 45),)
 
 
 def test_a_response_that_failed_is_an_error_that_says_why():

@@ -19,6 +19,9 @@ export type Experience = Schemas['Experience']
 export type Project = Schemas['Project']
 export type Education = Schemas['Education']
 export type Certification = Schemas['Certification']
+export type Language = Schemas['Profile']['facts_language']
+export type ResumeIn = Schemas['ResumeIn']
+export type Resume = Schemas['ResumeOut']
 
 /** The lists of the resume whose items are saved one by one, as the API calls them. */
 type Sections = {
@@ -113,6 +116,10 @@ export const getJob = (id: number) => request<JobDetail>(`/jobs/${id}`)
 
 export const patchJob = (id: number, status: Mark) =>
   send<JobDetail>('PATCH', `/jobs/${id}`, { status })
+
+/** The resume for a posting: the one there is, or one a model writes, which costs money. */
+export const postResume = (jobId: number, body: ResumeIn) =>
+  send<Resume>('POST', `/jobs/${jobId}/resume`, body)
 
 export const getProfiles = () => request<SearchProfile[]>('/search-profiles')
 

@@ -16,6 +16,7 @@ from jobradar.application.errors import (
     InvalidProfileError,
     NotFoundError,
 )
+from jobradar.ports.llm import LLMError
 
 app = FastAPI(title="Job Radar")
 
@@ -42,6 +43,11 @@ def conflict(request: Request, error: ConflictError) -> JSONResponse:
 @app.exception_handler(InvalidProfileError)
 def invalid_profile(request: Request, error: InvalidProfileError) -> JSONResponse:
     return JSONResponse({"detail": str(error)}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+@app.exception_handler(LLMError)
+def no_answer_from_the_model(request: Request, error: LLMError) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, status.HTTP_502_BAD_GATEWAY)
 
 
 def serve_web(app: FastAPI, dist: Path) -> None:

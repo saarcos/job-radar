@@ -1,6 +1,16 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { type Filters, getFacts, getJob, getJobs, getProfiles, getRuns, postSync } from './client'
+import {
+  type Filters,
+  getFacts,
+  getJob,
+  getJobs,
+  getProfiles,
+  getRuns,
+  postResume,
+  postSync,
+  type ResumeIn,
+} from './client'
 
 export function createQueryClient() {
   // The API is on this machine: it is there with no internet connection, when
@@ -53,3 +63,6 @@ export function useSaveFacts<Body, Saved>(save: (body: Body) => Promise<Saved>) 
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['facts'] }),
   })
 }
+
+export const useResume = (jobId: number) =>
+  useMutation({ mutationFn: (body: ResumeIn) => postResume(jobId, body) })

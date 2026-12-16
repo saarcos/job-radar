@@ -475,6 +475,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Job Resume
+         * @description The resume adapted to a posting.
+         *
+         *     Returns the latest version in that language if there is one. If not, or with
+         *     `regenerate`, asks the model, which costs money and takes a while.
+         */
+        post: operations["generate_job_resume_api_jobs__job_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/resume-versions/base.pdf": {
         parameters: {
             query?: never;
@@ -487,6 +510,26 @@ export interface paths {
          * @description The whole resume, with every fact, in the language of the facts.
          */
         get: operations["download_base_resume_api_resume_versions_base_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/resume-versions/{version_id}.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Resume Version
+         * @description A generated resume. No model is called.
+         */
+        get: operations["download_resume_version_api_resume_versions__version_id__pdf_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -907,6 +950,47 @@ export interface components {
             stack: string[];
             /** Bullets */
             bullets: string[];
+        };
+        /**
+         * ResumeIn
+         * @description What resume to get for a posting.
+         */
+        ResumeIn: {
+            /** Language */
+            language?: ("es" | "en") | null;
+            /**
+             * Regenerate
+             * @default false
+             */
+            regenerate: boolean;
+        };
+        /**
+         * ResumeOut
+         * @description A version of the resume for a posting; its PDF is downloaded apart.
+         */
+        ResumeOut: {
+            /** Id */
+            id: number;
+            /** Job Posting Id */
+            job_posting_id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "es" | "en";
+            /** Model */
+            model: string | null;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Edited At */
+            edited_at: string | null;
+            /** Generated */
+            generated: boolean;
         };
         /**
          * SearchProfileIn
@@ -2015,6 +2099,62 @@ export interface operations {
             };
         };
     };
+    generate_job_resume_api_jobs__job_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeOut"];
+                };
+            };
+            /** @description No such posting */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no profile, or the posting has no description */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The model gave no answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     download_base_resume_api_resume_versions_base_pdf_get: {
         parameters: {
             query?: never;
@@ -2039,6 +2179,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    download_resume_version_api_resume_versions__version_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description No such version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

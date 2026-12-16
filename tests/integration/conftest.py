@@ -9,8 +9,9 @@ from sqlalchemy import URL, Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.db import CONNECT_TIMEOUT_SECONDS, get_session
-from jobradar.api.dependencies import job_sources
+from jobradar.api.dependencies import job_sources, llm_client
 from jobradar.api.main import app
+from tests.fakes import FakeLLMClient
 from tests.integration.database import (
     PROJECT_ROOT,
     alembic,
@@ -77,7 +78,7 @@ def session(sync_engine: Engine) -> Iterator[Session]:
                 "TRUNCATE job_postings, job_posting_sources, sync_runs, applications,"
                 " resume_versions, search_profiles, profile, experiences,"
                 " experience_bullets, projects, project_bullets, education, skills,"
-                " certifications RESTART IDENTITY"
+                " certifications, llm_calls RESTART IDENTITY"
             )
         )
         # What migrations 001 and 004 seed.
@@ -99,7 +100,7 @@ def client(sync_engine: Engine, session: Session) -> Iterator[TestClient]:
     Each request gets its own session, as in production: a test sees only what
     a request committed, and a request only what the test committed. There are
     no sources unless the test overrides job_sources, so a sync never reaches
-    the real ones.
+    the real ones. Likewise, the model is a fake: .env may hold a real key.
     """
 
     def get_test_session() -> Iterator[Session]:
@@ -108,5 +109,6 @@ def client(sync_engine: Engine, session: Session) -> Iterator[TestClient]:
 
     app.dependency_overrides[get_session] = get_test_session
     app.dependency_overrides[job_sources] = lambda: ()
+    app.dependency_overrides[llm_client] = FakeLLMClient
     yield TestClient(app)
     app.dependency_overrides.clear()

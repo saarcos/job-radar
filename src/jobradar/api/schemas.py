@@ -16,6 +16,7 @@ from pydantic import (
     model_validator,
 )
 
+from jobradar.application.generate_resume import GeneratedResume
 from jobradar.application.job_detail import Job
 from jobradar.application.list_jobs import JobPage
 from jobradar.domain.entities import Status
@@ -169,6 +170,40 @@ class SearchProfileOut(BaseModel):
     country: str | None
     regions: list[str]
     is_default: bool
+
+
+class ResumeIn(BaseModel):
+    """What resume to get for a posting."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # None for the posting's language, or else the language of the facts.
+    language: Language | None = None
+    # Ask the model again although there is a resume in that language.
+    regenerate: bool = False
+
+
+class ResumeOut(BaseModel):
+    """A version of the resume for a posting; its PDF is downloaded apart."""
+
+    id: int
+    job_posting_id: int
+    language: Language
+    model: str | None
+    prompt_version: str | None
+    created_at: datetime
+    edited_at: datetime | None
+    generated: bool
+
+    @classmethod
+    def of(cls, resume: GeneratedResume) -> Self:
+        version = resume.version
+        fields = {
+            name: getattr(version, name)
+            for name in cls.model_fields
+            if name != "generated"
+        }
+        return cls(**fields, generated=resume.generated)
 
 
 # Checked by its shape only, and stored as written. Without the scheme, the

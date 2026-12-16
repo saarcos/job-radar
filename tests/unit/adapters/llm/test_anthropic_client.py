@@ -7,6 +7,7 @@ from anthropic import DefaultHttpxClient
 from pydantic import BaseModel
 
 from jobradar.adapters.llm.anthropic_client import AnthropicClient
+from jobradar.adapters.llm.prices import priced
 from jobradar.ports.llm import LLMError, LLMResult
 
 
@@ -63,7 +64,9 @@ def test_the_answer_comes_back_as_the_schema_with_what_it_cost():
     result = ask(Api(message()))
 
     assert result == LLMResult(
-        City(name="Quito", population=2000000), "claude-opus-5-5", 120, 45
+        City(name="Quito", population=2000000),
+        "claude-opus-5-5",
+        (priced("anthropic", "claude-opus-5-5", 120, 45),),
     )
 
 
@@ -107,21 +110,53 @@ def test_after_a_fallback_only_what_the_second_model_wrote_counts():
     assert ask(api).value.name == "Quito"
 
 
+def test_each_attempt_of_a_fallback_is_billed_by_itself():
+    body = message()
+    body["model"] = "claude-opus-4-8"
+    body["usage"]["iterations"] = [
+        {
+            "type": "message",
+            "model": "claude-opus-5-5",
+            "input_tokens": 100,
+            "output_tokens": 7,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+        },
+        {
+            "type": "fallback_message",
+            "model": "claude-opus-4-8",
+            "input_tokens": 120,
+            "output_tokens": 45,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+        },
+    ]
+
+    assert ask(Api(body)).usage == (
+        priced("anthropic", "claude-opus-5-5", 100, 7),
+        priced("anthropic", "claude-opus-4-8", 120, 45),
+    )
+
+
 @pytest.mark.parametrize(
     ("stop_reason", "says"), [("refusal", "declined"), ("max_tokens", "cut short")]
 )
 def test_an_answer_that_did_not_finish_is_an_error(stop_reason: str, says: str):
     half = {"type": "text", "text": '{"name": "Qu'}
 
-    with pytest.raises(LLMError, match=says):
+    with pytest.raises(LLMError, match=says) as raised:
         ask(Api(message(half, stop_reason=stop_reason)))
+
+    assert raised.value.usage == (priced("anthropic", "claude-opus-5-5", 120, 45),)
 
 
 def test_an_answer_that_does_not_fit_the_schema_is_an_error():
     wrong = {"type": "text", "text": '{"name": "Quito"}'}
 
-    with pytest.raises(LLMError, match="did not fit"):
+    with pytest.raises(LLMError, match="did not fit") as raised:
         ask(Api(message(wrong)))
+
+    assert raised.value.usage == (priced("anthropic", "claude-opus-5-5", 120, 45),)
 
 
 @pytest.mark.parametrize(
@@ -148,8 +183,11 @@ def test_an_api_that_does_not_answer_is_an_error():
     def down(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("refused", request=request)
 
-    with pytest.raises(LLMError, match="reach"):
+    with pytest.raises(LLMError, match="reach") as raised:
         ask(down)
+
+    # Nothing answered, so there are no tokens to count.
+    assert raised.value.usage == ()
 
 
 def test_without_a_key_nothing_is_sent():

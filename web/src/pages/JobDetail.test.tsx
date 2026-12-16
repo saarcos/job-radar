@@ -2,7 +2,7 @@ import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
-import { FakeApi, hoursAgo, posting } from '../test/fakeApi'
+import { FakeApi, hoursAgo, posting, resume } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
@@ -254,5 +254,108 @@ describe('the Dismissed tab', () => {
     await button('Dismiss')
     expect(titles()).toEqual([])
     await waitFor(() => expect(api.statusOf(1)).toBe('seen'))
+  })
+})
+
+describe('the resume for a posting', () => {
+  const resumeRequests = () =>
+    api.saves.filter((save) => save.request === 'POST /api/jobs/1/resume').map((s) => s.body)
+
+  test('is asked for in the language of the posting, and offers its PDF', async () => {
+    api.jobs = [posting({ id: 1, title: 'First', language: 'es' })]
+    api.resume = (_, body) => ({
+      body: resume({ id: 7, language: body.language ?? 'en' }),
+    })
+    const { user } = renderScreen('/jobs/1')
+
+    expect(await screen.findByRole('combobox', { name: 'Language' })).toHaveProperty('value', 'es')
+    await user.click(await button('Get resume'))
+
+    const pdf = await screen.findByRole<HTMLAnchorElement>('link', {
+      name: 'Download PDF',
+    })
+    expect(pdf.getAttribute('href')).toBe('/api/resume-versions/7.pdf')
+    expect(screen.getByText(/Written by claude-opus-5-5 on Dec 16, 2026/)).toBeDefined()
+    expect(resumeRequests()).toEqual([{ language: 'es', regenerate: false }])
+  })
+
+  test('says when it was already there and no model was asked', async () => {
+    api.resume = () => ({ body: resume({ generated: false }) })
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Get resume'))
+
+    expect(await screen.findByText(/already there: nothing was spent/)).toBeDefined()
+  })
+
+  test('can be written again, which asks the model', async () => {
+    const { user } = renderScreen('/jobs/1')
+    await user.click(await button('Get resume'))
+
+    await user.click(await button('Regenerate'))
+
+    await waitFor(() =>
+      expect(resumeRequests()).toEqual([
+        { language: 'en', regenerate: false },
+        { language: 'en', regenerate: true },
+      ]),
+    )
+  })
+
+  test('in another language is another resume', async () => {
+    const { user } = renderScreen('/jobs/1')
+    await user.click(await button('Get resume'))
+    await screen.findByRole('link', { name: 'Download PDF' })
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'es')
+
+    expect(screen.queryByRole('link', { name: 'Download PDF' })).toBeNull()
+    await user.click(await button('Get resume'))
+    await waitFor(() =>
+      expect(resumeRequests()).toContainEqual({
+        language: 'es',
+        regenerate: false,
+      }),
+    )
+  })
+
+  test('without a language in the posting, goes in that of the facts', async () => {
+    api.jobs = [posting({ id: 1, title: 'First', language: null })]
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Get resume'))
+
+    await waitFor(() => expect(resumeRequests()).toEqual([{ language: null, regenerate: false }]))
+    expect(screen.getByRole('option', { name: 'Language of your facts' })).toBeDefined()
+  })
+
+  test('says it takes a while, and cannot be asked twice meanwhile', async () => {
+    let answer: () => void = () => {}
+    api.resume = () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ body: resume() })
+      })
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Get resume'))
+
+    expect(await screen.findByText(/can take a minute/)).toBeDefined()
+    expect((await button('Writing')).hasAttribute('disabled')).toBe(true)
+    act(() => answer())
+    expect(await screen.findByRole('link', { name: 'Download PDF' })).toBeDefined()
+  })
+
+  test('shows why it could not be written', async () => {
+    api.resume = () => ({
+      status: 502,
+      body: { detail: 'set ANTHROPIC_API_KEY in .env and restart' },
+    })
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Get resume'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Set ANTHROPIC_API_KEY in .env and restart',
+    )
   })
 })
