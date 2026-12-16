@@ -753,20 +753,31 @@ Es el núcleo. Tres piezas separadas: prompt, schema, validador.
 
 ### 7.2 Lo que devuelve
 
+`domain/adaptation.py`:
+
 ```python
 class AdaptedBullet(BaseModel):
     source_id: str  # "exp:12" | "proj:3" — DEBE existir en los facts
     text: str  # reescritura; mismo hecho, vocabulario de la oferta
 
 
+class AdaptedEntry(BaseModel):  # un trabajo o un proyecto
+    id: int
+    bullets: list[AdaptedBullet]
+
+
+class Translation(BaseModel):
+    original: str  # como está en los facts
+    translation: str
+
+
 class AdaptedResume(BaseModel):
     headline: str
-    summary: str
-    experiences: list[AdaptedExperience]  # cada una con su id de origen y sus bullets
-    projects: list[AdaptedProject]
-    skills_highlighted: list[str]
-    language: str
-    omitted_source_ids: list[str]  # qué dejó fuera y por qué
+    summary: str  # '' si no lleva
+    experiences: list[AdaptedEntry]
+    projects: list[AdaptedEntry]
+    skills_highlighted: list[int]  # ids de skills, la más relevante primero
+    translations: list[Translation]
 ```
 
 **El LLM selecciona, ordena, reescribe y traduce. No inventa hechos nuevos.** Lo que sí puede hacer libremente, y es donde está casi toda la ganancia real:
@@ -775,7 +786,16 @@ class AdaptedResume(BaseModel):
 - reordenarlos por relevancia
 - usar el vocabulario de la oferta ("REST APIs" donde tu bullet dice "endpoints HTTP")
 - reescribir el `headline` y el `summary` para esa oferta
+- elegir qué proyectos aparecen
 - destacar un subconjunto de skills
+
+**Cómo se imprime (B17):** `adapt(facts, adapted, language)` devuelve el `FactsBundle` que recibe el renderer.
+
+- **Todos los trabajos quedan, en el orden de los facts**, con los bullets elegidos: así no aparecen huecos en el historial. Los proyectos son solo los elegidos, en el orden de la respuesta.
+- **Se imprimen todas las skills**, las destacadas primero: una palabra clave que el modelo crea irrelevante no se pierde.
+- **Las traducciones son del texto libre que no se reescribe**: cargos, ubicaciones, carreras, tipo de proyecto, categorías y skills. Empresas, instituciones, proyectos y certificaciones son nombres propios. Solo se aplican si el idioma del CV no es el de los facts.
+- **Lo que la respuesta nombra y los facts no tienen no se imprime**, ni un bullet puesto en otro trabajo que el suyo. Lo repetido sale una vez. B18 lo señala.
+- Lo que quedó afuera no se pide al modelo: sale de comparar la respuesta con `facts_json`.
 
 ### 7.3 El validador
 

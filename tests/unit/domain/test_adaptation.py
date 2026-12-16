@@ -1,0 +1,267 @@
+import pytest
+
+from jobradar.domain.adaptation import (
+    AdaptedBullet,
+    AdaptedEntry,
+    AdaptedResume,
+    Translation,
+    adapt,
+)
+from jobradar.domain.facts import (
+    Bullet,
+    Certification,
+    Education,
+    Experience,
+    FactsBundle,
+    Profile,
+    Project,
+    Skill,
+)
+
+PROFILE = Profile(
+    full_name="Ana Pérez",
+    headline="Desarrolladora Backend",
+    location="Lima, Perú",
+    email="ana@example.com",
+    phone=None,
+    links=(),
+    facts_language="es",
+    summary="Construyo servicios.",
+)
+API_JOB = Experience(
+    id=1,
+    role="Desarrolladora",
+    company="Acme",
+    location="Remoto",
+    start_date="2023-01",
+    end_date=None,
+    stack=("Go",),
+    bullets=(Bullet(1, "Diseñé la API."), Bullet(2, "Migré la base.")),
+)
+QA_JOB = Experience(
+    id=2,
+    role="Analista QA",
+    company="Globex",
+    location="Remoto",
+    start_date="2021-01",
+    end_date="2022-12",
+    stack=(),
+    bullets=(Bullet(3, "Probé la app."),),
+)
+SHOP = Project(
+    id=1,
+    name="Tienda",
+    kind="Proyecto personal",
+    repo_url=None,
+    live_url=None,
+    stack=(),
+    bullets=(Bullet(1, "Armé el carrito."),),
+)
+BLOG = Project(
+    id=2,
+    name="Blog",
+    kind=None,
+    repo_url=None,
+    live_url=None,
+    stack=(),
+    bullets=(Bullet(2, "Escribí el editor."),),
+)
+FACTS = FactsBundle(
+    profile=PROFILE,
+    experiences=(API_JOB, QA_JOB),
+    projects=(SHOP, BLOG),
+    education=(Education(1, "Ingeniería", "Universidad", "Lima, Perú", None),),
+    skills=(
+        Skill(1, "Lenguajes", "Python"),
+        Skill(2, "Lenguajes", "Java"),
+        Skill(3, "Herramientas", "Docker"),
+        Skill(4, "Idiomas", "Español (nativo)"),
+    ),
+    certifications=(Certification(1, "Scrum", "Scrum.org", None, None),),
+)
+
+
+def answer(**changes: object) -> AdaptedResume:
+    values: dict[str, object] = {
+        "headline": "Backend Developer",
+        "summary": "I build services.",
+        "experiences": [
+            AdaptedEntry(
+                id=1,
+                bullets=[
+                    AdaptedBullet(source_id="exp:2", text="Migrated the database."),
+                    AdaptedBullet(source_id="exp:1", text="Designed the API."),
+                ],
+            )
+        ],
+        "projects": [
+            AdaptedEntry(
+                id=2,
+                bullets=[
+                    AdaptedBullet(source_id="proj:2", text="Wrote the editor."),
+                ],
+            )
+        ],
+        "skills_highlighted": [3, 1],
+        "translations": [],
+    }
+    return AdaptedResume.model_validate(values | changes)
+
+
+def texts(bullets: tuple[Bullet, ...]) -> list[str]:
+    return [bullet.text for bullet in bullets]
+
+
+def test_headline_and_summary_are_the_models() -> None:
+    profile = adapt(FACTS, answer(), "en").profile
+
+    assert profile is not None
+    assert (profile.headline, profile.summary) == (
+        "Backend Developer",
+        "I build services.",
+    )
+    assert profile.email == "ana@example.com"
+
+
+def test_an_empty_summary_is_not_printed() -> None:
+    profile = adapt(FACTS, answer(summary=""), "en").profile
+
+    assert profile is not None
+    assert profile.summary is None
+
+
+def test_bullets_are_the_chosen_ones_in_the_models_order() -> None:
+    job = adapt(FACTS, answer(), "en").experiences[0]
+
+    assert texts(job.bullets) == ["Migrated the database.", "Designed the API."]
+    assert [bullet.id for bullet in job.bullets] == [2, 1]
+
+
+def test_every_job_stays_in_its_place() -> None:
+    reordered = answer(
+        experiences=[
+            {"id": 2, "bullets": []},
+            {"id": 1, "bullets": [{"source_id": "exp:1", "text": "Designed it."}]},
+        ]
+    )
+
+    jobs = adapt(FACTS, reordered, "en").experiences
+
+    assert [job.company for job in jobs] == ["Acme", "Globex"]
+    assert jobs[1].bullets == ()
+
+
+def test_only_the_chosen_projects_are_printed_in_the_models_order() -> None:
+    chosen = answer(
+        projects=[{"id": 2, "bullets": []}, {"id": 1, "bullets": []}],
+    )
+
+    assert [p.name for p in adapt(FACTS, answer(), "en").projects] == ["Blog"]
+    assert [p.name for p in adapt(FACTS, chosen, "en").projects] == ["Blog", "Tienda"]
+
+
+@pytest.mark.parametrize(
+    "source_id",
+    [
+        "exp:99",  # no such bullet
+        "exp:3",  # a bullet of the other job
+        "proj:1",  # a bullet of a project
+        "1",
+    ],
+)
+def test_a_bullet_that_is_not_of_that_job_is_not_printed(source_id: str) -> None:
+    wrong = answer(
+        experiences=[
+            {"id": 1, "bullets": [{"source_id": source_id, "text": "Made it up."}]}
+        ]
+    )
+
+    assert adapt(FACTS, wrong, "en").experiences[0].bullets == ()
+
+
+def test_what_is_repeated_is_printed_once() -> None:
+    bullet = {"source_id": "exp:1", "text": "Designed the API."}
+    repeated = answer(
+        experiences=[{"id": 1, "bullets": [bullet, bullet]}],
+        projects=[{"id": 2, "bullets": []}, {"id": 2, "bullets": []}],
+        skills_highlighted=[3, 3],
+    )
+
+    resume = adapt(FACTS, repeated, "en")
+
+    assert len(resume.experiences[0].bullets) == 1
+    assert len(resume.projects) == 1
+    assert [skill.id for skill in resume.skills] == [3, 1, 2, 4]
+
+
+def test_ids_that_do_not_exist_are_ignored() -> None:
+    wrong = answer(projects=[{"id": 99, "bullets": []}], skills_highlighted=[99])
+
+    resume = adapt(FACTS, wrong, "en")
+
+    assert resume.projects == ()
+    assert resume.skills == FACTS.skills
+
+
+def test_highlighted_skills_go_first_and_none_is_lost() -> None:
+    skills = adapt(FACTS, answer(), "en").skills
+
+    assert [skill.name for skill in skills] == [
+        "Docker",
+        "Python",
+        "Java",
+        "Español (nativo)",
+    ]
+
+
+TRANSLATIONS = [
+    Translation(original=original, translation=translation)
+    for original, translation in [
+        ("Desarrolladora", "Developer"),
+        ("Remoto", "Remote"),
+        ("Lima, Perú", "Lima, Peru"),
+        ("Proyecto personal", "Personal project"),
+        ("Ingeniería", "Engineering"),
+        ("Lenguajes", "Languages"),
+        ("Español (nativo)", "Spanish (native)"),
+        ("Acme", "Apex"),
+    ]
+]
+
+
+def test_free_text_is_translated_into_another_language() -> None:
+    resume = adapt(
+        FACTS,
+        answer(
+            translations=TRANSLATIONS,
+            projects=[{"id": 1, "bullets": []}],
+        ),
+        "en",
+    )
+
+    job, degree = resume.experiences[0], resume.education[0]
+    assert (job.role, job.location) == ("Developer", "Remote")
+    assert (degree.degree, degree.location) == ("Engineering", "Lima, Peru")
+    assert resume.projects[0].kind == "Personal project"
+    assert (resume.skills[1].category, resume.skills[3].name) == (
+        "Languages",
+        "Spanish (native)",
+    )
+    assert resume.profile is not None
+    assert resume.profile.location == "Lima, Peru"
+    # Names are not translated, whatever the model says.
+    assert job.company == "Acme"
+
+
+def test_nothing_is_translated_into_the_language_of_the_facts() -> None:
+    resume = adapt(FACTS, answer(translations=TRANSLATIONS), "es")
+
+    assert resume.experiences[0].role == "Desarrolladora"
+    assert resume.education == FACTS.education
+
+
+def test_facts_without_a_profile_cannot_be_adapted() -> None:
+    nobody = FactsBundle(None, (), (), (), (), ())
+
+    with pytest.raises(ValueError, match="profile"):
+        adapt(nobody, answer(), "en")
