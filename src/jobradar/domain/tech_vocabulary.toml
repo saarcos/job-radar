@@ -1,0 +1,160 @@
+# The technologies the resume validator recognizes (domain/validation.py).
+#
+# One line per technology:
+#   key = { names = [...], implies = [...], case_sensitive = true }
+#
+# - names: every way of writing it. The first is the one the validator prints.
+#   A name is found only as a whole word, in any case unless case_sensitive.
+# - implies: keys of what it entails. A bullet that says FastAPI may say Python.
+# - case_sensitive: for names that are also common words (Go, Spring, Express).
+#
+# Only named technologies go here, not concepts (REST, microservices): a
+# rewrite in the posting's words is what the model is asked for.
+#
+# The technologies in the user's stacks are recognized without being listed.
+# This file is for catching the ones they never used. One missing here is not
+# checked; one name missing (Postgres for PostgreSQL) is a false alarm.
+
+# Languages
+python = { names = ["Python"] }
+javascript = { names = ["JavaScript", "JS"] }
+typescript = { names = ["TypeScript", "TS"], implies = ["javascript"] }
+java = { names = ["Java"] }
+kotlin = { names = ["Kotlin"] }
+scala = { names = ["Scala"] }
+go = { names = ["Go", "Golang"], case_sensitive = true }
+rust = { names = ["Rust"], case_sensitive = true }
+c = { names = ["C"], case_sensitive = true }
+cpp = { names = ["C++"] }
+csharp = { names = ["C#"] }
+ruby = { names = ["Ruby"] }
+php = { names = ["PHP"] }
+swift = { names = ["Swift"], case_sensitive = true }
+objective_c = { names = ["Objective-C"] }
+dart = { names = ["Dart"], case_sensitive = true }
+elixir = { names = ["Elixir"] }
+erlang = { names = ["Erlang"] }
+haskell = { names = ["Haskell"] }
+clojure = { names = ["Clojure"] }
+r = { names = ["R"], case_sensitive = true }
+perl = { names = ["Perl"] }
+lua = { names = ["Lua"] }
+bash = { names = ["Bash"] }
+powershell = { names = ["PowerShell"] }
+sql = { names = ["SQL"] }
+graphql = { names = ["GraphQL"] }
+html = { names = ["HTML", "HTML5"] }
+css = { names = ["CSS", "CSS3"] }
+sass = { names = ["Sass", "SCSS"], implies = ["css"] }
+
+# Backend
+fastapi = { names = ["FastAPI"], implies = ["python", "pydantic"] }
+django = { names = ["Django"], implies = ["python"] }
+flask = { names = ["Flask"], implies = ["python"] }
+pydantic = { names = ["Pydantic"], implies = ["python"] }
+sqlalchemy = { names = ["SQLAlchemy"], implies = ["python", "sql"] }
+celery = { names = ["Celery"], implies = ["python"], case_sensitive = true }
+nodejs = { names = ["Node.js", "NodeJS", "Node"], implies = ["javascript"], case_sensitive = true }
+express = { names = ["Express", "Express.js"], implies = ["nodejs"], case_sensitive = true }
+nestjs = { names = ["NestJS"], implies = ["nodejs", "typescript"] }
+spring = { names = ["Spring", "Spring Boot"], implies = ["java"], case_sensitive = true }
+rails = { names = ["Ruby on Rails", "Rails"], implies = ["ruby"], case_sensitive = true }
+laravel = { names = ["Laravel"], implies = ["php"] }
+symfony = { names = ["Symfony"], implies = ["php"] }
+dotnet = { names = [".NET", "ASP.NET"], implies = ["csharp"] }
+hibernate = { names = ["Hibernate"], implies = ["java"] }
+grpc = { names = ["gRPC"] }
+rabbitmq = { names = ["RabbitMQ"] }
+kafka = { names = ["Kafka", "Apache Kafka"] }
+
+# Frontend
+react = { names = ["React", "React.js", "ReactJS"], implies = ["javascript"] }
+nextjs = { names = ["Next.js", "NextJS"], implies = ["react"] }
+vue = { names = ["Vue", "Vue.js"], implies = ["javascript"] }
+nuxt = { names = ["Nuxt"], implies = ["vue"] }
+angular = { names = ["Angular"], implies = ["typescript"], case_sensitive = true }
+svelte = { names = ["Svelte"], implies = ["javascript"] }
+redux = { names = ["Redux"], implies = ["javascript"] }
+tailwind = { names = ["Tailwind", "Tailwind CSS"], implies = ["css"] }
+bootstrap = { names = ["Bootstrap"], implies = ["css"], case_sensitive = true }
+jquery = { names = ["jQuery"], implies = ["javascript"] }
+vite = { names = ["Vite"] }
+webpack = { names = ["Webpack"] }
+
+# Mobile
+react_native = { names = ["React Native"], implies = ["react"] }
+flutter = { names = ["Flutter"], implies = ["dart"] }
+android = { names = ["Android"] }
+ios = { names = ["iOS"] }
+swiftui = { names = ["SwiftUI"], implies = ["swift"] }
+
+# Data and machine learning
+pandas = { names = ["Pandas"], implies = ["python"] }
+numpy = { names = ["NumPy"], implies = ["python"] }
+scikit_learn = { names = ["scikit-learn", "sklearn"], implies = ["python"] }
+tensorflow = { names = ["TensorFlow"], implies = ["python"] }
+pytorch = { names = ["PyTorch"], implies = ["python"] }
+spark = { names = ["Apache Spark", "Spark", "PySpark"], case_sensitive = true }
+airflow = { names = ["Airflow", "Apache Airflow"], implies = ["python"] }
+dbt = { names = ["dbt"], implies = ["sql"] }
+jupyter = { names = ["Jupyter"], implies = ["python"] }
+
+# Databases
+postgresql = { names = ["PostgreSQL", "Postgres"], implies = ["sql"] }
+mysql = { names = ["MySQL"], implies = ["sql"] }
+mariadb = { names = ["MariaDB"], implies = ["sql"] }
+sqlite = { names = ["SQLite"], implies = ["sql"] }
+sql_server = { names = ["SQL Server", "MSSQL"], implies = ["sql"] }
+oracle = { names = ["Oracle"], implies = ["sql"], case_sensitive = true }
+mongodb = { names = ["MongoDB", "Mongo"] }
+redis = { names = ["Redis"] }
+elasticsearch = { names = ["Elasticsearch"] }
+dynamodb = { names = ["DynamoDB"], implies = ["aws"] }
+cassandra = { names = ["Cassandra"] }
+snowflake = { names = ["Snowflake"], implies = ["sql"], case_sensitive = true }
+bigquery = { names = ["BigQuery"], implies = ["sql"] }
+supabase = { names = ["Supabase"], implies = ["postgresql"] }
+firebase = { names = ["Firebase"] }
+
+# Cloud and infrastructure
+aws = { names = ["AWS", "Amazon Web Services"] }
+gcp = { names = ["GCP", "Google Cloud"] }
+azure = { names = ["Azure"] }
+docker = { names = ["Docker"] }
+kubernetes = { names = ["Kubernetes", "K8s"] }
+terraform = { names = ["Terraform"] }
+ansible = { names = ["Ansible"] }
+helm = { names = ["Helm"], implies = ["kubernetes"], case_sensitive = true }
+nginx = { names = ["Nginx"] }
+linux = { names = ["Linux"] }
+heroku = { names = ["Heroku"] }
+vercel = { names = ["Vercel"] }
+netlify = { names = ["Netlify"] }
+aws_lambda = { names = ["AWS Lambda", "Lambda"], implies = ["aws"], case_sensitive = true }
+s3 = { names = ["S3"], implies = ["aws"] }
+ec2 = { names = ["EC2"], implies = ["aws"] }
+cloudflare = { names = ["Cloudflare"] }
+
+# Tools
+git = { names = ["Git"] }
+github = { names = ["GitHub"] }
+gitlab = { names = ["GitLab"] }
+bitbucket = { names = ["Bitbucket"] }
+github_actions = { names = ["GitHub Actions"], implies = ["github"] }
+jenkins = { names = ["Jenkins"] }
+circleci = { names = ["CircleCI"] }
+jira = { names = ["Jira"] }
+pytest = { names = ["pytest"], implies = ["python"] }
+jest = { names = ["Jest"], implies = ["javascript"], case_sensitive = true }
+vitest = { names = ["Vitest"], implies = ["javascript"] }
+cypress = { names = ["Cypress"] }
+playwright = { names = ["Playwright"] }
+selenium = { names = ["Selenium"] }
+junit = { names = ["JUnit"], implies = ["java"] }
+postman = { names = ["Postman"] }
+
+# Observability
+prometheus = { names = ["Prometheus"] }
+grafana = { names = ["Grafana"] }
+datadog = { names = ["Datadog"] }
+sentry = { names = ["Sentry"] }
