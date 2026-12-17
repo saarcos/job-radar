@@ -153,6 +153,7 @@ export function resume(fields: Partial<Resume> = {}): Resume {
     created_at: '2026-12-16T14:32:00Z',
     edited_at: null,
     generated: true,
+    validation: { ok: true, issues: [] },
     ...fields,
   }
 }

@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, dataclass
 
+from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import ResumeVersionRow
@@ -13,6 +14,8 @@ from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.application.resume_prompt import PROMPT_VERSION, SYSTEM, user_message
 from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.language import Language
+from jobradar.domain.tech_vocabulary import default_vocabulary
+from jobradar.domain.validation import ValidationReport, validate
 from jobradar.ports.llm import LLMClient, LLMError
 
 
@@ -23,10 +26,13 @@ class GeneratedResume:
     Attributes:
         version: The stored version.
         generated: False if it was already there and no model was called.
+        validation: What the validator found when it was generated; None for a
+            version from before there was one.
     """
 
     version: ResumeVersionRow
     generated: bool
+    validation: ValidationReport | None
 
 
 def generate_resume(
@@ -59,7 +65,7 @@ def generate_resume(
     if not regenerate:
         version = latest_version(session, posting_id, language)
         if version is not None:
-            return GeneratedResume(version, generated=False)
+            return GeneratedResume(version, False, _stored_report(version))
     if not posting.description_md:
         raise ConflictError("the posting has no description to adapt the resume to")
 
@@ -84,14 +90,22 @@ def generate_resume(
     add_calls(session, posting_id, result.usage)
     session.commit()
 
+    report = validate(result.value, facts, language, default_vocabulary())
     version = ResumeVersionRow(
         job_posting_id=posting_id,
         language=language,
         content_json=result.value.model_dump(),
         facts_json=asdict(facts),
+        validation_json=asdict(report),
         model=result.model,
         prompt_version=PROMPT_VERSION,
     )
     session.add(version)
     session.commit()
-    return GeneratedResume(version, generated=True)
+    return GeneratedResume(version, True, report)
+
+
+def _stored_report(version: ResumeVersionRow) -> ValidationReport | None:
+    if version.validation_json is None:
+        return None
+    return TypeAdapter(ValidationReport).validate_python(version.validation_json)
