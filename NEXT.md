@@ -166,13 +166,28 @@ decided on the way is under B17 in `IMPLEMENTATION.md`. Checked on 2026-12-16
 against the dev database: a real resume for a GitLab posting (US$0.067), and a
 posting with planted instructions, none of which the model followed.
 
+**B18 · Validator — done.** Every generated resume goes through `validate()`
+(`domain/validation.py`), deterministic and with no model. It reads the numbers
+(`domain/numbers.py`, number words included), the named technologies
+(`domain/tech_vocabulary.toml`) and the levels in each text the model wrote
+(headline, summary, bullets and translations) and looks for them in the facts.
+Only what would print something the facts do not say blocks; what `adapt()`
+leaves out is a warning. The report is stored in `validation_json` when the
+resume is generated, `POST /api/jobs/{id}/resume` returns it as `validation`,
+and the posting's screen lists it; a block never stops the download. What was
+decided on the way is under B18 in `IMPLEMENTATION.md`. Checked on 2026-12-16,
+with no model call, over the two real versions from B17: no issues, after
+reading 6 technologies and 2 numbers, all of them in the facts.
+
 ## Next
 
-**B18 · Validator**: `domain/validation.py`, `tech_aliases.yaml` and tests
-with hallucinations planted by hand (§7.3). B17 adds to it, as listed under B18
-in `IMPLEMENTATION.md`: check `headline`, `summary` and `translations` too,
-report what `adapt()` drops, and decide on numbers written as words. Store the
-report in `resume_versions.validation_json`, which is None until then.
+**B19 · Adaptation screen**: a diff against the base resume, the validator's
+issues shown on their bullet, manual editing, regenerating and downloading in
+the chosen language. B18 added to it, as listed under B19 in
+`IMPLEMENTATION.md`: **Add** puts back a bullet the model left out, saving an
+edit validates again and sets `edited_at`; **regenerate with a note** sends the
+current version and the user's note and adds a version; and the number of pages
+next to the download.
 
 ## Pending
 
@@ -315,6 +330,8 @@ Decisions deferred to later blocks, and things worth knowing before them:
   only `gpt-4o` was checked to have one.
 - **Adapted resumes are 2 pages too** for the author's facts: nothing was left
   out for length on 2026-12-16. Shorten it in the prompt only if it matters.
+  B18 dropped `too_long`, which would have warned on every resume; B19 shows
+  the number of pages instead.
 - **Fallbacks are tested with made-up responses.** `usage.iterations` is read
   as the documentation describes it; no real call has fallen back yet.
 - **B20 · The base resume has no version.** `base.pdf` stores no row, so an
@@ -331,3 +348,17 @@ Decisions deferred to later blocks, and things worth knowing before them:
   Linux container it fails immediately. Root cause not verified.
 - **No LICENSE.** Without one, nobody may reuse the code. `html2text` is
   GPL-3.0-or-later; MIT, Apache-2.0 and GPL-3.0 are all GPL-3.0-compatible.
+- **What the validator does not read.** Only numbers, named technologies and
+  levels: "Collaborated on" rewritten as "Led" passes, and so does an invented
+  concept ("microservices"). A technology missing from `tech_vocabulary.toml`
+  is not checked, and a name missing from it (an alias) is a false alarm; add
+  either with one line and `docker compose up -d --build`. Reports already
+  stored do not change.
+- **Resumes from before B18 have no report** (`validation: null`): the
+  screen says "Not checked". Regenerating checks it.
+- **Terms copied from the posting.** An idea to catch inventions the
+  vocabulary lacks: flag the words of the resume that the posting has and the
+  facts do not. Tried on 2026-12-16 on one real resume: counting any
+  capitalized word gave only false alarms (sentence starts, translated words),
+  and counting only words shaped like names (`GraphQL`, `AWS`) would miss
+  Kubernetes or Terraform. Not built.

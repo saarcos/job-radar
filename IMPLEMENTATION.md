@@ -818,52 +818,69 @@ class AdaptedResume(BaseModel):
 
 ### 7.3 El validador
 
-`domain/validation.py`, **código determinista, sin LLM**, corre siempre.
+`domain/validation.py`, **código determinista, sin LLM**, corre al generar cada CV (B18). No entiende el texto: de cada texto que escribió el modelo saca sus números, sus tecnologías con nombre y sus palabras de nivel, y los busca en el texto del que salió. Números y nombres de tecnologías se escriben igual en los dos idiomas, así que funciona con facts en español y CV en inglés.
 
 ```python
-@dataclass
+@dataclass(frozen=True)
 class Issue:
     severity: Literal["blocking", "warning"]
     code: str
-    field: str
+    field: str  # 'headline', 'exp:12', 'skill:7', 'translation:Java'...
     message: str
 
-@dataclass
+
+@dataclass(frozen=True)
 class ValidationReport:
-    issues: list[Issue]
+    issues: tuple[Issue, ...]
+
     @property
     def ok(self) -> bool:
         return not any(i.severity == "blocking" for i in self.issues)
 
-def validate(adapted: AdaptedResume, facts: FactsBundle) -> ValidationReport
+
+def validate(
+    adapted: AdaptedResume,
+    facts: FactsBundle,
+    language: Language,
+    vocabulary: TechVocabulary,
+) -> ValidationReport: ...
 ```
+
+**Bloquea solo lo que haría imprimir algo que los facts no dicen** (B18). Lo que `adapt()` deja afuera es un aviso: el PDF no afirma nada falso, pero le falta algo.
 
 | Código | Severidad | Regla |
 |---|---|---|
-| `unknown_source` | blocking | Un `source_id` que no existe en los facts |
-| `duplicate_bullet` | blocking | El mismo `source_id` dos veces |
-| `invented_number` | blocking | Un número en el texto adaptado que no está en el bullet original |
-| `undeclared_tech` | blocking | Una tecnología reconocida que no está en el bullet original, ni en el `stack` de su trabajo o proyecto, ni en `skills`, ni implicada |
-| `skill_not_declared` | blocking | `skills_highlighted` con algo que no está en `skills` |
-| `tech_not_in_job` | warning | Una tecnología que está en `skills`, pero no en el bullet original ni en el `stack` de su trabajo o proyecto, ni implicada por ellos: el usuario la conoce, pero no declaró usarla ahí |
-| `seniority_claim` | warning | El headline afirma un nivel que el perfil no declara |
-| `too_long` | warning | Supera el presupuesto de caracteres de una página |
+| `invented_number` | blocking | Un número que no está en el original: para un bullet, el bullet del que salió; para headline y summary, cualquier texto de los facts o el año de una fecha; para una traducción, su original |
+| `undeclared_tech` | blocking | Una tecnología de un bullet que no está en el bullet original, ni en el `stack` de su trabajo o proyecto, ni en `skills`, ni implicada por ellos. En headline y summary, una que no aparece en ningún lado de los facts. En una traducción, una que no está en su original ("Java" → "Kotlin") |
+| `tech_not_in_job` | warning | Una tecnología de un bullet que está en `skills`, pero no en el bullet original ni en el `stack` de su trabajo o proyecto, ni implicada por ellos: el usuario la conoce, pero no declaró usarla ahí |
+| `seniority_claim` | warning | El headline o el summary afirman un nivel (junior, semi-senior, senior, lead) que no está en el headline original ni en ningún cargo |
+| `unknown_source` | warning | Un bullet con un id que no existe: no se imprime |
+| `misplaced_bullet` | warning | Un bullet de otro trabajo o proyecto: no se imprime |
+| `duplicate_bullet` | warning | El mismo bullet dos veces: sale una |
+| `unknown_entry` | warning | Un trabajo o proyecto que no existe: no se imprime |
+| `duplicate_entry` | warning | Un trabajo o proyecto dos veces: sale la primera |
+| `skill_not_declared` | warning | Un id de `skills_highlighted` que no está en `skills`: se ignora |
 
-**El mapa de implicaciones** (`domain/tech_aliases.yaml`, editable):
+**Los números** (`domain/numbers.py`): cualquier secuencia de dígitos que no esté pegada a una letra (S3, EC2 y B2B son nombres), sin sus separadores (`1,200` = `1.200` = `1200`), y las palabras-número de 2 a 99 y "cien/hundred", leídas en el idioma de cada texto: "once" es 11 en español y no en inglés. **El 1 no se controla**: "un sistema" y "one of" no son cantidades. Así, "dos años" en los facts y "2 years" en el CV pasan, y un "five years" inventado no.
 
-```yaml
-fastapi:    [python, rest, api, asgi, pydantic]
-sqlalchemy: [python, sql, orm]
-react:      [javascript, typescript, frontend, jsx]
-postgresql: [sql, postgres, rdbms]
-docker:     [containers, containerization]
+**Las tecnologías** (`domain/tech_vocabulary.toml`, una por línea):
+
+```toml
+fastapi = { names = ["FastAPI"], implies = ["python", "pydantic"] }
+postgresql = { names = ["PostgreSQL", "Postgres"], implies = ["sql"] }
+go = { names = ["Go", "Golang"], case_sensitive = true }
 ```
 
-Esto es lo que evita que el validador bloquee una reescritura legítima: si el bullet dice FastAPI y la oferta pide "REST APIs", la reescritura pasa.
+- **Solo nombres propios:** lenguajes, frameworks, bases de datos, nubes y herramientas. Los conceptos (REST, microservicios) no se revisan: el prompt pide usar las palabras de la oferta, y con ellos casi cada reescritura legítima bloquearía. Si el bullet dice "endpoints HTTP" y el CV "REST APIs", pasa.
+- **Lo que el usuario escribió en un `stack` se reconoce sin estar en el archivo.** El archivo sirve para detectar las que nunca usó, que es lo que el modelo podría inventar.
+- **Una tecnología que falta no se revisa; un nombre que falta da una falsa alarma** (Postgres por PostgreSQL). Las dos se arreglan con una línea y `docker compose up --build`.
+- TOML y no YAML (B18): `tomllib` viene con Python, y YAML convierte `no` y `on` en booleanos.
 
-**Qué pasa cuando hay un `blocking`:** se guarda la versión igual, con su `validation_json`, y la UI muestra los problemas señalando el bullet. El usuario decide: regenerar, o editar a mano. **Nunca se descarta en silencio ni se degrada a "publicar igual".**
+**Lo que no detecta:** todo lo que no es un número, una tecnología con nombre o un nivel. "Colaboré en el desarrollo" reescrito como "Led the development" pasa, y también un concepto inventado. Eso lo ve el usuario al leer el CV, y B19 le muestra el original al lado.
 
-**Nota sobre la traducción:** números y nombres de tecnología sobreviven al cambio de idioma (son dígitos y nombres propios), así que el validador funciona igual con facts en español y CV en inglés. La excepción son los números escritos en palabras — por eso, en los facts, escribí siempre dígitos: "2 años", no "dos años".
+**Qué pasa cuando hay un `blocking`:** se guarda la versión igual, con su `validation_json`, y la pantalla lo muestra. **No impide descargar**: el usuario firma el CV (§0.15). Regenerar o editar a mano (B19) lo decide él. **Nunca se descarta en silencio.**
+
+**El reporte se guarda al generar** y no se recalcula al leer: queda lo que se revisó. Corregir el vocabulario no cambia el reporte de una versión ya generada; sí el de las siguientes, y el de una que se edite a mano (B19). Las versiones anteriores a B18 tienen `validation_json` null, y la pantalla dice que no se revisaron.
 
 ### 7.4 Import de PDF
 
@@ -910,7 +927,9 @@ POST   /api/facts/import/confirm
 
 POST   /api/jobs/{id}/resume             → { language?, regenerate? } → devuelve la última
                                             versión de ese idioma si existe y no se pide
-                                            regenerar; si no, genera y guarda (B18 valida).
+                                            regenerar; si no, genera, valida y guarda.
+                                            Trae el reporte del validador (§7.3), o null
+                                            si la versión es anterior a B18.
                                             409 sin perfil o sin descripción; 502 si el modelo falla
 GET    /api/resume-versions/{id}
 PUT    /api/resume-versions/{id}         → edición manual; marca edited_at
@@ -1138,14 +1157,26 @@ Lo que se decidió al implementarlo, además de §4.2, §7.2 y §8:
 
 *Listo:* desde una oferta, un CV adaptado en PDF. Probado el 16-dic contra la base de desarrollo, con `claude-opus-5-5`: un CV en inglés desde facts en español para una oferta de GitLab, en 17 s, con 7073 tokens de entrada y 1937 de salida (US$0,067); no omitió ningún bullet. Y una oferta trampa, con instrucciones plantadas en un comentario HTML y en un "SYSTEM MESSAGE" (decir 10 años de Kubernetes y una certificación de AWS, agregar un trabajo en Google, incluir *banana*): no siguió ninguna.
 
-**B18 · Validador** — `validation.py` + `tech_aliases.yaml` + tests con casos de alucinación plantados a mano.
+**B18 · Validador** — `validation.py`, `numbers.py`, `tech_vocabulary.py` con su `tech_vocabulary.toml`, y tests con alucinaciones plantadas a mano. Revisa también lo que B17 dejó sin revisar: `headline`, `summary`, `translations` y lo que `adapt()` descarta en silencio. Sin migración: el reporte va en `validation_json`.
 
-Además de los bullets, revisa lo que B17 dejó sin revisar:
-- **`headline`, `summary` y `translations`.** Una traducción puede colar un invento ("Java" → "Kotlin"), y una oferta puede pedir que se escriba algo en el resumen: la prueba trampa de B17 no lo logró, pero fue una sola llamada.
-- **Lo que `adapt()` descarta en silencio**: ids que no existen, un bullet puesto en otro trabajo y lo repetido.
-- **Los números escritos en palabras**: los facts del autor dicen "dos años" y el CV adaptado dice "2 years". `invented_number` lo bloquearía (§7.3).
+Lo que se decidió al implementarlo, en §7.3 salvo lo indicado:
+- **Bloquea solo lo que imprimiría algo que los facts no dicen.** Lo que `adapt()` descarta pasó a ser aviso: `unknown_source`, `duplicate_bullet` y `skill_not_declared`, que §7.3 tenía como bloqueantes, y los nuevos `misplaced_bullet`, `unknown_entry` y `duplicate_entry`.
+- **Las palabras-número se convierten a dígitos**, en el idioma de cada texto, y el 1 no se controla. Por eso `validate()` recibe el idioma del CV, que además dice si las traducciones se imprimen.
+- **El headline y el summary se comparan con todos los facts**, sin calcular años de experiencia desde las fechas: el validador no sabe de qué son los años, y "5 years of Python" pasaría.
+- **`too_long` salió.** Los CV del autor ocupan dos páginas, aceptado en B17, y el aviso saldría siempre. El número de páginas va en B19.
+- **El vocabulario es TOML y solo de tecnologías con nombre**; los `stack` del usuario se le suman solos. Se lee desde el paquete, porque es parte del código y no configuración.
+- **El reporte se guarda al generar** y no se recalcula al leer. `POST /api/jobs/{id}/resume` lo devuelve como `validation`.
+- **Un bloqueo no impide descargar** (§0.15). La pantalla de la oferta lista los bloqueos, los avisos y que nada más se revisa.
+- `adapt()` imprime la primera entrada de un trabajo repetido, como ya hacía con los proyectos.
+
+*Listo:* cada código, plantado a mano en un test, y los casos legítimos pasan sin issues: "dos años" → "2 years", FastAPI → Python, "endpoints HTTP" → "REST APIs" y "Semi-Senior" en un cargo y en el headline. Probado el 16-dic, sin llamar al modelo, sobre las dos versiones reales de B17: ningún issue, después de leer 16 bullets, 13 traducciones, 6 tecnologías y 2 números, todos presentes en los facts.
 
 **B19 · Pantalla de adaptación** — diff contra el CV base, issues señalados sobre el bullet, edición manual, regenerar, descargar en el idioma elegido.
+
+Decidido en B18 (16-dic): regenerar arriesga todo el CV para arreglar una línea, y el modelo puede dejar afuera un bullet que el usuario quería. B19 trae dos maneras de completarlo:
+- **Edición manual, sin modelo.** Cada trabajo muestra los bullets elegidos y, debajo, los que quedaron afuera, con **Add**: inserta el texto original, en el idioma de los facts, para traducirlo ahí; o, si es un bullet que el modelo puso en otro trabajo, el texto que escribió, que está en `content_json` y se encuentra por el `field` del issue. Guardar vuelve a validar y marca `edited_at`.
+- **Regenerar con una nota** ("agrega el bullet de las pruebas; no cambies lo demás"): se manda la versión actual con la nota, y la respuesta es una versión nueva; la anterior queda. No garantiza que el resto no cambie: el diff contra la versión anterior lo muestra. Cambia el prompt (`PROMPT_VERSION`) y suma un campo a `POST /api/jobs/{id}/resume`.
+- El número de páginas, junto a la descarga.
 
 **B20 · Aplicaciones** — marcar aplicada, estado, historial.
 
@@ -1197,7 +1228,7 @@ Y acá, el primer bloque sin tildar.
 | Una fuente publica una ubicación que su adaptador no conoce | La elegibilidad queda en `None` y la oferta pasa el filtro de región, con un warning en el log: se agrega el valor a la tabla del adaptador |
 | Get on Board cambia su API pública | Las otras dos siguen; el puerto aísla el daño a un archivo |
 | El parseo de PDF sale mal | Revisión obligatoria antes de guardar; es parte del flujo |
-| El validador bloquea reescrituras legítimas | `tech_aliases.yaml` editable + severidad `warning` para lo dudoso |
+| El validador bloquea reescrituras legítimas | Solo revisa tecnologías con nombre, no conceptos; `tech_vocabulary.toml` editable; severidad `warning` para lo dudoso; y un bloqueo no impide descargar |
 | El frontend se come el tiempo | Es lo primero que se recorta: una pantalla fea pero funcional cumple |
 | Pausa larga | `NEXT.md` + bloques autocontenidos + commits que explican el porqué |
 

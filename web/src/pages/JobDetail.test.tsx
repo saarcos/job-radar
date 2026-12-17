@@ -345,6 +345,70 @@ describe('the resume for a posting', () => {
     expect(await screen.findByRole('link', { name: 'Download PDF' })).toBeDefined()
   })
 
+  test('shows what the validator found, blocking first, and still offers its PDF', async () => {
+    api.resume = () => ({
+      body: resume({
+        validation: {
+          ok: false,
+          issues: [
+            {
+              severity: 'warning',
+              code: 'seniority_claim',
+              field: 'headline',
+              message: '"Senior" is in no role nor in your headline.',
+            },
+            {
+              severity: 'blocking',
+              code: 'invented_number',
+              field: 'exp:12',
+              message: '40 is not in the original bullet.',
+            },
+            {
+              severity: 'blocking',
+              code: 'undeclared_tech',
+              field: 'translation:Java',
+              message: 'Kotlin is not in "Java".',
+            },
+          ],
+        },
+      }),
+    })
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Get resume'))
+
+    const blocking = await screen.findByRole('list', { name: 'It says what your facts do not' })
+    expect(within(blocking).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Bullet exp:12: 40 is not in the original bullet.',
+      'Translation of "Java": Kotlin is not in "Java".',
+    ])
+    const warnings = screen.getByRole('list', { name: 'Worth a look' })
+    expect(within(warnings).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Headline: "Senior" is in no role nor in your headline.',
+    ])
+    expect(screen.getByRole('link', { name: 'Download PDF' })).toBeDefined()
+    expect(screen.getByText(/Nothing else is checked/)).toBeDefined()
+  })
+
+  test('says when the validator found nothing', async () => {
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Get resume'))
+
+    expect(await screen.findByText(/every number and named technology is in your facts/)).toBeDefined()
+    expect(screen.queryByRole('list', { name: 'It says what your facts do not' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Worth a look' })).toBeNull()
+  })
+
+  test('says when it was written before resumes were checked', async () => {
+    api.resume = () => ({ body: resume({ validation: null }) })
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Get resume'))
+
+    expect(await screen.findByText(/Not checked: it was written before/)).toBeDefined()
+  })
+
   test('shows why it could not be written', async () => {
     api.resume = () => ({
       status: 502,

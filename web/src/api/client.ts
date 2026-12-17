@@ -22,6 +22,8 @@ export type Certification = Schemas['Certification']
 export type Language = Schemas['Profile']['facts_language']
 export type ResumeIn = Schemas['ResumeIn']
 export type Resume = Schemas['ResumeOut']
+export type Validation = Schemas['ValidationOut']
+export type Issue = Schemas['Issue']
 
 /** The lists of the resume whose items are saved one by one, as the API calls them. */
 type Sections = {
