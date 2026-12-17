@@ -88,7 +88,10 @@ def adapt(
     def optional(text: str | None) -> str | None:
         return None if text is None else translated(text)
 
-    chosen = {entry.id: entry.bullets for entry in adapted.experiences}
+    chosen: dict[int, list[AdaptedBullet]] = {}
+    for entry in adapted.experiences:
+        # setdefault: of a job listed twice, the first entry is printed.
+        chosen.setdefault(entry.id, entry.bullets)
     experiences: tuple[Experience, ...] = tuple(
         replace(
             job,
