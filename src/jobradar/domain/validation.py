@@ -1,0 +1,410 @@
+"""What an adapted resume says that its facts do not.
+
+Deterministic, with no model: it reads the numbers, the named technologies and
+the levels of each text the model wrote, and looks for them in the text it was
+written from. Numbers and names of technologies read the same in both
+languages, so a resume in English is checked against facts in Spanish.
+
+Blocking is what would print something the facts do not say. A warning is
+what is worth a look: what adapt() leaves out, or a claim the facts do not
+make in that place.
+"""
+
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from jobradar.domain.adaptation import AdaptedBullet, AdaptedEntry, AdaptedResume
+from jobradar.domain.facts import Experience, FactsBundle, Profile, Project
+from jobradar.domain.language import Language
+from jobradar.domain.numbers import numbers_in
+from jobradar.domain.tech_vocabulary import TechVocabulary
+
+Severity = Literal["blocking", "warning"]
+
+
+@dataclass(frozen=True)
+class Issue:
+    """One thing the validator found.
+
+    Attributes:
+        severity: 'blocking' if the resume would print what the facts do not
+            say, 'warning' if it is worth a look.
+        code: What kind of issue it is ('invented_number').
+        field: Where: 'headline', 'summary', the source_id of a bullet as the
+            model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'
+            or 'translation:' and the original.
+        message: What is wrong, for the user.
+    """
+
+    severity: Severity
+    code: str
+    field: str
+    message: str
+
+
+@dataclass(frozen=True)
+class ValidationReport:
+    """Everything the validator found in a resume, in the order of the resume."""
+
+    issues: tuple[Issue, ...]
+
+    @property
+    def ok(self) -> bool:
+        """Nothing blocking."""
+        return not any(issue.severity == "blocking" for issue in self.issues)
+
+
+@dataclass(frozen=True)
+class _Kind:
+    """Jobs or projects: how their bullets and fields are named."""
+
+    prefix: str  # of a bullet's source_id
+    noun: str  # in messages
+    field: str  # of Issue
+
+
+_JOB = _Kind("exp", "job", "experience")
+_PROJECT = _Kind("proj", "project", "project")
+
+# The longest first: 'Semi-Senior' is not a 'Senior'.
+_LEVELS = {
+    "semi-senior": "semi-senior",
+    "semi senior": "semi-senior",
+    "semisenior": "semi-senior",
+    "ssr": "semi-senior",
+    "junior": "junior",
+    "jr": "junior",
+    "senior": "senior",
+    "sr": "senior",
+    "líder técnico": "lead",
+    "lider tecnico": "lead",
+    "tech lead": "lead",
+    "líder": "lead",
+    "lider": "lead",
+    "lead": "lead",
+}
+_LEVEL = re.compile(
+    r"(?<!\w)(?:"
+    + "|".join(re.escape(word) for word in sorted(_LEVELS, key=len, reverse=True))
+    + r")(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def validate(
+    adapted: AdaptedResume,
+    facts: FactsBundle,
+    language: Language,
+    vocabulary: TechVocabulary,
+) -> ValidationReport:
+    """What the adapted resume says that the facts do not.
+
+    Args:
+        adapted: What the model answered.
+        facts: The facts it was given.
+        language: The language of the resume. Translations are checked only
+            if it is not the language of the facts: only then are they
+            printed.
+        vocabulary: The technologies to recognize. The stacks of the facts are
+            added to it.
+
+    Raises:
+        ValueError: There is no profile.
+    """
+    profile = facts.profile
+    if profile is None:
+        raise ValueError("a resume needs a profile")
+    check = _Checker(facts, profile, language, vocabulary)
+    issues = [
+        *check.statement("headline", adapted.headline),
+        *check.statement("summary", adapted.summary),
+        *check.entries(_JOB, facts.experiences, adapted.experiences),
+        *check.entries(_PROJECT, facts.projects, adapted.projects),
+        *_skills(facts, adapted.skills_highlighted),
+    ]
+    if language != profile.facts_language:
+        issues += check.translations(adapted)
+    return ValidationReport(tuple(issues))
+
+
+class _Checker:
+    """What the facts declare, read once, to check each text against it."""
+
+    def __init__(
+        self,
+        facts: FactsBundle,
+        profile: Profile,
+        language: Language,
+        vocabulary: TechVocabulary,
+    ) -> None:
+        entries: tuple[Experience | Project, ...] = (
+            *facts.experiences,
+            *facts.projects,
+        )
+        self._vocabulary = vocabulary.with_names(
+            name for entry in entries for name in entry.stack
+        )
+        self._language = language
+        self._facts_language = profile.facts_language
+        texts = _texts(facts, profile)
+        self._numbers = _union(
+            numbers_in(text, profile.facts_language) for text in texts
+        )
+        self._technologies = self._declared(texts)
+        self._skills = self._declared(skill.name for skill in facts.skills)
+        self._levels = set(
+            _levels(profile.headline, *(job.role for job in facts.experiences))
+        )
+        self._owners = {
+            f"{kind.prefix}:{bullet.id}": kind
+            for kind, stored in ((_JOB, facts.experiences), (_PROJECT, facts.projects))
+            for entry in stored
+            for bullet in entry.bullets
+        }
+        self._translatable = set(_translatable(facts, profile))
+
+    def statement(self, field: str, text: str) -> list[Issue]:
+        """The headline or the summary, against every fact."""
+        issues = [
+            _blocking("invented_number", field, f"{n} appears nowhere in your facts.")
+            for n in sorted(numbers_in(text, self._language) - self._numbers)
+        ]
+        issues += [
+            _blocking(
+                "undeclared_tech", field, f"{name} appears nowhere in your facts."
+            )
+            for name in self._names(self._vocabulary.find(text) - self._technologies)
+        ]
+        issues += [
+            _warning(
+                "seniority_claim",
+                field,
+                f'"{word}" is in no role nor in your headline.',
+            )
+            for level, word in _levels(text).items()
+            if level not in self._levels
+        ]
+        return issues
+
+    def entries(
+        self,
+        kind: _Kind,
+        stored: Sequence[Experience] | Sequence[Project],
+        chosen: Iterable[AdaptedEntry],
+    ) -> list[Issue]:
+        """The jobs or the projects of the answer, with their bullets."""
+        by_id = {entry.id: entry for entry in stored}
+        seen: set[int] = set()
+        issues: list[Issue] = []
+        for entry in chosen:
+            field = f"{kind.field}:{entry.id}"
+            stored_entry = by_id.get(entry.id)
+            # Neither is printed, so their bullets are not checked.
+            if stored_entry is None:
+                issues.append(
+                    _warning(
+                        "unknown_entry",
+                        field,
+                        f"No {kind.noun} of your facts has id {entry.id};"
+                        " it is not printed.",
+                    )
+                )
+            elif entry.id in seen:
+                issues.append(
+                    _warning(
+                        "duplicate_entry",
+                        field,
+                        f"This {kind.noun} was listed twice;"
+                        " only the first is printed.",
+                    )
+                )
+            else:
+                seen.add(entry.id)
+                issues += self._bullets(kind, stored_entry, entry.bullets)
+        return issues
+
+    def translations(self, adapted: AdaptedResume) -> list[Issue]:
+        """Each translation, against its original."""
+        issues: list[Issue] = []
+        for translation in adapted.translations:
+            original, text = translation.original, translation.translation
+            # adapt() applies none whose original is not in the facts.
+            if original not in self._translatable:
+                continue
+            field = f"translation:{original}"
+            new_numbers = numbers_in(text, self._language)
+            new_numbers -= numbers_in(original, self._facts_language)
+            issues += [
+                _blocking("invented_number", field, f'{n} is not in "{original}".')
+                for n in sorted(new_numbers)
+            ]
+            new_technologies = self._vocabulary.find(text) - self._declared([original])
+            issues += [
+                _blocking("undeclared_tech", field, f'{name} is not in "{original}".')
+                for name in self._names(new_technologies)
+            ]
+        return issues
+
+    def _bullets(
+        self,
+        kind: _Kind,
+        entry: Experience | Project,
+        chosen: Iterable[AdaptedBullet],
+    ) -> list[Issue]:
+        own = {f"{kind.prefix}:{bullet.id}": bullet.text for bullet in entry.bullets}
+        stack = self._declared(entry.stack)
+        seen: set[str] = set()
+        issues: list[Issue] = []
+        for bullet in chosen:
+            field = bullet.source_id
+            original = own.get(field)
+            if original is None:
+                issues.append(self._elsewhere(kind, field))
+                continue
+            if field in seen:
+                issues.append(
+                    _warning(
+                        "duplicate_bullet",
+                        field,
+                        "This bullet was chosen twice; it is printed once.",
+                    )
+                )
+                continue
+            seen.add(field)
+            new_numbers = numbers_in(bullet.text, self._language)
+            new_numbers -= numbers_in(original, self._facts_language)
+            issues += [
+                _blocking(
+                    "invented_number", field, f"{n} is not in the original bullet."
+                )
+                for n in sorted(new_numbers)
+            ]
+            declared = stack | self._declared([original])
+            for key in self._sorted(self._vocabulary.find(bullet.text) - declared):
+                name = self._vocabulary.name(key)
+                if key in self._skills:
+                    issues.append(
+                        _warning(
+                            "tech_not_in_job",
+                            field,
+                            f"{name} is in your skills, but not in the original"
+                            f" bullet or the stack of its {kind.noun}.",
+                        )
+                    )
+                else:
+                    issues.append(
+                        _blocking(
+                            "undeclared_tech",
+                            field,
+                            f"{name} is not in the original bullet, the stack of"
+                            f" its {kind.noun} or your skills.",
+                        )
+                    )
+        return issues
+
+    def _elsewhere(self, kind: _Kind, source_id: str) -> Issue:
+        """A bullet that is not one of this entry's."""
+        owner = self._owners.get(source_id)
+        if owner is None:
+            return _warning(
+                "unknown_source",
+                source_id,
+                "No bullet of your facts has this id; it is not printed.",
+            )
+        where = f"another {owner.noun}" if owner == kind else f"a {owner.noun}"
+        return _warning(
+            "misplaced_bullet",
+            source_id,
+            f"This bullet belongs to {where}; it is not printed.",
+        )
+
+    def _declared(self, texts: Iterable[str]) -> set[str]:
+        """The technologies the texts name, and all they imply."""
+        found = _union(self._vocabulary.named_by(text) for text in texts)
+        return self._vocabulary.implied(found)
+
+    def _sorted(self, keys: Iterable[str]) -> list[str]:
+        return sorted(keys, key=self._vocabulary.name)
+
+    def _names(self, keys: Iterable[str]) -> list[str]:
+        return [self._vocabulary.name(key) for key in self._sorted(keys)]
+
+
+def _skills(facts: FactsBundle, highlighted: Iterable[int]) -> list[Issue]:
+    stored = {skill.id for skill in facts.skills}
+    unknown = dict.fromkeys(
+        skill_id for skill_id in highlighted if skill_id not in stored
+    )
+    return [
+        _warning(
+            "skill_not_declared",
+            f"skill:{skill_id}",
+            f"No skill of your facts has id {skill_id}; it is ignored.",
+        )
+        for skill_id in unknown
+    ]
+
+
+def _texts(facts: FactsBundle, profile: Profile) -> list[str]:
+    """Every text of the facts a headline or a summary may draw on.
+
+    Name, email, phone and links are left out: none of them is something the
+    user did, and the phone's digits are no number to state.
+    """
+    texts = [profile.headline, profile.summary or "", profile.location]
+    for job in facts.experiences:
+        texts += [job.role, job.company, job.location or "", job.start_date]
+        texts += [job.end_date or "", *job.stack]
+        texts += [bullet.text for bullet in job.bullets]
+    for project in facts.projects:
+        texts += [project.name, project.kind or "", *project.stack]
+        texts += [bullet.text for bullet in project.bullets]
+    for degree in facts.education:
+        texts += [degree.degree, degree.institution, degree.location or ""]
+        texts += [degree.graduation_date or ""]
+    for skill in facts.skills:
+        texts += [skill.category, skill.name]
+    for certification in facts.certifications:
+        texts += [certification.name, certification.issuer]
+        texts += [certification.issued_date or ""]
+    return texts
+
+
+def _translatable(facts: FactsBundle, profile: Profile) -> list[str]:
+    """The texts adapt() translates."""
+    texts = [profile.location]
+    for job in facts.experiences:
+        texts += [job.role, job.location or ""]
+    for project in facts.projects:
+        texts += [project.name, project.kind or ""]
+    for degree in facts.education:
+        texts += [degree.degree, degree.location or ""]
+    for skill in facts.skills:
+        texts += [skill.category, skill.name]
+    return texts
+
+
+def _levels(*texts: str) -> dict[str, str]:
+    """The levels the texts claim, each with the first word that claims it."""
+    found: dict[str, str] = {}
+    for text in texts:
+        for match in _LEVEL.finditer(text):
+            found.setdefault(_LEVELS[match.group().casefold()], match.group())
+    return found
+
+
+def _union[T](sets: Iterable[set[T]]) -> set[T]:
+    result: set[T] = set()
+    for found in sets:
+        result |= found
+    return result
+
+
+def _blocking(code: str, field: str, message: str) -> Issue:
+    return Issue("blocking", code, field, message)
+
+
+def _warning(code: str, field: str, message: str) -> Issue:
+    return Issue("warning", code, field, message)

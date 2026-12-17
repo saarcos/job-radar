@@ -232,6 +232,66 @@ def test_what_cannot_be_adapted_does_not_call_the_model(
     assert model.calls == []
 
 
+def test_a_generated_resume_is_validated(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client, bullet="Designed the API in 40 days.")))
+
+    body = generate(client, add_posting(session)).json()
+
+    (job,) = client.get("/api/facts").json()["experiences"]
+    issue = {
+        "severity": "blocking",
+        "code": "invented_number",
+        "field": f"exp:{job['bullets'][0]['id']}",
+        "message": "40 is not in the original bullet.",
+    }
+    assert body["validation"] == {"ok": False, "issues": [issue]}
+    version = session.get(ResumeVersionRow, body["id"])
+    assert version is not None
+    assert version.validation_json == {"issues": [issue]}
+
+
+def test_an_honest_resume_is_ok(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+
+    body = generate(client, add_posting(session)).json()
+
+    assert body["validation"] == {"ok": True, "issues": []}
+
+
+def test_a_stored_resume_comes_with_its_report(client: TestClient, session: Session):
+    add_facts(client)
+    posting = add_posting(session)
+    model = use(FakeLLMClient(answer(client, bullet="Designed the API in 40 days.")))
+    first = generate(client, posting).json()
+
+    second = generate(client, posting).json()
+
+    assert second["generated"] is False
+    assert second["validation"] == first["validation"]
+    assert len(model.calls) == 1
+
+
+def test_a_resume_from_before_the_validator_has_no_report(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    session.add(
+        ResumeVersionRow(
+            job_posting_id=posting, language="en", content_json={}, facts_json={}
+        )
+    )
+    session.commit()
+    model = use(FakeLLMClient())
+
+    body = generate(client, posting).json()
+
+    assert body["validation"] is None
+    assert model.calls == []
+
+
 def test_an_unknown_version_has_no_pdf(client: TestClient):
     assert client.get("/api/resume-versions/999.pdf").status_code == 404
 

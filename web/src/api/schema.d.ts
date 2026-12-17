@@ -706,6 +706,32 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * Issue
+         * @description One thing the validator found.
+         *
+         *     Attributes:
+         *         severity: 'blocking' if the resume would print what the facts do not
+         *             say, 'warning' if it is worth a look.
+         *         code: What kind of issue it is ('invented_number').
+         *         field: Where: 'headline', 'summary', the source_id of a bullet as the
+         *             model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'
+         *             or 'translation:' and the original.
+         *         message: What is wrong, for the user.
+         */
+        Issue: {
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "blocking" | "warning";
+            /** Code */
+            code: string;
+            /** Field */
+            field: string;
+            /** Message */
+            message: string;
+        };
+        /**
          * JobDetailOut
          * @description One posting whole, with a link to it at each source.
          */
@@ -991,6 +1017,7 @@ export interface components {
             edited_at: string | null;
             /** Generated */
             generated: boolean;
+            validation: components["schemas"]["ValidationOut"] | null;
         };
         /**
          * SearchProfileIn
@@ -1212,6 +1239,16 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * ValidationOut
+         * @description What the validator found in a resume, in the order of the resume.
+         */
+        ValidationOut: {
+            /** Ok */
+            ok: boolean;
+            /** Issues */
+            issues: components["schemas"]["Issue"][];
         };
     };
     responses: never;

@@ -22,6 +22,7 @@ from jobradar.application.list_jobs import JobPage
 from jobradar.domain.entities import Status
 from jobradar.domain.language import Language
 from jobradar.domain.region import Region
+from jobradar.domain.validation import Issue, ValidationReport
 
 
 # What the list and the detail both copy from the stored posting.
@@ -183,6 +184,18 @@ class ResumeIn(BaseModel):
     regenerate: bool = False
 
 
+class ValidationOut(BaseModel):
+    """What the validator found in a resume, in the order of the resume."""
+
+    # Nothing blocking: the resume says only what the facts say.
+    ok: bool
+    issues: list[Issue]
+
+    @classmethod
+    def of(cls, report: ValidationReport) -> Self:
+        return cls(ok=report.ok, issues=list(report.issues))
+
+
 class ResumeOut(BaseModel):
     """A version of the resume for a posting; its PDF is downloaded apart."""
 
@@ -194,6 +207,8 @@ class ResumeOut(BaseModel):
     created_at: datetime
     edited_at: datetime | None
     generated: bool
+    # None for a version from before resumes were validated.
+    validation: ValidationOut | None
 
     @classmethod
     def of(cls, resume: GeneratedResume) -> Self:
@@ -201,9 +216,14 @@ class ResumeOut(BaseModel):
         fields = {
             name: getattr(version, name)
             for name in cls.model_fields
-            if name != "generated"
+            if name not in {"generated", "validation"}
         }
-        return cls(**fields, generated=resume.generated)
+        report = resume.validation
+        return cls(
+            **fields,
+            generated=resume.generated,
+            validation=None if report is None else ValidationOut.of(report),
+        )
 
 
 # Checked by its shape only, and stored as written. Without the scheme, the

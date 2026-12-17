@@ -1759,6 +1759,39 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Issue": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocking",
+              "warning"
+            ],
+            "title": "Severity"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "severity",
+          "code",
+          "field",
+          "message"
+        ],
+        "title": "Issue",
+        "description": "One thing the validator found.\n\nAttributes:\n    severity: 'blocking' if the resume would print what the facts do not\n        say, 'warning' if it is worth a look.\n    code: What kind of issue it is ('invented_number').\n    field: Where: 'headline', 'summary', the source_id of a bullet as the\n        model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'\n        or 'translation:' and the original.\n    message: What is wrong, for the user."
+      },
       "JobDetailOut": {
         "properties": {
           "id": {
@@ -2586,6 +2619,16 @@
           "generated": {
             "type": "boolean",
             "title": "Generated"
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2597,7 +2640,8 @@
           "prompt_version",
           "created_at",
           "edited_at",
-          "generated"
+          "generated",
+          "validation"
         ],
         "title": "ResumeOut",
         "description": "A version of the resume for a posting; its PDF is downloaded apart."
@@ -3120,6 +3164,28 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValidationOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "issues"
+        ],
+        "title": "ValidationOut",
+        "description": "What the validator found in a resume, in the order of the resume."
       }
     }
   }

@@ -17,6 +17,8 @@ from jobradar.domain.facts import (
     Project,
     Skill,
 )
+from jobradar.domain.tech_vocabulary import default_vocabulary
+from jobradar.domain.validation import validate
 
 PROFILE = Profile(
     full_name="Ana Pérez",
@@ -267,3 +269,20 @@ def test_facts_without_a_profile_cannot_be_adapted() -> None:
 
     with pytest.raises(ValueError, match="profile"):
         adapt(nobody, answer(), "en")
+
+
+def test_a_job_listed_twice_prints_its_first_entry() -> None:
+    twice = answer(
+        experiences=[
+            {"id": 1, "bullets": [{"source_id": "exp:1", "text": "Designed it."}]},
+            {"id": 1, "bullets": [{"source_id": "exp:2", "text": "Migrated it."}]},
+        ]
+    )
+
+    assert texts(adapt(FACTS, twice, "en").experiences[0].bullets) == ["Designed it."]
+
+
+def test_the_example_answer_is_one_the_validator_accepts() -> None:
+    report = validate(answer(), FACTS, "en", default_vocabulary())
+
+    assert report.issues == ()

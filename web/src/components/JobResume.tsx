@@ -1,6 +1,12 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
-import { type JobDetail, type Language, messageOf } from '../api/client'
+import {
+  type Issue,
+  type JobDetail,
+  type Language,
+  type Validation,
+  messageOf,
+} from '../api/client'
 import { useResume } from '../api/queries'
 import { day } from '../format'
 
@@ -83,11 +89,87 @@ export function JobResume({ job }: { job: JobDetail }) {
           </button>
           <p className="text-sm text-muted">
             Written by {written.model ?? 'hand'} on {day(written.created_at)}
-            {!written.generated && '; it was already there: nothing was spent'}. Read it before
-            sending it: nothing checks it yet.
+            {!written.generated && '; it was already there: nothing was spent'}.
           </p>
         </div>
       )}
+      {written && <Checks validation={written.validation} />}
     </section>
   )
+}
+
+/** What the validator found in the resume. It never stops the download: the user signs it. */
+function Checks({ validation }: { validation: Validation | null }) {
+  if (!validation) {
+    return (
+      <p className="mt-3 text-sm text-muted">
+        Not checked: it was written before resumes were checked. Read it before sending it.
+      </p>
+    )
+  }
+  const blocking = validation.issues.filter((issue) => issue.severity === 'blocking')
+  const warnings = validation.issues.filter((issue) => issue.severity === 'warning')
+  return (
+    <div className="mt-3 space-y-3 text-sm">
+      {validation.issues.length === 0 && (
+        <p>The validator found nothing: every number and named technology is in your facts.</p>
+      )}
+      <Issues title="It says what your facts do not" issues={blocking} className="text-danger" />
+      <Issues title="Worth a look" issues={warnings} />
+      <p className="text-muted">Nothing else is checked: read it before sending it.</p>
+    </div>
+  )
+}
+
+function Issues({
+  title,
+  issues,
+  className = '',
+}: {
+  title: string
+  issues: Issue[]
+  className?: string
+}) {
+  const id = useId()
+  if (issues.length === 0) return null
+  return (
+    <div className={className}>
+      <p id={id} className="font-semibold">
+        {title}
+      </p>
+      <ul aria-labelledby={id} className="mt-1 list-disc pl-5">
+        {/* By position: the list never changes, and two issues may be alike. */}
+        {issues.map((issue, index) => (
+          <li key={index}>
+            <span className="font-medium">{place(issue.field)}</span>: {issue.message}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Where an issue is, in words: its field is 'headline', 'exp:12', 'skill:7'... */
+function place(field: string): string {
+  const [kind, ...rest] = field.split(':')
+  const what = rest.join(':')
+  switch (kind) {
+    case 'headline':
+      return 'Headline'
+    case 'summary':
+      return 'Summary'
+    case 'exp':
+    case 'proj':
+      return `Bullet ${field}`
+    case 'experience':
+      return `Job ${what}`
+    case 'project':
+      return `Project ${what}`
+    case 'skill':
+      return `Skill ${what}`
+    case 'translation':
+      return `Translation of "${what}"`
+    default:
+      return field
+  }
 }
