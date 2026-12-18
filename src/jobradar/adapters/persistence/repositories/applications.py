@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import (
@@ -18,6 +18,12 @@ def application_to(session: Session, job_posting_id: int) -> ApplicationRow | No
         ApplicationRow.job_posting_id == job_posting_id
     )
     return session.scalar(query)
+
+
+def was_sent(session: Session, resume_version_id: int) -> bool:
+    """Whether an application says that this resume is the one sent."""
+    sent = exists().where(ApplicationRow.resume_version_id == resume_version_id)
+    return session.scalar(select(sent)) is True
 
 
 def store_application(

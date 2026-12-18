@@ -157,7 +157,7 @@ function Field({
         id,
         required: !optional,
         className:
-          'mt-1 block w-full rounded border border-muted/50 bg-white px-3 py-2 aria-invalid:border-danger',
+          'mt-1 block w-full rounded border border-muted/50 bg-white px-3 py-2 disabled:bg-pane aria-invalid:border-danger',
         'aria-invalid': problem ? true : undefined,
         'aria-describedby': about.join(' ') || undefined,
       })}

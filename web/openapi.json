@@ -1431,7 +1431,7 @@
           "resumes"
         ],
         "summary": "Edit Resume Version",
-        "description": "Replace what a generated resume says with what the user wrote.\n\nIt stays the same version, marked as edited, and is validated again. No\nmodel is called.",
+        "description": "Replace what a generated resume says with what the user wrote.\n\nIt stays the same version, marked as edited, and is validated again. No\nmodel is called. One you applied with cannot be edited.",
         "operationId": "edit_resume_version_api_resume_versions__version_id__put",
         "parameters": [
           {
@@ -1467,6 +1467,9 @@
           },
           "404": {
             "description": "No such version"
+          },
+          "409": {
+            "description": "It was sent with an application"
           },
           "422": {
             "description": "Validation Error",
@@ -3349,6 +3352,10 @@
           "pages": {
             "type": "integer",
             "title": "Pages"
+          },
+          "sent": {
+            "type": "boolean",
+            "title": "Sent"
           }
         },
         "type": "object",
@@ -3363,7 +3370,8 @@
           "validation",
           "facts",
           "content",
-          "pages"
+          "pages",
+          "sent"
         ],
         "title": "ResumeVersionDetailOut",
         "description": "A version whole: what it prints, next to the facts it came from."

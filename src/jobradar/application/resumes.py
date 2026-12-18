@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import ResumeVersionRow
+from jobradar.adapters.persistence.repositories.applications import was_sent
 from jobradar.adapters.persistence.repositories.facts import load_facts
 from jobradar.adapters.persistence.repositories.resume_versions import (
     get_version,
@@ -49,6 +50,7 @@ class ResumeVersion:
         validation: What the validator found; None for a version from before
             there was one.
         pages: How many pages its PDF has.
+        sent: Whether the user applied with it: it can no longer be edited.
     """
 
     version: ResumeVersionRow
@@ -56,6 +58,7 @@ class ResumeVersion:
     content: AdaptedResume
     validation: ValidationReport | None
     pages: int
+    sent: bool
 
 
 def base_resume(session: Session, renderer: ResumeRenderer) -> ResumePdf:
@@ -89,7 +92,7 @@ def read_version(
     Raises:
         NotFoundError: No version has this id.
     """
-    return _whole(renderer, _version(session, version_id))
+    return _whole(session, renderer, _version(session, version_id))
 
 
 def edit_version(
@@ -106,14 +109,19 @@ def edit_version(
 
     Raises:
         NotFoundError: No version has this id.
+        ConflictError: It was sent with an application, which keeps what was sent.
     """
     version = _version(session, version_id)
+    if was_sent(session, version_id):
+        raise ConflictError(
+            "this resume was sent with your application: regenerate it to change it"
+        )
     report = validate(
         content, stored_facts(version), version.language, default_vocabulary()
     )
     save_edit(session, version, content.model_dump(), asdict(report))
     session.commit()
-    return _whole(renderer, version)
+    return _whole(session, renderer, version)
 
 
 def version_resume(
@@ -146,11 +154,20 @@ def stored_report(version: ResumeVersionRow) -> ValidationReport | None:
     return _REPORT.validate_python(version.validation_json)
 
 
-def _whole(renderer: ResumeRenderer, version: ResumeVersionRow) -> ResumeVersion:
+def _whole(
+    session: Session, renderer: ResumeRenderer, version: ResumeVersionRow
+) -> ResumeVersion:
     facts = stored_facts(version)
     content = printed(facts, stored_content(version), version.language)
     pages = renderer.pages(adapt(facts, content, version.language), version.language)
-    return ResumeVersion(version, facts, content, stored_report(version), pages)
+    return ResumeVersion(
+        version,
+        facts,
+        content,
+        stored_report(version),
+        pages,
+        was_sent(session, version.id),
+    )
 
 
 def _version(session: Session, version_id: int) -> ResumeVersionRow:

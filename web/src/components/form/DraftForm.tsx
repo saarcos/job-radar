@@ -22,6 +22,8 @@ type Props<Stored, Draft, Body, Saved extends Stored> = {
   onSaved?: (saved: Saved) => void
   /** What else there is to do with it, next to Save: some of it waits for the changes to be saved. */
   actions?: (unsaved: boolean) => React.ReactNode
+  /** It can only be read: there is nothing to change nor to save. */
+  locked?: boolean
   className?: string
   children: Fields<Draft>
 }
@@ -39,7 +41,8 @@ export function DraftForm<Stored, Draft, Body, Saved extends Stored>({
   saving,
   onSaved,
   actions,
-  className,
+  locked = false,
+  className = '',
   children,
 }: Props<Stored, Draft, Body, Saved>) {
   const [draft, setDraft] = useState(() => toDraft(stored))
@@ -73,16 +76,24 @@ export function DraftForm<Stored, Draft, Body, Saved extends Stored>({
   return (
     <form onSubmit={submit} className={className}>
       <Problems value={error instanceof ApiError ? error.problems : []}>
-        {children(draft, change)}
+        {/* Disables every control in it, whatever the fields are, and hides its buttons. */}
+        <fieldset
+          disabled={locked}
+          className={`min-w-0 disabled:[&_button]:hidden ${className}`}
+        >
+          {children(draft, change)}
+        </fieldset>
       </Problems>
       <div className="flex flex-wrap items-center gap-4">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="rounded bg-scope px-5 py-2 font-medium text-white hover:bg-scope-light disabled:opacity-60"
-        >
-          {isPending ? 'Saving' : 'Save'}
-        </button>
+        {!locked && (
+          <button
+            type="submit"
+            disabled={isPending}
+            className="rounded bg-scope px-5 py-2 font-medium text-white hover:bg-scope-light disabled:opacity-60"
+          >
+            {isPending ? 'Saving' : 'Save'}
+          </button>
+        )}
         {isSuccess && !unsaved && (
           <p role="status" className="text-muted">
             Saved

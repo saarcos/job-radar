@@ -173,6 +173,7 @@ export function version(fields: Partial<ResumeVersionDetail> = {}): ResumeVersio
     prompt_version: '2',
     created_at: '2026-12-16T14:32:00Z',
     edited_at: null,
+    sent: false,
     validation: { ok: true, issues: [] },
     facts: {
       profile: aboutUser({ headline: 'Desarrolladora', facts_language: 'es' }),

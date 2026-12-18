@@ -284,6 +284,8 @@ class ResumeVersionDetailOut(ResumeVersionOut):
     # What the resume prints: what the PDF leaves out is not here.
     content: AdaptedResume
     pages: int
+    # Whether you applied with it: it can no longer be edited.
+    sent: bool
 
     @classmethod
     def of(cls, resume: ResumeVersion) -> Self:
@@ -294,6 +296,7 @@ class ResumeVersionDetailOut(ResumeVersionOut):
             facts=resume.facts,
             content=resume.content,
             pages=resume.pages,
+            sent=resume.sent,
         )
 
 

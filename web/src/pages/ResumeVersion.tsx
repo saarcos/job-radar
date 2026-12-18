@@ -52,7 +52,12 @@ function OpenVersion({ version }: { version: ResumeVersionDetail }) {
               {job.data ? `Resume for ${job.data.company}` : 'Resume'}
             </h2>
           </div>
-          <p className="text-sm text-muted">{about(version)}</p>
+          <div className="text-sm text-muted">
+            <p>{about(version)}</p>
+            {version.sent && (
+              <p>You sent this resume, so it stays as it is. Regenerate writes another version.</p>
+            )}
+          </div>
           <ContentForm
             version={version}
             previous={previous.data}

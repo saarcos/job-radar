@@ -580,7 +580,7 @@ export interface paths {
          * @description Replace what a generated resume says with what the user wrote.
          *
          *     It stays the same version, marked as edited, and is validated again. No
-         *     model is called.
+         *     model is called. One you applied with cannot be edited.
          */
         put: operations["edit_resume_version_api_resume_versions__version_id__put"];
         post?: never;
@@ -1261,6 +1261,8 @@ export interface components {
             content: components["schemas"]["AdaptedResume"];
             /** Pages */
             pages: number;
+            /** Sent */
+            sent: boolean;
         };
         /**
          * ResumeVersionOut
@@ -2655,6 +2657,13 @@ export interface operations {
             };
             /** @description No such version */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was sent with an application */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
