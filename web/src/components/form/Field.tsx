@@ -1,9 +1,25 @@
 import { createContext, useContext, useId } from 'react'
 
 import { type Problem, sentence } from '../../api/client'
+import { splitList } from '../../facts'
 
 /** What the API refused of the form around a field. */
 export const Problems = createContext<Problem[]>([])
+
+/**
+ * What to check of a text before storing it, by the text itself: changing it
+ * clears the doubt. Only a resume that a model read has any.
+ */
+export const Doubts = createContext<ReadonlyMap<string, string>>(new Map())
+
+/** One item of a bigger form: the names of its fields start at its path. */
+export function Within({ path, children }: { path: string; children: React.ReactNode }) {
+  const problems = useContext(Problems)
+  const inside = problems
+    .filter(({ field }) => field.startsWith(`${path}.`))
+    .map((problem) => ({ ...problem, field: problem.field.slice(path.length + 1) }))
+  return <Problems value={inside}>{children}</Problems>
+}
 
 /** What is wrong with a value of each kind when its shape is. */
 const SHAPES = {
@@ -95,7 +111,7 @@ export function ListField({
   ...props
 }: Props) {
   return (
-    <Field {...props} hint={hint}>
+    <Field {...props} hint={hint} list>
       {({ className, ...control }) => (
         <textarea
           {...control}
@@ -143,12 +159,16 @@ type Control = {
 function Field({
   label,
   name,
+  value,
   optional = false,
   hint,
   kind = 'text',
+  list = false,
   children,
-}: Omit<Props, 'value' | 'onChange'> & {
+}: Omit<Props, 'onChange'> & {
   kind?: Kind
+  /** The value is several texts, as splitList() reads them. */
+  list?: boolean
   children: (control: Control) => React.ReactNode
 }) {
   const id = useId()
@@ -156,7 +176,15 @@ function Field({
   const problem = useContext(Problems).find(
     ({ field }) => field === name || field.startsWith(`${name}.`),
   )
-  const about = [hint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean)
+  const doubts = useContext(Doubts)
+  const doubt = (list ? splitList(value) : [value])
+    .flatMap((text) => doubts.get(text) ?? [])
+    .join(' ')
+  const about = [
+    hint && `${id}-hint`,
+    doubt && `${id}-doubt`,
+    problem && `${id}-problem`,
+  ].filter(Boolean)
 
   return (
     <div>
@@ -176,6 +204,7 @@ function Field({
           {hint}
         </div>
       )}
+      {doubt && <Doubt id={`${id}-doubt`}>{doubt}</Doubt>}
       {problem && (
         <p id={`${id}-problem`} className="mt-1 text-sm text-danger">
           {explain(problem, kind)}
@@ -184,6 +213,12 @@ function Field({
     </div>
   )
 }
+
+export const Doubt = ({ id, children }: { id: string; children: React.ReactNode }) => (
+  <p id={id} className="mt-1 text-sm text-danger">
+    {children}
+  </p>
+)
 
 // What Pydantic says of these two names its own rules: "String should match
 // pattern '^https?://\S+$'".

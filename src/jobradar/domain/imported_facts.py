@@ -137,7 +137,7 @@ def not_as_in_the_pdf(facts: ImportedFacts, pdf_text: str) -> list[Doubt]:
         return "The PDF does not say it like this."
 
     def about_name(text: str) -> str | None:
-        return None if _names(pdf_text, text) else "It is not in the PDF."
+        return None if _names(pdf_text, text) else f"{text}: not in the PDF."
 
     return _doubts(
         (about_statement, (*_statements(facts), *_titles(facts))),

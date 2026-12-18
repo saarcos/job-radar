@@ -1,0 +1,344 @@
+import { fireEvent, screen, within } from '@testing-library/react'
+import { beforeEach, describe, expect, test } from 'vitest'
+
+import type { FactsDraft } from '../api/client'
+import { FakeApi, importedFacts, importedJob, importedProject, refusal } from '../test/fakeApi'
+import { renderScreen } from '../test/renderScreen'
+import { Review } from './welcome/Review'
+
+let api: FakeApi
+
+beforeEach(() => {
+  api = new FakeApi()
+})
+
+const field = (name: string | RegExp) => screen.getByRole<HTMLInputElement>('textbox', { name })
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
+/** A month has no role of its own; nor can it be typed outside a browser. */
+const month = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
+const pick = (label: string, value: string) =>
+  fireEvent.change(month(label), { target: { value } })
+const step = () => screen.getByRole('heading', { level: 2 }).textContent
+
+/** The review of something a model read. */
+function review(draft: Partial<FactsDraft> = {}) {
+  const start: FactsDraft = { facts: importedFacts(), doubts: [], ...draft }
+  const { user, ...screen } = renderScreen('/review', [
+    { path: '/review', element: <Review start={start} /> },
+  ])
+  const next = async (times = 1) => {
+    for (let i = 0; i < times; i++) await user.click(button('Next'))
+  }
+  return { user, next, ...screen }
+}
+
+describe('a resume written by hand', () => {
+  test('is written in steps, and stored whole at the end', async () => {
+    const { user, currentAddress } = renderScreen('/welcome')
+
+    expect(step()).toBe('Profile')
+    await user.type(field('Full name'), 'Ada Example')
+    await user.type(field('Headline'), 'Backend developer')
+    await user.type(field('Location'), 'Lima, Peru')
+    await user.type(field('Email'), 'ada@example.com')
+    await user.selectOptions(screen.getByLabelText('Language you write it in'), 'English')
+    await user.click(button('Next'))
+
+    expect(step()).toBe('Experience')
+    await user.click(button('Add a job'))
+    await user.type(field('Role'), 'Developer')
+    await user.type(field('Company'), 'Acme')
+    pick('Start', '2021-03')
+    await user.click(screen.getByRole('checkbox', { name: 'I work here now' }))
+    await user.click(button('Add a bullet'))
+    await user.type(field('Bullet 1'), 'Built the billing service.')
+    await user.click(button('Next'))
+
+    expect(step()).toBe('Projects')
+    await user.click(button('Next'))
+    expect(step()).toBe('Education')
+    await user.click(button('Next'))
+    expect(step()).toBe('Skills')
+    await user.click(button('Add a group'))
+    await user.type(field('Title of group 1'), 'Languages')
+    await user.type(field('Skills of group 1'), 'Python, Go')
+    await user.click(button('Next'))
+    expect(step()).toBe('Certifications')
+    expect(api.saves).toEqual([])
+    await user.click(button('Save my resume'))
+
+    expect(api.saves).toEqual([
+      {
+        request: 'POST /api/facts/import/confirm',
+        body: {
+          profile: {
+            full_name: 'Ada Example',
+            headline: 'Backend developer',
+            location: 'Lima, Peru',
+            email: 'ada@example.com',
+            phone: null,
+            links: [],
+            facts_language: 'en',
+            summary: null,
+          },
+          experiences: [
+            {
+              role: 'Developer',
+              company: 'Acme',
+              location: null,
+              start_date: '2021-03',
+              end_date: null,
+              stack: [],
+              bullets: ['Built the billing service.'],
+            },
+          ],
+          projects: [],
+          education: [],
+          skills: [
+            { category: 'Languages', name: 'Python' },
+            { category: 'Languages', name: 'Go' },
+          ],
+          certifications: [],
+        },
+      },
+    ])
+    // Nothing is left to save, so it does not ask.
+    expect(currentAddress()).toBe('/')
+  })
+
+  test('does not go on without what a step needs', async () => {
+    const { user } = renderScreen('/welcome')
+
+    await user.click(button('Next'))
+
+    expect(step()).toBe('Profile')
+  })
+
+  test('asks before leaving only once something is written', async () => {
+    const { user, currentAddress } = renderScreen('/welcome')
+    const postings = () => screen.getByRole('link', { name: 'Postings' })
+
+    await user.type(field('Full name'), 'Ada')
+    await user.click(postings())
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    await user.click(button('Keep editing'))
+    await user.clear(field('Full name'))
+    await user.click(postings())
+
+    expect(currentAddress()).toBe('/')
+  })
+})
+
+describe('a resume that was imported', () => {
+  test('comes filled in, with what it does not say left to fill', async () => {
+    const job = importedJob({
+      company: 'Globex',
+      dates: '2019 – 2021',
+      start_date: '',
+      bullets: ['Kept the tools running.'],
+    })
+    const { next } = review({ facts: importedFacts({ experiences: [job] }) })
+
+    expect(field('Full name').value).toBe('Ada Example')
+    await next()
+
+    expect(field('Company').value).toBe('Globex')
+    expect(field('Bullet 1').value).toBe('Kept the tools running.')
+    expect(screen.getByText('Dates as written: 2019 – 2021')).toBeDefined()
+    expect(month('Start').value).toBe('')
+    expect(screen.getByRole('checkbox', { name: 'I work here now' })).toHaveProperty(
+      'checked',
+      false,
+    )
+    // Both months have to be filled in.
+    await next()
+    expect(step()).toBe('Experience')
+    pick('Start', '2019-01')
+    pick('End', '2021-02')
+    await next()
+    expect(step()).toBe('Projects')
+  })
+
+  test('is stored as it came if nothing has to change', async () => {
+    const { user, next } = review({
+      facts: importedFacts({ projects: [importedProject({ name: 'Radar' })] }),
+    })
+
+    await next(5)
+    await user.click(button('Save my resume'))
+
+    const body = api.saves[0]?.body as { experiences: object[]; projects: object[] }
+    // Without what was only for the review.
+    expect(body.experiences).toEqual([
+      {
+        role: 'Developer',
+        company: 'Acme',
+        location: null,
+        start_date: '2021-03',
+        end_date: null,
+        stack: ['Python'],
+        bullets: ['Built the billing service.'],
+      },
+    ])
+    expect(body.projects).toEqual([
+      { name: 'Radar', kind: null, repo_url: null, live_url: null, stack: [], bullets: [] },
+    ])
+  })
+
+  test('shows what the model asks about each job', async () => {
+    const experiences = [
+      importedJob({ company: 'Acme', questions: ['How many clients use it?'] }),
+      importedJob({ company: 'Globex' }),
+    ]
+    const { next } = review({ facts: importedFacts({ experiences }) })
+    await next()
+
+    const [acme, globex] = screen.getAllByRole('group', { name: /^Job \d$/ })
+
+    expect(within(acme!).getByText('How many clients use it?')).toBeDefined()
+    expect(within(globex!).queryByText(/stronger/)).toBeNull()
+  })
+
+  test('marks what may not come from the user, until it is changed', async () => {
+    const message = '40: not in what you wrote.'
+    const { user, next } = review({
+      facts: importedFacts({ experiences: [importedJob({ bullets: ['Cut costs by 40%.'] })] }),
+      doubts: [{ text: 'Cut costs by 40%.', message }],
+    })
+    await next()
+    const bullet = field('Bullet 1')
+
+    expect(screen.getByText(message)).toBeDefined()
+    expect(bullet.getAttribute('aria-describedby')).toBe(screen.getByText(message).id)
+    await user.clear(bullet)
+    await user.type(bullet, 'Cut costs.')
+
+    expect(screen.queryByText(message)).toBeNull()
+  })
+
+  test('marks a technology in its list, and a company in its field', async () => {
+    const { user, next } = review({
+      facts: importedFacts({ experiences: [importedJob({ stack: ['Python', 'Docker'] })] }),
+      doubts: [
+        { text: 'Docker', message: 'Docker: not in the PDF.' },
+        { text: 'Acme', message: 'Acme: not in the PDF.' },
+      ],
+    })
+    await next()
+
+    expect(screen.getByText('Acme: not in the PDF.')).toBeDefined()
+    expect(screen.getByText('Docker: not in the PDF.')).toBeDefined()
+    await user.clear(field(/^Technologies/))
+    await user.type(field(/^Technologies/), 'Python')
+
+    expect(screen.queryByText('Docker: not in the PDF.')).toBeNull()
+  })
+
+  test('can be saved with a mark: the user knows better', async () => {
+    const { user, next, currentAddress } = review({
+      doubts: [{ text: 'Acme', message: 'Acme: not in the PDF.' }],
+    })
+
+    await next(5)
+    await user.click(button('Save my resume'))
+
+    expect(currentAddress()).toBe('/')
+  })
+
+  test('is asked about before leaving, although nothing was changed', async () => {
+    const { user } = review()
+
+    await user.click(screen.getByRole('link', { name: 'Postings' }))
+
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+  })
+})
+
+describe('the steps', () => {
+  test('keep what was written when going back', async () => {
+    const { user, next } = review()
+
+    await user.clear(field('Full name'))
+    await user.type(field('Full name'), 'Ada Lovelace')
+    await next()
+    await user.click(button('Back'))
+
+    expect(step()).toBe('Profile')
+    expect(field('Full name').value).toBe('Ada Lovelace')
+  })
+
+  test('say which one it is, and the first has none before', async () => {
+    const { next } = review()
+
+    expect(screen.getByText('Step 1 of 6')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+    await next()
+
+    expect(screen.getByText('Step 2 of 6')).toBeDefined()
+    // Whoever uses a keyboard or a screen reader starts at the new step.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }))
+  })
+
+  test('need a job or a project to go on', async () => {
+    const { user, next } = review()
+    const message = 'Add a job or a project: a resume needs something you did.'
+    await next()
+    await user.click(button('Remove job 1'))
+    await next()
+
+    expect(step()).toBe('Projects')
+    expect(screen.queryByRole('alert')).toBeNull()
+    await next()
+    expect(step()).toBe('Projects')
+    expect(screen.getByRole('alert').textContent).toBe(message)
+    await user.click(button('Add a project'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.type(field('Name'), 'Radar')
+    await next()
+
+    expect(step()).toBe('Education')
+  })
+})
+
+describe('when it cannot be saved', () => {
+  const wrong = refusal(
+    { loc: ['body', 'experiences', 1, 'role'], type: 'string_too_short', msg: 'too short' },
+    { loc: ['body', 'profile', 'email'], type: 'string_pattern_mismatch', msg: 'no match' },
+  )
+
+  test('it leads to the steps with something to change, and to the field', async () => {
+    const experiences = [importedJob(), importedJob({ company: 'Globex' })]
+    const { user, next } = review({ facts: importedFacts({ experiences }) })
+    api.beforeSaving = () => wrong
+    await next(5)
+    await user.click(button('Save my resume'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Not saved. Fields to change: 2')
+    expect(button('Profile (1)')).toBeDefined()
+    await user.click(button('Experience (1)'))
+
+    expect(step()).toBe('Experience')
+    const [first, second] = screen.getAllByRole('textbox', { name: 'Role' })
+    expect(first!.getAttribute('aria-invalid')).toBeNull()
+    expect(second!.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByText('Required')).toBeDefined()
+    await user.type(second!, ' lead')
+    expect(screen.queryByText('Required')).toBeNull()
+  })
+
+  test('it says why, and keeps everything', async () => {
+    const { user, next, currentAddress } = review()
+    const detail = 'you already have a resume: edit it instead'
+    api.beforeSaving = () => ({ status: 409, body: { detail } })
+    await next(5)
+    await user.click(button('Save my resume'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Not saved. You already have a resume: edit it instead',
+    )
+    expect(currentAddress()).toBe('/review')
+    api.beforeSaving = () => {}
+    await user.click(button('Save my resume'))
+    expect(currentAddress()).toBe('/')
+  })
+})

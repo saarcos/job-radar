@@ -222,6 +222,16 @@ def test_a_text_is_in_doubt_once():
     assert in_pdf(draft(stack=("Docker",), skills=("Docker",)), "") == ["Docker"]
 
 
+def test_a_doubt_about_a_name_says_which():
+    # The screen shows the skills of a group in one field.
+    doubts = not_as_in_the_pdf(draft("Led it.", skills=("Docker",)), "")
+
+    assert [astuple(doubt) for doubt in doubts] == [
+        ("Led it.", "The PDF does not say it like this."),
+        ("Docker", "Docker: not in the PDF."),
+    ]
+
+
 # Against what the user typed
 
 

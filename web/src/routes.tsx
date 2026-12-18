@@ -11,6 +11,7 @@ import { SkillsForm } from './pages/facts/SkillsForm'
 import { JobDetail, NoJobOpen } from './pages/JobDetail'
 import { Jobs } from './pages/Jobs'
 import { ResumeVersion } from './pages/ResumeVersion'
+import { Welcome } from './pages/Welcome'
 
 // Apart from main.tsx so that the tests can mount the same routes. The open
 // posting is inside the list's route: going from one to the next keeps the
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
   },
   { path: '/applications', Component: Applications },
   { path: '/resume-versions/:id', Component: ResumeVersion },
+  { path: '/welcome', Component: Welcome },
   {
     path: '/resume',
     Component: Facts,

@@ -112,7 +112,7 @@ export function DraftForm<Stored, Draft, Body, Saved extends Stored>({
 }
 
 /** The errors with a field are next to it; here, how many, and the others. */
-function explain(error: Error): string {
+export function explain(error: Error): string {
   const problems = error instanceof ApiError ? error.problems : []
   if (problems.length === 0) return messageOf(error)
   const whole = problems.filter(({ field }) => field === '')
@@ -121,7 +121,7 @@ function explain(error: Error): string {
 }
 
 /** Holds back whoever leaves with unsaved changes until they choose. */
-function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
+export function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       unsaved && formAt(currentLocation) !== formAt(nextLocation),
