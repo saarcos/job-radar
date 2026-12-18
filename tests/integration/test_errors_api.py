@@ -26,6 +26,14 @@ PROFILE = {
     "facts_language": "en",
     "summary": None,
 }
+PROJECT = {
+    "name": "Radar",
+    "kind": None,
+    "repo_url": None,
+    "live_url": None,
+    "stack": [],
+    "bullets": [],
+}
 
 
 def add_posting(session: Session) -> int:
@@ -86,6 +94,7 @@ def test_a_malformed_body_is_logged_without_what_was_sent(client, caplog):
 def test_a_model_that_fails_is_logged_with_the_original_cause(client, session, caplog):
     posting = add_posting(session)
     client.put("/api/profile", json=PROFILE)
+    client.post("/api/projects", json=PROJECT)
     failure = LLMError("could not reach the model")
     failure.__cause__ = TimeoutError("no answer in 60 s")
     app.dependency_overrides[llm_client] = lambda: FakeLLMClient(error=failure)

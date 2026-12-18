@@ -40,17 +40,15 @@ def resume_renderer() -> ResumeRenderer:
 Renderer = Annotated[ResumeRenderer, Depends(resume_renderer)]
 
 
-def llm_client(settings: Annotated[Settings, Depends(get_settings)]) -> LLMClient:
+AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
+def llm_client(settings: AppSettings) -> LLMClient:
     """The adapter of LLM_MODEL's provider. A missing key fails on the first call."""
+    key = settings.llm_key.get_secret_value() if settings.llm_key else None
     if settings.llm_provider == "openai":
-        key = settings.openai_api_key
-        return OpenAIClient(
-            key.get_secret_value() if key else None, settings.llm_model_name
-        )
-    key = settings.anthropic_api_key
-    return AnthropicClient(
-        key.get_secret_value() if key else None, settings.llm_model_name
-    )
+        return OpenAIClient(key, settings.llm_model_name)
+    return AnthropicClient(key, settings.llm_model_name)
 
 
 Model = Annotated[LLMClient, Depends(llm_client)]

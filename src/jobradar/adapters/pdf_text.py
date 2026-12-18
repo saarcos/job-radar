@@ -33,7 +33,7 @@ def read_pdf(data: bytes) -> str:
         raise UnreadablePdfError("it is not a PDF, or it is damaged") from error
     text = "\n".join(pages).strip()
     if not text:
-        raise UnreadablePdfError("it has no text: it is probably a scan")
+        raise UnreadablePdfError("it has no text, so it is probably a scan")
     return "\n".join([text, "", "Links:", *links]) if links else text
 
 

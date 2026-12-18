@@ -33,7 +33,8 @@ class PdfResponse(Response):
     responses={
         status.HTTP_404_NOT_FOUND: {"description": "No such posting"},
         status.HTTP_409_CONFLICT: {
-            "description": "There is no profile, or the posting has no description"
+            "description": "There is no profile, neither a job nor a project,"
+            " or the posting has no description"
         },
         status.HTTP_502_BAD_GATEWAY: {"description": "The model gave no answer"},
     },

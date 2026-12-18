@@ -13,5 +13,9 @@ class ConflictError(Exception):
     """What the caller asked for does not fit the current state."""
 
 
+class UnusableInputError(Exception):
+    """What the user sent has nothing a resume can be made from."""
+
+
 class InvalidProfileError(Exception):
     """The search profile refers to something that does not exist."""

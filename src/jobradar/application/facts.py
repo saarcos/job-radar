@@ -57,9 +57,50 @@ PROJECTS = Section("project", ProjectRow, to_project, ProjectBulletRow)
 EDUCATION = Section("education", EducationRow, to_education)
 CERTIFICATIONS = Section("certification", CertificationRow, to_certification)
 
+# By their name in a FactsBundle.
+_SECTIONS: dict[str, Section[Any, Any]] = {
+    "experiences": EXPERIENCES,
+    "projects": PROJECTS,
+    "education": EDUCATION,
+    "certifications": CERTIFICATIONS,
+}
+
 
 def get_facts(session: Session) -> FactsBundle:
     return load_facts(session)
+
+
+def refuse_if_there_are_facts(session: Session) -> None:
+    """Make sure that nothing the user wrote can be replaced.
+
+    Raises:
+        ConflictError: There is a fact already.
+    """
+    if load_facts(session) != FactsBundle(None, (), (), (), (), ()):
+        raise ConflictError("you already have a resume: edit it instead")
+
+
+def save_first_facts(session: Session, values: Mapping[str, Any]) -> FactsBundle:
+    """Store the whole resume of a user who has none, and commit.
+
+    Args:
+        values: The profile, the skills and the items of each section, each one
+            as save_profile, save_skills and add_item take it.
+
+    Raises:
+        ConflictError: There is a fact already.
+    """
+    refuse_if_there_are_facts(session)
+    store_profile(session, values["profile"])
+    replace_skills(session, values["skills"])
+    for name, section in _SECTIONS.items():
+        for place, item in enumerate(values[name]):
+            row = section.table(sort_order=place)
+            _write(section, row, item)
+            session.add(row)
+    facts = load_facts(session)
+    session.commit()
+    return facts
 
 
 def save_profile(session: Session, values: Mapping[str, Any]) -> Profile:

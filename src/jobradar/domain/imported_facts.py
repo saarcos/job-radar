@@ -7,7 +7,7 @@ later: here is where the draft is compared with what it came from.
 
 import re
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -50,7 +50,11 @@ class ImportedProfile(BaseModel):
 
 
 class ImportedExperience(BaseModel):
-    """A job. Its dates come also as they were written, such as '2019 - 2021'."""
+    """A job.
+
+    Its dates come also as they were written, such as '2019 - 2021'. The
+    questions are for the user: what would make its bullets stronger.
+    """
 
     role: str
     company: str
@@ -61,6 +65,7 @@ class ImportedExperience(BaseModel):
     current: bool
     stack: list[str]
     bullets: list[str]
+    questions: list[str]
 
 
 class ImportedProject(BaseModel):
@@ -70,6 +75,7 @@ class ImportedProject(BaseModel):
     live_url: str
     stack: list[str]
     bullets: list[str]
+    questions: list[str]
 
 
 class ImportedEducation(BaseModel):
@@ -109,7 +115,7 @@ class Doubt:
     """Something in the draft that may not come from the user.
 
     Attributes:
-        text: The summary, bullet, technology or skill, as the draft has it.
+        text: The text in doubt, as the draft has it.
         message: What is wrong with it.
     """
 
@@ -124,24 +130,28 @@ def not_as_in_the_pdf(facts: ImportedFacts, pdf_text: str) -> list[Doubt]:
     dashes make no difference.
     """
     whole = _squeezed(pdf_text)
+
+    def about_statement(text: str) -> str | None:
+        if _squeezed(text) in whole:
+            return None
+        return "The PDF does not say it like this."
+
+    def about_name(text: str) -> str | None:
+        return None if _names(pdf_text, text) else "It is not in the PDF."
+
     return _doubts(
-        facts,
-        lambda statement: (
-            None
-            if _squeezed(statement) in whole
-            else "The PDF does not say it like this."
-        ),
-        lambda name: None if _names(pdf_text, name) else "It is not in the PDF.",
+        (about_statement, (*_statements(facts), *_titles(facts))),
+        (about_name, (*_proper_names(facts), *_stacks_and_skills(facts))),
     )
 
 
 def not_in_what_was_typed(
     facts: ImportedFacts, text: str, vocabulary: TechVocabulary
 ) -> list[Doubt]:
-    """The numbers and technologies that the user did not write.
+    """The numbers, the technologies and the names that the user did not write.
 
-    They wrote in a hurry and the model words it better, so only what cannot be
-    a matter of wording is compared.
+    They wrote in a hurry and the model words it better, so what can be a matter
+    of wording, as a role, is not compared.
     """
     language = facts.profile.facts_language
     numbers = numbers_in(text, language)
@@ -152,37 +162,62 @@ def not_in_what_was_typed(
             technologies |= vocabulary.named_by(name)
     technologies = vocabulary.implied(technologies)
 
-    def statement_doubt(statement: str) -> str | None:
-        new = [
-            str(number) for number in sorted(numbers_in(statement, language) - numbers)
-        ]
+    def about_statement(statement: str) -> str | None:
+        new = sorted(numbers_in(statement, language) - numbers)
         unknown = vocabulary.find(statement) - technologies
-        new += sorted(vocabulary.name(key) for key in unknown)
-        return f"{', '.join(new)}: not in what you wrote." if new else None
+        missing = [*map(str, new), *sorted(map(vocabulary.name, unknown))]
+        return f"{', '.join(missing)}: not in what you wrote." if missing else None
 
-    def name_doubt(name: str) -> str | None:
-        if _names(text, name) or vocabulary.named_by(name) & technologies:
-            return None
-        return f"{name}: not in what you wrote."
+    def about_name(name: str) -> str | None:
+        return None if _names(text, name) else f"{name}: not in what you wrote."
 
-    return _doubts(facts, statement_doubt, name_doubt)
+    def about_technology(name: str) -> str | None:
+        return None if vocabulary.named_by(name) & technologies else about_name(name)
+
+    return _doubts(
+        (about_statement, _statements(facts)),
+        (about_name, _proper_names(facts)),
+        (about_technology, _stacks_and_skills(facts)),
+    )
 
 
-type _Check = Callable[[str], str | None]
-
-
-def _doubts(facts: ImportedFacts, statement: _Check, name: _Check) -> list[Doubt]:
-    """What each check says of the texts the validator will take as true."""
-    messages = {text: statement(text) for text in _statements(facts)}
-    messages |= {text: name(text) for text in _stacks_and_skills(facts)}
-    return [Doubt(text, message) for text, message in messages.items() if message]
+def _doubts(
+    *checks: tuple[Callable[[str], str | None], Iterable[str]],
+) -> list[Doubt]:
+    """What each check says of its texts, once each. One not stated is no doubt."""
+    messages = {
+        text: message
+        for about, texts in checks
+        for text in texts
+        if text and (message := about(text))
+    }
+    return [Doubt(text, message) for text, message in messages.items()]
 
 
 def _statements(facts: ImportedFacts) -> Iterator[str]:
-    if facts.profile.summary:
-        yield facts.profile.summary
+    yield facts.profile.summary
     for entry in _entries(facts):
         yield from entry.bullets
+
+
+def _titles(facts: ImportedFacts) -> Iterator[str]:
+    yield facts.profile.headline
+    for job in facts.experiences:
+        yield job.role
+    for degree in facts.education:
+        yield degree.degree
+
+
+def _proper_names(facts: ImportedFacts) -> Iterator[str]:
+    for job in facts.experiences:
+        yield job.company
+    for project in facts.projects:
+        yield project.name
+    for degree in facts.education:
+        yield degree.institution
+    for certification in facts.certifications:
+        yield certification.name
+        yield certification.issuer
 
 
 def _stacks_and_skills(facts: ImportedFacts) -> Iterator[str]:

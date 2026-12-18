@@ -294,6 +294,21 @@ def test_editing_the_facts_later_does_not_change_the_resume(
     assert "ada@example.com" in pdf_text(client, version)
 
 
+def test_without_a_job_or_a_project_no_resume_is_paid_for(
+    client: TestClient, session: Session
+):
+    client.put("/api/profile", json=PROFILE)
+    model = use(FakeLLMClient())
+
+    response = generate(client, add_posting(session))
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "add a job or a project to your resume before generating one"
+    )
+    assert model.calls == []
+
+
 def test_a_failed_call_is_recorded_and_saves_no_resume(
     client: TestClient, session: Session
 ):

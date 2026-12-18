@@ -32,7 +32,10 @@ def draft(
     stack: tuple[str, ...] = (),
     skills: tuple[str, ...] = (),
     project: tuple[str, ...] = (),
+    name: str = "",
+    role: str = "",
 ) -> ImportedFacts:
+    """A draft that says only this: what is left out is not stated."""
     return ImportedFacts(
         profile=ImportedProfile(
             full_name="Ada Example",
@@ -46,8 +49,8 @@ def draft(
         ),
         experiences=[
             ImportedExperience(
-                role="Developer",
-                company="Acme",
+                role=role,
+                company=name,
                 location="",
                 dates="",
                 start_date="",
@@ -55,21 +58,35 @@ def draft(
                 current=False,
                 stack=list(stack),
                 bullets=list(bullets),
+                questions=[],
             )
         ],
         projects=[
             ImportedProject(
-                name="Radar",
+                name=name,
                 kind="",
                 repo_url="",
                 live_url="",
                 stack=[],
                 bullets=list(project),
+                questions=[],
             )
         ],
-        education=[],
+        education=[
+            ImportedEducation(
+                degree=role,
+                institution=name,
+                location="",
+                dates="",
+                graduation_date="",
+            )
+        ],
         skills=[ImportedSkill(category="Skills", name=name) for name in skills],
-        certifications=[],
+        certifications=[
+            ImportedCertification(
+                name=name, issuer=name, dates="", issued_date="", url=""
+            )
+        ],
     )
 
 
@@ -181,6 +198,13 @@ def test_a_summary_a_technology_or_a_skill_that_was_added_is_in_doubt():
     assert in_pdf(facts, "Developer.") == ["Senior developer.", "Docker", "AWS"]
 
 
+def test_a_company_or_a_role_that_is_not_in_the_pdf_is_in_doubt():
+    facts = draft(name="Globex", role="Tech Lead")
+
+    assert in_pdf(facts, "Acme, Developer") == ["Tech Lead", "Globex"]
+    assert in_pdf(facts, "Globex, Tech\nLead") == []
+
+
 @pytest.mark.parametrize(
     ("name", "text"),
     [
@@ -238,3 +262,11 @@ def test_a_name_that_is_also_a_word_can_be_typed_in_lowercase():
     facts = draft("Wrote a service in Go.", stack=("Go",))
 
     assert typed(facts, "wrote a service in go") == []
+
+
+def test_a_company_that_was_not_typed_is_in_doubt_but_a_role_is_worded():
+    facts = draft(name="Globex", role="Backend Developer")
+
+    assert typed(facts, "backend dev at acme") == [
+        ("Globex", "Globex: not in what you wrote.")
+    ]
