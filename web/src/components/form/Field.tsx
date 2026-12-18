@@ -22,7 +22,8 @@ type Props = {
   onChange: (value: string) => void
   /** It can be left empty. */
   optional?: boolean
-  hint?: string
+  /** What to say below it: read with it, by a screen reader too. */
+  hint?: React.ReactNode
 }
 
 export function TextField({ kind = 'text', ...props }: Props & { kind?: Kind }) {
@@ -161,9 +162,9 @@ function Field({
         'aria-describedby': about.join(' ') || undefined,
       })}
       {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-sm text-muted">
+        <div id={`${id}-hint`} className="mt-1 text-sm text-muted">
           {hint}
-        </p>
+        </div>
       )}
       {problem && (
         <p id={`${id}-problem`} className="mt-1 text-sm text-danger">

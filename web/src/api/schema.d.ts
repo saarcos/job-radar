@@ -574,7 +574,14 @@ export interface paths {
          *     Its pages are counted by laying it out. No model is called.
          */
         get: operations["read_resume_version_api_resume_versions__version_id__get"];
-        put?: never;
+        /**
+         * Edit Resume Version
+         * @description Replace what a generated resume says with what the user wrote.
+         *
+         *     It stays the same version, marked as edited, and is validated again. No
+         *     model is called.
+         */
+        put: operations["edit_resume_version_api_resume_versions__version_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -596,6 +603,13 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** AdaptedBulletIn */
+        AdaptedBulletIn: {
+            /** Source Id */
+            source_id: string;
+            /** Text */
+            text: string;
+        };
         /**
          * AdaptedEntry
          * @description A job or a project of the facts, with the bullets chosen for it.
@@ -605,6 +619,13 @@ export interface components {
             id: number;
             /** Bullets */
             bullets: components["schemas"]["AdaptedBullet"][];
+        };
+        /** AdaptedEntryIn */
+        AdaptedEntryIn: {
+            /** Id */
+            id: number;
+            /** Bullets */
+            bullets: components["schemas"]["AdaptedBulletIn"][];
         };
         /**
          * AdaptedResume
@@ -1060,6 +1081,26 @@ export interface components {
             bullets: string[];
         };
         /**
+         * ResumeContentIn
+         * @description What a resume adapted to a posting says, as the user edited it.
+         *
+         *     The shape of AdaptedResume, with no text left empty but the summary.
+         */
+        ResumeContentIn: {
+            /** Headline */
+            headline: string;
+            /** Summary */
+            summary: string;
+            /** Experiences */
+            experiences: components["schemas"]["AdaptedEntryIn"][];
+            /** Projects */
+            projects: components["schemas"]["AdaptedEntryIn"][];
+            /** Skills Highlighted */
+            skills_highlighted: number[];
+            /** Translations */
+            translations: components["schemas"]["TranslationIn"][];
+        };
+        /**
          * ResumeIn
          * @description What resume to get for a posting.
          */
@@ -1375,6 +1416,13 @@ export interface components {
          *     is not.
          */
         Translation: {
+            /** Original */
+            original: string;
+            /** Translation */
+            translation: string;
+        };
+        /** TranslationIn */
+        TranslationIn: {
             /** Original */
             original: string;
             /** Translation */
@@ -2451,6 +2499,48 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeVersionDetailOut"];
+                };
+            };
+            /** @description No such version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_resume_version_api_resume_versions__version_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeContentIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

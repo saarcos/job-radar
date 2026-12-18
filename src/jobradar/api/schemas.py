@@ -273,22 +273,23 @@ MonthText = Annotated[
 ]
 
 
-class _FactIn(BaseModel):
-    """A fact to store. No field has a default, not even those that can be null.
+class _WholeIn(BaseModel):
+    """Something stored whole. No field has a default, not even those that can
+    be null.
 
-    Saving replaces the fact whole, so a field left out would erase what the
+    Saving replaces what there was, so a field left out would erase what the
     user wrote. It is a 422 instead.
     """
 
     model_config = ConfigDict(extra="forbid")
 
 
-class LinkIn(_FactIn):
+class LinkIn(_WholeIn):
     label: Word
     url: Url
 
 
-class ProfileIn(_FactIn):
+class ProfileIn(_WholeIn):
     full_name: Word
     headline: Word
     location: Word
@@ -299,7 +300,7 @@ class ProfileIn(_FactIn):
     summary: Word | None
 
 
-class ExperienceIn(_FactIn):
+class ExperienceIn(_WholeIn):
     role: Word
     company: Word
     location: Word | None
@@ -315,7 +316,7 @@ class ExperienceIn(_FactIn):
         return self
 
 
-class ProjectIn(_FactIn):
+class ProjectIn(_WholeIn):
     name: Word
     kind: Word | None
     repo_url: Url | None
@@ -324,23 +325,53 @@ class ProjectIn(_FactIn):
     bullets: list[Word]
 
 
-class EducationIn(_FactIn):
+class EducationIn(_WholeIn):
     degree: Word
     institution: Word
     location: Word | None
     graduation_date: MonthText | None
 
 
-class SkillIn(_FactIn):
+class SkillIn(_WholeIn):
     category: Word
     name: Word
 
 
-class CertificationIn(_FactIn):
+class CertificationIn(_WholeIn):
     name: Word
     issuer: Word
     issued_date: MonthText | None
     url: Url | None
+
+
+class AdaptedBulletIn(_WholeIn):
+    source_id: str
+    text: Word
+
+
+class AdaptedEntryIn(_WholeIn):
+    id: int
+    bullets: list[AdaptedBulletIn]
+
+
+class TranslationIn(_WholeIn):
+    original: str
+    translation: Word
+
+
+class ResumeContentIn(_WholeIn):
+    """What a resume adapted to a posting says, as the user edited it.
+
+    The shape of AdaptedResume, with no text left empty but the summary.
+    """
+
+    headline: Word
+    # '' for none.
+    summary: Annotated[str, StringConstraints(strip_whitespace=True)]
+    experiences: list[AdaptedEntryIn]
+    projects: list[AdaptedEntryIn]
+    skills_highlighted: list[int]
+    translations: list[TranslationIn]
 
 
 # Once each, in the order of the sightings: best source first.

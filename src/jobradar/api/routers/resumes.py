@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response, status
 
 from jobradar.api.dependencies import DbSession, Model, Renderer
 from jobradar.api.schemas import (
+    ResumeContentIn,
     ResumeIn,
     ResumeOut,
     ResumeVersionDetailOut,
@@ -13,10 +14,12 @@ from jobradar.application.generate_resume import generate_resume
 from jobradar.application.resumes import (
     ResumePdf,
     base_resume,
+    edit_version,
     list_versions,
     read_version,
     version_resume,
 )
+from jobradar.domain.adaptation import AdaptedResume
 
 router = APIRouter(tags=["resumes"])
 
@@ -95,6 +98,24 @@ def read_resume_version(
     Its pages are counted by laying it out. No model is called.
     """
     return ResumeVersionDetailOut.of(read_version(session, renderer, version_id))
+
+
+@router.put(
+    "/resume-versions/{version_id}",
+    responses={status.HTTP_404_NOT_FOUND: {"description": "No such version"}},
+)
+def edit_resume_version(
+    session: DbSession, renderer: Renderer, version_id: int, body: ResumeContentIn
+) -> ResumeVersionDetailOut:
+    """Replace what a generated resume says with what the user wrote.
+
+    It stays the same version, marked as edited, and is validated again. No
+    model is called.
+    """
+    content = AdaptedResume.model_validate(body.model_dump())
+    return ResumeVersionDetailOut.of(
+        edit_version(session, renderer, version_id, content)
+    )
 
 
 def _download(resume: ResumePdf) -> PdfResponse:

@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 
 import type {
   Certification,
+  ContentIn,
   Education,
   Experience,
   Facts,
@@ -20,6 +21,7 @@ import type {
   SkillIn,
   SyncRun,
   SyncSummary,
+  Validation,
 } from '../api/client'
 
 const HOUR = 3_600_000
@@ -250,6 +252,8 @@ export class FakeApi {
   requests: string[] = []
   /** The resumes generated, in any order: the API lists them newest first. */
   versions: ResumeVersionDetail[] = []
+  /** What the API finds in a resume edited by hand: by default, nothing. */
+  checks: (content: ContentIn) => Validation = () => ({ ok: true, issues: [] })
   /**
    * What POST /api/jobs/{id}/resume answers; it is recorded in saves too. By
    * default, a new version, stored with the next id: 7 for the first one.
@@ -294,6 +298,11 @@ export class FakeApi {
     }
     const versionId = /^\/api\/resume-versions\/(\d+)$/.exec(url.pathname)?.[1]
     if (versionId && method === 'GET') return this.version(Number(versionId))
+    if (versionId && method === 'PUT') {
+      return this.save(method, url, init, (content: ContentIn) =>
+        this.edit(Number(versionId), content),
+      )
+    }
     const item = /^\/api\/(experiences|projects|education|certifications)(?:\/(\d+))?$/.exec(
       url.pathname,
     )
@@ -416,6 +425,19 @@ export class FakeApi {
   private version(id: number): Answer {
     const stored = this.versions.find((one) => one.id === id)
     return stored ? { body: stored } : { status: 404, body: { detail: `resume version ${id} not found` } }
+  }
+
+  private edit(id: number, content: ContentIn): Answer {
+    const stored = this.versions.find((one) => one.id === id)
+    if (!stored) return this.version(id)
+    const edited = {
+      ...stored,
+      content,
+      validation: this.checks(content),
+      edited_at: new Date().toISOString(),
+    }
+    this.versions = this.versions.map((one) => (one.id === id ? edited : one))
+    return { body: edited }
   }
 
   private async one(method: string, id: number, init?: RequestInit): Promise<Answer> {

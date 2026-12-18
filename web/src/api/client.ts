@@ -26,6 +26,7 @@ export type ResumeVersion = Schemas['ResumeVersionOut']
 export type ResumeVersionDetail = Schemas['ResumeVersionDetailOut']
 /** What a resume adapted to a posting says, as it prints. */
 export type Content = Schemas['AdaptedResume']
+export type ContentIn = Schemas['ResumeContentIn']
 export type AdaptedEntry = Schemas['AdaptedEntry']
 export type Validation = Schemas['ValidationOut']
 export type Issue = Schemas['Issue']
@@ -134,6 +135,9 @@ export const getVersions = (jobId: number) =>
 
 /** A resume adapted to a posting, whole: what it prints, the facts it came from, its pages. */
 export const getVersion = (id: number) => request<ResumeVersionDetail>(`/resume-versions/${id}`)
+
+export const putVersion = (id: number, body: ContentIn) =>
+  send<ResumeVersionDetail>('PUT', `/resume-versions/${id}`, body)
 
 export const getProfiles = () => request<SearchProfile[]>('/search-profiles')
 

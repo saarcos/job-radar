@@ -1,7 +1,7 @@
 """The user's resumes, as they are read and downloaded: the base one, with every
 fact, and those adapted to a posting."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
@@ -10,13 +10,15 @@ from jobradar.adapters.persistence.models import ResumeVersionRow
 from jobradar.adapters.persistence.repositories.facts import load_facts
 from jobradar.adapters.persistence.repositories.resume_versions import (
     get_version,
+    save_edit,
     versions_of,
 )
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.domain.adaptation import AdaptedResume, adapt, printed
 from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
-from jobradar.domain.validation import ValidationReport
+from jobradar.domain.tech_vocabulary import default_vocabulary
+from jobradar.domain.validation import ValidationReport, validate
 from jobradar.ports.renderer import ResumeRenderer
 
 _FACTS = TypeAdapter(FactsBundle)
@@ -87,11 +89,31 @@ def read_version(
     Raises:
         NotFoundError: No version has this id.
     """
+    return _whole(renderer, _version(session, version_id))
+
+
+def edit_version(
+    session: Session,
+    renderer: ResumeRenderer,
+    version_id: int,
+    content: AdaptedResume,
+) -> ResumeVersion:
+    """A generated resume, as the user edited it by hand.
+
+    Stored as it comes, in place of what there was: it is still the same
+    version. It is validated again against the facts it was generated from,
+    with the vocabulary there is now.
+
+    Raises:
+        NotFoundError: No version has this id.
+    """
     version = _version(session, version_id)
-    facts = stored_facts(version)
-    content = printed(facts, stored_content(version), version.language)
-    pages = renderer.pages(adapt(facts, content, version.language), version.language)
-    return ResumeVersion(version, facts, content, stored_report(version), pages)
+    report = validate(
+        content, stored_facts(version), version.language, default_vocabulary()
+    )
+    save_edit(session, version, content.model_dump(), asdict(report))
+    session.commit()
+    return _whole(renderer, version)
 
 
 def version_resume(
@@ -122,6 +144,13 @@ def stored_report(version: ResumeVersionRow) -> ValidationReport | None:
     if version.validation_json is None:
         return None
     return _REPORT.validate_python(version.validation_json)
+
+
+def _whole(renderer: ResumeRenderer, version: ResumeVersionRow) -> ResumeVersion:
+    facts = stored_facts(version)
+    content = printed(facts, stored_content(version), version.language)
+    pages = renderer.pages(adapt(facts, content, version.language), version.language)
+    return ResumeVersion(version, facts, content, stored_report(version), pages)
 
 
 def _version(session: Session, version_id: int) -> ResumeVersionRow:

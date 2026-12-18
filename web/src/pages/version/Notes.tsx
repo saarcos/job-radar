@@ -7,16 +7,16 @@ export const TITLES: Record<Issue['severity'], string> = {
   warning: 'Worth a look',
 }
 
-type Props = {
-  /** As the validator names it: 'headline', 'exp:12', 'project:2'... */
-  field: string
-  review: Review
-  /** A bullet left out of the resume, and not one in it. */
-  left?: boolean
-}
+/** Something said of a field of the resume. */
+export type Note = { text: string; danger: boolean }
 
-/** What the validator found in a field, and how it changed since the version before. */
-export function Notes({ field, review, left = false }: Props) {
+/**
+ * What the validator found in a field, and how it changed since the version before.
+ *
+ * @param field As the validator names it: 'headline', 'exp:12', 'project:2'...
+ * @param left A bullet left out of the resume, and not one in it.
+ */
+export function notesOf(field: string, review: Review, left = false): Note[] {
   const { changes } = review
   const notes = (review.issues.get(field) ?? []).map((issue) => ({
     text: `${TITLES[issue.severity]}: ${issue.message}`,
@@ -30,9 +30,12 @@ export function Notes({ field, review, left = false }: Props) {
   }
   const before = left ? undefined : changes?.before.get(field)
   if (before !== undefined) notes.push({ text: `Before: ${before}`, danger: false })
+  return notes
+}
 
+/** The notes of a field, a paragraph each: they are said of an item of a list. */
+export function Notes({ notes }: { notes: Note[] }) {
   if (notes.length === 0) return null
-  // Paragraphs and not a list: they are said of an item of a list.
   return (
     <div className="mt-1 space-y-0.5 text-sm">
       {notes.map(({ text, danger }) => (
@@ -41,5 +44,20 @@ export function Notes({ field, review, left = false }: Props) {
         </p>
       ))}
     </div>
+  )
+}
+
+/** What to say below a text of the resume: the user's own, and its notes. Nothing if neither. */
+export function below(original: string | null | undefined, notes: Note[]) {
+  if (!original && notes.length === 0) return undefined
+  return (
+    <>
+      {original && (
+        <p>
+          <span className="font-medium">Original:</span> {original}
+        </p>
+      )}
+      <Notes notes={notes} />
+    </>
   )
 }

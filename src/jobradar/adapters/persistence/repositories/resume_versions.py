@@ -1,4 +1,6 @@
-from sqlalchemy import select
+from typing import Any
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import ResumeVersionRow
@@ -33,3 +35,16 @@ def versions_of(session: Session, job_posting_id: int) -> list[ResumeVersionRow]
         .order_by(ResumeVersionRow.id.desc())
     )
     return list(session.scalars(query))
+
+
+def save_edit(
+    session: Session,
+    version: ResumeVersionRow,
+    content_json: dict[str, Any],
+    validation_json: dict[str, Any],
+) -> None:
+    """Replace what a version says with what the user wrote, and mark it as edited."""
+    version.content_json = content_json
+    version.validation_json = validation_json
+    version.edited_at = func.now()
+    session.flush()

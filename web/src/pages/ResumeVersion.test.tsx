@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 
 import type { Content, Facts, Issue } from '../api/client'
-import { aboutUser, FakeApi, job, posting, project, version } from '../test/fakeApi'
+import { aboutUser, FakeApi, job, posting, project, refusal, version } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
@@ -50,6 +50,13 @@ const CONTENT: Content = {
   translations: [{ original: 'Desarrolladora', translation: 'Developer' }],
 }
 
+const issue = (severity: Issue['severity'], field: string, message: string): Issue => ({
+  severity,
+  code: 'code',
+  field,
+  message,
+})
+
 beforeEach(() => {
   api = new FakeApi()
   api.jobs = [
@@ -64,50 +71,69 @@ beforeEach(() => {
 })
 
 const region = (name: string) => screen.findByRole('region', { name })
-const texts = (list: HTMLElement) =>
-  within(list)
+const field = (name: string) => screen.findByRole<HTMLInputElement>('textbox', { name })
+
+/** A box, what it has, and what is said of it below: its original, its issues, how it changed. */
+function said(box: HTMLElement): string[] {
+  const about = (box.getAttribute('aria-describedby') ?? '').split(' ')
+  return [
+    (box as HTMLInputElement).value,
+    ...about.flatMap((id) => {
+      const element = document.getElementById(id)
+      const lines = [...(element?.querySelectorAll('p') ?? [])]
+      return lines.length > 0 ? lines.map((line) => line.textContent) : [element?.textContent ?? '']
+    }),
+  ]
+}
+
+/** The bullets of a job or a project in the resume, each as said() reads it. */
+const bulletsOf = (entry: HTMLElement) => within(entry).getAllByRole('textbox').map(said)
+
+/** The bullets of a job or a project left out, each with what is said of it. */
+const leftOut = (entry: HTMLElement) =>
+  within(within(entry).getByRole('list', { name: 'Left out' }))
     .getAllByRole('listitem')
-    .map((item) => item.textContent)
+    .map((item) => [...item.querySelectorAll('p')].map((line) => line.textContent))
+
+/** The Add button of a bullet left out. */
+const add = (entry: HTMLElement, text: string) => {
+  const item = within(within(entry).getByRole('list', { name: 'Left out' }))
+    .getByText(text)
+    .closest('li')
+  if (!item) throw new Error(`${text} is not left out`)
+  return within(item).getByRole('button', { name: 'Add' })
+}
 
 describe('a resume adapted to a posting', () => {
-  test('shows each bullet under its original, and what was left out', async () => {
+  test('shows each bullet over its original, and what was left out', async () => {
     renderScreen('/resume-versions/7')
 
     const acme = await region('Acme · Desarrolladora')
-    expect(texts(within(acme).getByRole('list', { name: 'In the resume' }))).toEqual([
-      'Original: Migré la base.Migrated the database.',
-      'Original: Diseñé la API.Designed the API.',
+    expect(bulletsOf(acme)).toEqual([
+      ['Migrated the database.', 'Original: Migré la base.'],
+      ['Designed the API.', 'Original: Diseñé la API.'],
     ])
-    expect(texts(within(acme).getByRole('list', { name: 'Left out' }))).toEqual(['Probé todo.'])
+    expect(leftOut(acme)).toEqual([['Probé todo.']])
     const initech = await region('Initech · Developer')
-    expect(within(initech).queryByRole('list', { name: 'In the resume' })).toBeNull()
-    expect(texts(within(initech).getByRole('list', { name: 'Left out' }))).toEqual([
-      'Atendí soporte.',
-    ])
+    expect(within(initech).queryByRole('textbox')).toBeNull()
+    expect(leftOut(initech)).toEqual([['Atendí soporte.']])
     // Only the chosen projects are printed.
     expect(await region('Blog')).toBeDefined()
     expect(screen.queryByRole('region', { name: 'Tienda' })).toBeNull()
   })
 
-  test('shows the headline, the summary and the translations next to the originals', async () => {
+  test('shows the headline, the summary and the translations over the originals', async () => {
     renderScreen('/resume-versions/7')
 
-    const headline = await region('Headline')
-    expect(headline.textContent).toContain('Original: Desarrolladora')
-    expect(headline.textContent).toContain('Backend Engineer')
-    expect((await region('Summary')).textContent).toContain('Original: Construyo APIs.')
-    const translations = await region('Translations')
-    expect(within(translations).getByRole('definition').textContent).toBe('Developer')
-    expect(within(translations).getByRole('term').textContent).toBe('Desarrolladora')
+    expect(said(await field('Headline'))).toEqual(['Backend Engineer', 'Original: Desarrolladora'])
+    expect(said(await field('Summary (optional)'))).toEqual([
+      'I build APIs.',
+      'Original: Construyo APIs.',
+    ])
+    expect((await field('Desarrolladora')).value).toBe('Developer')
   })
 
   test('shows each issue next to what it is about, and the others above', async () => {
-    const issue = (severity: Issue['severity'], field: string, message: string): Issue => ({
-      severity,
-      code: 'code',
-      field,
-      message,
-    })
     api.versions = [
       version({
         id: 7,
@@ -127,20 +153,21 @@ describe('a resume adapted to a posting', () => {
     ]
     renderScreen('/resume-versions/7')
 
-    expect((await region('Headline')).textContent).toContain(
+    expect(said(await field('Headline'))).toContain(
       'Worth a look: "Senior" is in no role nor in your headline.',
     )
     const acme = await region('Acme · Desarrolladora')
-    expect(texts(within(acme).getByRole('list', { name: 'In the resume' }))[1]).toContain(
+    expect(bulletsOf(acme)[1]).toContain(
       'It says what your facts do not: 40 is not in the original bullet.',
     )
-    expect(texts(within(acme).getByRole('list', { name: 'Left out' }))[0]).toContain(
+    expect(leftOut(acme)[0]).toContain(
       'Worth a look: This bullet belongs to another job; it is not printed.',
     )
-    expect((await region('Translations')).textContent).toContain(
+    expect(said(await field('Desarrolladora'))).toContain(
       'It says what your facts do not: Kotlin is not in "Desarrolladora".',
     )
-    expect(texts(screen.getByRole('list', { name: 'Worth a look' }))).toEqual([
+    const others = within(screen.getByRole('list', { name: 'Worth a look' }))
+    expect(others.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Skill 9: No skill of your facts has id 9; it is ignored.',
     ])
     expect(screen.queryByRole('list', { name: 'It says what your facts do not' })).toBeNull()
@@ -212,15 +239,13 @@ describe('compared with the version before', () => {
     renderScreen('/resume-versions/7')
 
     expect(await screen.findByText('Compared with the version of Dec 15, 2026.')).toBeDefined()
-    expect((await region('Headline')).textContent).toContain('Before: Backend Developer')
+    expect(said(await field('Headline'))).toContain('Before: Backend Developer')
     const acme = await region('Acme · Desarrolladora')
-    expect(texts(within(acme).getByRole('list', { name: 'In the resume' }))).toEqual([
-      'Original: Migré la base.Migrated the database.New since the previous version',
-      'Original: Diseñé la API.Designed the API.',
+    expect(bulletsOf(acme)).toEqual([
+      ['Migrated the database.', 'Original: Migré la base.', 'New since the previous version'],
+      ['Designed the API.', 'Original: Diseñé la API.'],
     ])
-    expect(texts(within(acme).getByRole('list', { name: 'Left out' }))).toEqual([
-      'Probé todo.In the previous version',
-    ])
+    expect(leftOut(acme)).toEqual([['Probé todo.', 'In the previous version']])
     expect((await region('Blog')).textContent).toContain('New since the previous version')
     expect(screen.getByText('No longer in it: Tienda.')).toBeDefined()
   })
@@ -236,6 +261,151 @@ describe('compared with the version before', () => {
       ),
     ).toBeDefined()
     expect(screen.queryByText(/Before:/)).toBeNull()
+  })
+})
+
+describe('edited by hand', () => {
+  const save = () => screen.getByRole('button', { name: 'Save' })
+
+  test('saves every text that was changed, all at once', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    const rewrite = async (box: HTMLElement, text: string) => {
+      await user.clear(box)
+      if (text) await user.type(box, text)
+    }
+
+    await rewrite(await field('Headline'), 'API Engineer')
+    await rewrite(await field('Summary (optional)'), '')
+    const acme = await region('Acme · Desarrolladora')
+    await rewrite(within(acme).getByRole('textbox', { name: 'Bullet 2' }), 'Designed the public API.')
+    await rewrite(await field('Desarrolladora'), 'Engineer')
+    await user.click(save())
+
+    expect((await screen.findByRole('status')).textContent).toBe('Saved')
+    expect(api.saves).toEqual([
+      {
+        request: 'PUT /api/resume-versions/7',
+        body: {
+          ...CONTENT,
+          headline: 'API Engineer',
+          summary: '',
+          experiences: [
+            {
+              id: 1,
+              bullets: [
+                { source_id: 'exp:2', text: 'Migrated the database.' },
+                { source_id: 'exp:1', text: 'Designed the public API.' },
+              ],
+            },
+            { id: 2, bullets: [] },
+          ],
+          translations: [{ original: 'Desarrolladora', translation: 'Engineer' }],
+        },
+      },
+    ])
+  })
+
+  test('moves and removes bullets, and adds back those left out as the user wrote them', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    const acme = await region('Acme · Desarrolladora')
+    const initech = await region('Initech · Developer')
+
+    await user.click(within(acme).getByRole('button', { name: 'Move bullet 2 up' }))
+    await user.click(within(acme).getByRole('button', { name: 'Remove bullet 2' }))
+    // Back with the others left out, in the order of the facts.
+    expect(leftOut(acme)).toEqual([['Migré la base.'], ['Probé todo.']])
+    await user.click(add(acme, 'Probé todo.'))
+    await user.click(add(initech, 'Atendí soporte.'))
+
+    expect(bulletsOf(acme).map(([text]) => text)).toEqual(['Designed the API.', 'Probé todo.'])
+    expect(leftOut(acme)).toEqual([['Migré la base.']])
+    expect(within(initech).queryByRole('list', { name: 'Left out' })).toBeNull()
+    // There is nothing to write a new one from.
+    expect(screen.queryByRole('button', { name: /^Add a/ })).toBeNull()
+    await user.click(save())
+    await screen.findByRole('status')
+    expect(api.saves[0]?.body).toMatchObject({
+      experiences: [
+        {
+          id: 1,
+          bullets: [
+            { source_id: 'exp:1', text: 'Designed the API.' },
+            { source_id: 'exp:3', text: 'Probé todo.' },
+          ],
+        },
+        { id: 2, bullets: [{ source_id: 'exp:4', text: 'Atendí soporte.' }] },
+      ],
+    })
+  })
+
+  test('shows what was found in what was saved', async () => {
+    api.checks = ({ headline }) => ({
+      ok: false,
+      issues: [issue('blocking', 'headline', `"${headline}" names Kotlin.`)],
+    })
+    const { user } = renderScreen('/resume-versions/7')
+
+    await user.type(await field('Headline'), ' with Kotlin')
+    await user.click(save())
+
+    await waitFor(async () =>
+      expect(said(await field('Headline'))).toContain(
+        'It says what your facts do not: "Backend Engineer with Kotlin" names Kotlin.',
+      ),
+    )
+    expect(screen.getByText(/; edited on /)).toBeDefined()
+  })
+
+  test('shows each error of a save next to its field', async () => {
+    api.beforeSaving = () =>
+      refusal({
+        loc: ['body', 'experiences', 0, 'bullets', 1, 'text'],
+        type: 'string_too_short',
+        msg: 'String should have at least 1 character',
+      })
+    const { user } = renderScreen('/resume-versions/7')
+    const acme = await region('Acme · Desarrolladora')
+    const second = within(acme).getByRole('textbox', { name: 'Bullet 2' })
+
+    await user.clear(second)
+    await user.type(second, ' ')
+    await user.click(save())
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Not saved. Fields to change: 1')
+    expect(said(second)).toContain('Required')
+    expect(said(within(acme).getByRole('textbox', { name: 'Bullet 1' }))).not.toContain('Required')
+  })
+
+  test('waits for the changes to be saved before downloading or regenerating', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    const pdf = () => screen.getByRole('link', { name: 'Download PDF' })
+    const regenerate = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Regenerate' })
+
+    await user.type(await field('Headline'), '!')
+
+    expect(screen.getByText('Save your changes first')).toBeDefined()
+    expect(pdf().getAttribute('aria-disabled')).toBe('true')
+    expect(pdf().getAttribute('href')).toBeNull()
+    expect(regenerate().disabled).toBe(true)
+
+    await user.click(save())
+
+    await screen.findByRole('status')
+    expect(screen.queryByText('Save your changes first')).toBeNull()
+    expect(pdf().getAttribute('href')).toBe('/api/resume-versions/7.pdf')
+    expect(regenerate().disabled).toBe(false)
+  })
+
+  test('asks before leaving with changes not saved', async () => {
+    const { user, currentAddress } = renderScreen('/resume-versions/7')
+
+    await user.type(await field('Headline'), '!')
+    await user.click(screen.getByRole('link', { name: 'Back to the posting' }))
+
+    expect((await screen.findByRole('alertdialog')).textContent).toContain(
+      'Your changes are not saved',
+    )
+    expect(currentAddress()).toBe('/resume-versions/7')
   })
 })
 

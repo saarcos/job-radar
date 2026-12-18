@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 
 import {
+  type ContentIn,
   type Filters,
   getFacts,
   getJob,
@@ -17,6 +18,7 @@ import {
   getVersions,
   postResume,
   postSync,
+  putVersion,
   type ResumeIn,
 } from './client'
 
@@ -71,6 +73,22 @@ export function useSaveFacts<Body, Saved>(save: (body: Body) => Promise<Saved>) 
   return useMutation({
     mutationFn: save,
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['facts'] }),
+  })
+}
+
+/**
+ * Save a resume edited by hand. What the API answers is the version as it is
+ * read, with its new checks and pages.
+ */
+export function useEditVersion(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ContentIn) => putVersion(id, body),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(['resume-version', id], saved)
+      // When it was edited.
+      return queryClient.invalidateQueries({ queryKey: ['resume-versions', saved.job_posting_id] })
+    },
   })
 }
 

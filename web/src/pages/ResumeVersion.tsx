@@ -6,7 +6,7 @@ import { Description } from '../components/Description'
 import { Header } from '../components/Header'
 import { day, LANGUAGES } from '../format'
 import { previousOf } from '../resume'
-import { Content } from './version/Content'
+import { ContentForm } from './version/ContentForm'
 
 /** A resume adapted to a posting, read next to the facts it came from and the posting. */
 export function ResumeVersion() {
@@ -49,8 +49,12 @@ function OpenVersion({ version }: { version: ResumeVersionDetail }) {
               {job.data ? `Resume for ${job.data.company}` : 'Resume'}
             </h2>
           </div>
-          <Actions version={version} />
-          <Content version={version} previous={previous.data} />
+          <p className="text-sm text-muted">{about(version)}</p>
+          <ContentForm
+            version={version}
+            previous={previous.data}
+            actions={(unsaved) => <Actions version={version} unsaved={unsaved} />}
+          />
         </div>
       </main>
       <aside
@@ -68,36 +72,46 @@ function OpenVersion({ version }: { version: ResumeVersionDetail }) {
   )
 }
 
-/** Who wrote it, its PDF, and writing it again. */
-function Actions({ version }: { version: ResumeVersionDetail }) {
+/** In which language, and who wrote it when. */
+function about(version: ResumeVersionDetail): string {
+  const edited = version.edited_at ? `; edited on ${day(version.edited_at)}` : ''
+  return `In ${LANGUAGES[version.language]}. Written by ${version.model ?? 'hand'} on ${day(version.created_at)}${edited}.`
+}
+
+type ActionsProps = { version: ResumeVersionDetail; unsaved: boolean }
+
+/**
+ * Its PDF, and writing it again. Both wait for the changes to be saved: the
+ * PDF is made from what is stored, and regenerating starts from it.
+ */
+function Actions({ version, unsaved }: ActionsProps) {
   const regenerate = useResume(version.job_posting_id)
   const navigate = useNavigate()
-  const edited = version.edited_at ? `; edited on ${day(version.edited_at)}` : ''
 
   return (
     <div className="space-y-2">
-      <p className="text-sm text-muted">
-        {`In ${LANGUAGES[version.language]}. Written by ${version.model ?? 'hand'} on ${day(version.created_at)}${edited}.`}
-      </p>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {unsaved && <p className="text-sm text-muted">Save your changes first</p>}
+        {/* A link cannot be disabled: without an address it goes nowhere. */}
         <a
-          href={`/api/resume-versions/${version.id}.pdf`}
-          download
-          className="rounded bg-scope px-4 py-2 font-medium text-white hover:bg-scope-light"
+          {...(unsaved
+            ? { role: 'link', 'aria-disabled': true }
+            : { href: `/api/resume-versions/${version.id}.pdf`, download: true })}
+          className="rounded bg-scope px-4 py-2 font-medium text-white not-aria-disabled:hover:bg-scope-light aria-disabled:opacity-60"
         >
           Download PDF
         </a>
         <p className="text-sm text-muted">{`${version.pages} ${version.pages === 1 ? 'page' : 'pages'}`}</p>
         <button
           type="button"
-          disabled={regenerate.isPending}
+          disabled={unsaved || regenerate.isPending}
           onClick={() =>
             regenerate.mutate(
               { language: version.language, regenerate: true },
               { onSuccess: ({ id }) => navigate(`/resume-versions/${id}`) },
             )
           }
-          className="ml-auto rounded border border-muted/50 px-4 py-2 font-medium hover:bg-pane disabled:opacity-60"
+          className="rounded border border-muted/50 px-4 py-2 font-medium hover:bg-pane disabled:opacity-60"
         >
           {regenerate.isPending ? 'Writing' : 'Regenerate'}
         </button>

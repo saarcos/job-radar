@@ -100,6 +100,17 @@ def pdf_text(client: TestClient, version: int) -> str:
     return "\n".join(page.extract_text() for page in pages)
 
 
+def answer_shape() -> dict[str, Any]:
+    return {
+        "headline": "Backend Developer",
+        "summary": "",
+        "experiences": [],
+        "projects": [],
+        "skills_highlighted": [],
+        "translations": [],
+    }
+
+
 def calls(session: Session) -> list[LLMCallRow]:
     return list(session.scalars(select(LLMCallRow).order_by(LLMCallRow.id)))
 
@@ -362,8 +373,92 @@ def test_a_version_comes_whole_as_it_prints(client: TestClient, session: Session
     assert body["pages"] == 1
 
 
+def edit(client: TestClient, version: int, content: dict[str, Any]):
+    return client.put(f"/api/resume-versions/{version}", json=content)
+
+
+def test_a_version_is_edited_by_hand(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    generated = generate(client, add_posting(session)).json()
+    content = client.get(f"/api/resume-versions/{generated['id']}").json()["content"]
+    content["headline"] = "API Developer"
+    content["experiences"][0]["bullets"][0]["text"] = "Designed the public API."
+
+    response = edit(client, generated["id"], content)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["content"] == content
+    assert body["edited_at"] is not None
+    for unchanged in ["created_at", "model", "prompt_version"]:
+        assert body[unchanged] == generated[unchanged]
+    assert client.get(f"/api/resume-versions/{generated['id']}").json() == body
+    assert "Designed the public API." in pdf_text(client, generated["id"])
+    assert len(versions(client, generated["job_posting_id"])) == 1
+
+
+def test_an_edited_version_is_validated_again(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client, bullet="Designed the API in 40 days.")))
+    generated = generate(client, add_posting(session)).json()
+    content = client.get(f"/api/resume-versions/{generated['id']}").json()["content"]
+    assert generated["validation"]["ok"] is False
+
+    content["experiences"][0]["bullets"][0]["text"] = "Designed the API."
+    fixed = edit(client, generated["id"], content).json()
+    content["headline"] = "Backend Developer with Kotlin"
+    broken = edit(client, generated["id"], content).json()
+
+    assert fixed["validation"] == {"ok": True, "issues": []}
+    assert [issue["code"] for issue in broken["validation"]["issues"]] == [
+        "undeclared_tech"
+    ]
+    stored = session.get(ResumeVersionRow, generated["id"])
+    assert stored is not None
+    session.refresh(stored)
+    assert stored.validation_json == {"issues": broken["validation"]["issues"]}
+
+
+@pytest.mark.parametrize(
+    ("change", "where"),
+    [
+        (lambda c: c["experiences"][0]["bullets"][0].update(text=" "), "text"),
+        (lambda c: c.update(headline=""), "headline"),
+        (lambda c: c.pop("translations"), "translations"),
+        (lambda c: c.update(notes="mine"), "notes"),
+    ],
+    ids=["empty bullet", "empty headline", "a field left out", "a field of more"],
+)
+def test_an_edit_is_the_whole_resume_with_no_empty_text(
+    client: TestClient, session: Session, change, where: str
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    generated = generate(client, add_posting(session)).json()
+    content = client.get(f"/api/resume-versions/{generated['id']}").json()["content"]
+    change(content)
+
+    response = edit(client, generated["id"], content)
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"][-1] == where
+
+
+def test_an_empty_summary_is_no_summary(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    generated = generate(client, add_posting(session)).json()
+    content = client.get(f"/api/resume-versions/{generated['id']}").json()["content"]
+
+    response = edit(client, generated["id"], {**content, "summary": ""})
+
+    assert response.status_code == 200, response.text
+
+
 def test_an_unknown_version_is_not_found(client: TestClient):
     assert client.get("/api/resume-versions/999.pdf").status_code == 404
+    assert edit(client, 999, answer_shape()).status_code == 404
     response = client.get("/api/resume-versions/999")
     # And not FastAPI's own 404, for a route that does not exist.
     assert response.status_code == 404
