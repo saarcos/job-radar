@@ -73,6 +73,8 @@ that you know what they read; **Regenerate** writes another version.
 couple of seconds more, because migrations run first: if the page does not load,
 try again. Interactive API docs: http://localhost:8000/docs.
 
+If something fails, the reason is in the API's log: `docker compose logs api`.
+
 On every start the `api` container runs `alembic upgrade head` and only then
 starts uvicorn. Postgres data lives in the named volume `jobradar_pgdata`:
 `docker compose down` keeps it, `docker compose down -v` deletes it.

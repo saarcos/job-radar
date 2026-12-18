@@ -209,21 +209,19 @@ dismissed posting with an application came back in the Dismissed tab. What was
 decided on the way is under B20 in `IMPLEMENTATION.md`. Checked on 2026-12-18 in
 the browser, against a copy of the dev database, with no model call.
 
+**Errors that leave a trace — done.** Not a block of the plan: a fix between B20
+and B16. `api/main.py` still turns every error into its status code for all the
+routers, now from one table, `STATUS_OF`, and logs the reason of each one, with
+the original cause when the model fails. A malformed body logs its fields, not
+their values. A database that is not available is a 503 that says so, and a bug
+answers a `detail` that points to the API's log, where its traceback is. Details
+under "Los errores" in §8 of `IMPLEMENTATION.md`. Checked on 2026-12-18 under
+uvicorn and in the browser, against a copy of the dev database that was broken
+and then dropped, with no model call.
+
 ## Next
 
-**Errors that leave a trace**, in a small PR of its own (decided on 2026-12-18).
-Use cases raise their own errors and `api/main.py` turns them into status codes,
-in one place for every router: that stays. What is missing, seen by making each
-one fail under uvicorn:
-
-- A 404, 409 or 502 leaves only the access line in the log, not the reason.
-  For an `LLMError` the original cause (`__cause__`) is lost: log it.
-- With the database down, the answer is a bare 500. Answer 503 and say so.
-- A bug answers `Internal Server Error` as plain text, so the screen can only say
-  "The API answered 500". Answer a `detail` that points to the API's log, where
-  the traceback already is.
-
-Then **B16 · PDF import**.
+**B16 · PDF import**.
 
 ## Pending
 
