@@ -363,7 +363,7 @@ job-radar/
 │   │   ├── persistence/{db,models,repositories/}.py
 │   │   └── render/{weasyprint_renderer.py, templates/resume.html.j2, templates/resume.css}
 │   ├── api/
-│   │   ├── main.py               # crea la app y monta los routers bajo /api
+│   │   ├── main.py               # crea la app, monta los routers bajo /api y traduce los errores
 │   │   ├── dependencies.py       # cablea adapters → routers; los routers no importan adapters/
 │   │   ├── schemas.py            # Pydantic de request/response
 │   │   ├── openapi.py            # escribe el contrato en web/openapi.json
@@ -985,7 +985,13 @@ La postulación de una oferta, con su historial, viene en `GET /api/jobs/{id}` (
 
 **En los facts no hay campos opcionales (B12):** lo que no tiene valor se manda como `null` o `[]`. Al revés que en los perfiles de búsqueda, donde lo omitido vuelve a su valor neutro: acá, olvidarse `bullets` borraría texto escrito a mano. Es un 422.
 
-**Los errores** salen de `application/errors.py` y `api/main.py` los traduce: `NotFoundError` 404, `ConflictError` 409, `InvalidProfileError` 422. El mensaje va en `detail`.
+**Los errores** salen de `application/errors.py` y `api/main.py` los traduce, en un solo lugar para todos los routers: `NotFoundError` 404, `ConflictError` 409, `InvalidProfileError` 422 y, de `ports/llm.py`, `LLMError` 502. Son filas de `STATUS_OF`: uno nuevo es una fila más. El mensaje va en `detail`.
+
+Todo lo que falla deja su motivo en el log, porque la línea de uvicorn solo trae el código:
+- **Los de `STATUS_OF`**: método, ruta y mensaje; si vienen de otro error, como cuando falla el modelo, también su traceback.
+- **Un cuerpo mal formado** (el 422 de FastAPI): qué campo y qué tiene, sin el valor, que puede ser un dato del usuario.
+- **La base** (`OperationalError`): 503. El motivo es el del driver, sin la consulta ni sus datos. Es la misma excepción si la base está caída, si rechaza la contraseña o si corta una consulta: por eso el mensaje dice que no está disponible, y no que no responde.
+- **Cualquier otro es un bug**: 500, con un `detail` que manda al log. El traceback lo escribe uvicorn, y ese sí puede traer los datos de la consulta que falló.
 
 ---
 
