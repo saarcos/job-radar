@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from jobradar.api.routers import (
+    applications,
     facts,
     health,
     jobs,
@@ -27,6 +28,7 @@ app.include_router(sync.router, prefix="/api")
 app.include_router(search_profiles.router, prefix="/api")
 app.include_router(facts.router, prefix="/api")
 app.include_router(resumes.router, prefix="/api")
+app.include_router(applications.router, prefix="/api")
 
 
 # Here and not in each router: use cases raise these and know nothing of HTTP.

@@ -1,9 +1,14 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Identity, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Identity, Text, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from jobradar.adapters.persistence.models.application_status_change import (
+    STATUS_CHECK,
+    ApplicationStatusChangeRow,
+)
 from jobradar.adapters.persistence.models.base import Base
+from jobradar.domain.entities import ApplicationStatus
 
 
 class ApplicationRow(Base):
@@ -19,19 +24,15 @@ class ApplicationRow(Base):
         resume_version_id: The resume that was sent, a row of resume_versions;
             None if none was recorded.
         status: 'applied', 'screening', 'interview', 'rejected', 'offer' or
-            'ghosted'.
+            'ghosted'. Set only by repositories/applications.py, which adds
+            each change to the history.
         applied_at: When the user applied.
         notes: The user's notes.
+        history: Every status it has had, the oldest first.
     """
 
     __tablename__ = "applications"
-    __table_args__ = (
-        CheckConstraint(
-            "status IN ('applied', 'screening', 'interview', 'rejected',"
-            " 'offer', 'ghosted')",
-            name="status",
-        ),
-    )
+    __table_args__ = (CheckConstraint(STATUS_CHECK, name="status"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     job_posting_id: Mapped[int] = mapped_column(
@@ -41,6 +42,14 @@ class ApplicationRow(Base):
     resume_version_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("resume_versions.id")
     )
-    status: Mapped[str]
+    # ApplicationStatus for mypy, text for Postgres: see JobPostingRow.language.
+    status: Mapped[ApplicationStatus] = mapped_column(Text)
     applied_at: Mapped[datetime] = mapped_column(server_default=func.now())
     notes: Mapped[str | None]
+
+    # passive_deletes: see ExperienceRow.bullets.
+    history: Mapped[list[ApplicationStatusChangeRow]] = relationship(
+        order_by=ApplicationStatusChangeRow.id,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )

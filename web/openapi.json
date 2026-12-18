@@ -1480,6 +1480,158 @@
           }
         }
       }
+    },
+    "/api/jobs/{job_id}/application": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Apply To Job",
+        "description": "Record that you applied to a posting: it leaves the list.",
+        "operationId": "apply_to_job_api_jobs__job_id__application_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such posting, or it has no such resume version"
+          },
+          "409": {
+            "description": "The posting already has an application"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/applications/{application_id}": {
+      "put": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Put Application",
+        "description": "Replace what an application says. A new status goes into its history.",
+        "operationId": "put_application_api_applications__application_id__put",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such application, or its posting has no such resume version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Remove Application",
+        "description": "Delete an application with its history: its posting is back in the list.",
+        "operationId": "remove_application_api_applications__application_id__delete",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such application"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1617,6 +1769,124 @@
         ],
         "title": "AdaptedResume",
         "description": "What a model answers when it adapts the facts to a posting."
+      },
+      "ApplicationIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "screening",
+              "interview",
+              "rejected",
+              "offer",
+              "ghosted"
+            ],
+            "title": "Status"
+          },
+          "resume_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Version Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "resume_version_id",
+          "notes"
+        ],
+        "title": "ApplicationIn",
+        "description": "What the user says of an application."
+      },
+      "ApplicationOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_posting_id": {
+            "type": "integer",
+            "title": "Job Posting Id"
+          },
+          "resume_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Version Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "screening",
+              "interview",
+              "rejected",
+              "offer",
+              "ghosted"
+            ],
+            "title": "Status"
+          },
+          "applied_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Applied At"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/StatusChangeOut"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_posting_id",
+          "resume_version_id",
+          "status",
+          "applied_at",
+          "notes",
+          "history"
+        ],
+        "title": "ApplicationOut",
+        "description": "The user's application to a posting."
       },
       "Bullet": {
         "properties": {
@@ -2244,6 +2514,16 @@
             },
             "type": "array",
             "title": "Sightings"
+          },
+          "application": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2267,7 +2547,8 @@
           "is_open",
           "closed_at",
           "sources",
-          "sightings"
+          "sightings",
+          "application"
         ],
         "title": "JobDetailOut",
         "description": "One posting whole, with a link to it at each source."
@@ -3539,6 +3820,33 @@
         ],
         "title": "SourceSummary",
         "description": "What one source's run did, and whether its absences could close postings.\n\nAttributes:\n    slug: The source.\n    run_status: 'ok' or 'failed'.\n    postings_seen: How many postings the source returned; 0 if it failed.\n    error: Why the run failed; None if it did not.\n    closing: 'evaluated' if its absences counted for closing;\n        'never_succeeded' if it never had an 'ok' run, so absence from it\n        means nothing; 'too_many_missing' if over MAX_MISSING_SHARE of its\n        open sightings were missing at once.\n    open_sightings: Its sightings of open postings, before closing; 0 if\n        it never succeeded.\n    missing: How many of those its latest 'ok' run did not list."
+      },
+      "StatusChangeOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "screening",
+              "interview",
+              "rejected",
+              "offer",
+              "ghosted"
+            ],
+            "title": "Status"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "changed_at"
+        ],
+        "title": "StatusChangeOut"
       },
       "SyncRunOut": {
         "properties": {
