@@ -15,7 +15,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from jobradar.domain.adaptation import AdaptedBullet, AdaptedEntry, AdaptedResume
+from jobradar.domain.adaptation import (
+    AdaptedBullet,
+    AdaptedEntry,
+    AdaptedResume,
+    translatable,
+)
 from jobradar.domain.facts import Experience, FactsBundle, Profile, Project
 from jobradar.domain.language import Language
 from jobradar.domain.numbers import numbers_in
@@ -163,7 +168,7 @@ class _Checker:
             for entry in stored
             for bullet in entry.bullets
         }
-        self._translatable = set(_translatable(facts, profile))
+        self._translatable = set(translatable(facts))
 
     def statement(self, field: str, text: str) -> list[Issue]:
         """The headline or the summary, against every fact."""
@@ -369,20 +374,6 @@ def _texts(facts: FactsBundle, profile: Profile) -> list[str]:
     for certification in facts.certifications:
         texts += [certification.name, certification.issuer]
         texts += [certification.issued_date or ""]
-    return texts
-
-
-def _translatable(facts: FactsBundle, profile: Profile) -> list[str]:
-    """The texts adapt() translates."""
-    texts = [profile.location]
-    for job in facts.experiences:
-        texts += [job.role, job.location or ""]
-    for project in facts.projects:
-        texts += [project.name, project.kind or ""]
-    for degree in facts.education:
-        texts += [degree.degree, degree.location or ""]
-    for skill in facts.skills:
-        texts += [skill.category, skill.name]
     return texts
 
 

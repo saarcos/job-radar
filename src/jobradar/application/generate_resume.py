@@ -2,7 +2,6 @@
 
 from dataclasses import asdict, dataclass
 
-from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import ResumeVersionRow
@@ -12,6 +11,7 @@ from jobradar.adapters.persistence.repositories.posting_queries import get_posti
 from jobradar.adapters.persistence.repositories.resume_versions import latest_version
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.application.resume_prompt import PROMPT_VERSION, SYSTEM, user_message
+from jobradar.application.resumes import stored_report
 from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.language import Language
 from jobradar.domain.tech_vocabulary import default_vocabulary
@@ -65,7 +65,7 @@ def generate_resume(
     if not regenerate:
         version = latest_version(session, posting_id, language)
         if version is not None:
-            return GeneratedResume(version, False, _stored_report(version))
+            return GeneratedResume(version, False, stored_report(version))
     if not posting.description_md:
         raise ConflictError("the posting has no description to adapt the resume to")
 
@@ -103,9 +103,3 @@ def generate_resume(
     session.add(version)
     session.commit()
     return GeneratedResume(version, True, report)
-
-
-def _stored_report(version: ResumeVersionRow) -> ValidationReport | None:
-    if version.validation_json is None:
-        return None
-    return TypeAdapter(ValidationReport).validate_python(version.validation_json)

@@ -6,6 +6,7 @@ from jobradar.domain.adaptation import (
     AdaptedResume,
     Translation,
     adapt,
+    printed,
 )
 from jobradar.domain.facts import (
     Bullet,
@@ -17,6 +18,7 @@ from jobradar.domain.facts import (
     Project,
     Skill,
 )
+from jobradar.domain.language import Language
 from jobradar.domain.tech_vocabulary import default_vocabulary
 from jobradar.domain.validation import validate
 
@@ -269,6 +271,8 @@ def test_facts_without_a_profile_cannot_be_adapted() -> None:
 
     with pytest.raises(ValueError, match="profile"):
         adapt(nobody, answer(), "en")
+    with pytest.raises(ValueError, match="profile"):
+        printed(nobody, answer(), "en")
 
 
 def test_a_job_listed_twice_prints_its_first_entry() -> None:
@@ -286,3 +290,91 @@ def test_the_example_answer_is_one_the_validator_accepts() -> None:
     report = validate(answer(), FACTS, "en", default_vocabulary())
 
     assert report.issues == ()
+
+
+# Everything adapt() leaves out, at once.
+MESSY = answer(
+    experiences=[
+        {
+            "id": 1,
+            "bullets": [
+                {"source_id": "exp:1", "text": "Designed the API."},
+                {"source_id": "exp:1", "text": "Designed it again."},
+                {"source_id": "exp:3", "text": "Tested the app."},  # the QA job's
+                {"source_id": "exp:99", "text": "Made it up."},
+            ],
+        },
+        {"id": 1, "bullets": [{"source_id": "exp:2", "text": "Migrated it."}]},
+        {"id": 99, "bullets": []},
+    ],
+    projects=[
+        {"id": 2, "bullets": [{"source_id": "proj:1", "text": "Built the cart."}]},
+        {"id": 2, "bullets": []},
+        {"id": 99, "bullets": []},
+    ],
+    skills_highlighted=[3, 99, 3, 1],
+    translations=[
+        *TRANSLATIONS,
+        Translation(original="Remoto", translation="Remote work"),
+    ],
+)
+
+
+def test_printed_has_every_job_in_the_order_of_the_facts() -> None:
+    one = answer(
+        experiences=[
+            {"id": 2, "bullets": [{"source_id": "exp:3", "text": "Tested it."}]}
+        ]
+    )
+
+    jobs = printed(FACTS, one, "en").experiences
+
+    assert jobs == [
+        AdaptedEntry(id=1, bullets=[]),
+        AdaptedEntry(
+            id=2, bullets=[AdaptedBullet(source_id="exp:3", text="Tested it.")]
+        ),
+    ]
+
+
+def test_printed_leaves_out_what_adapt_does_not_print() -> None:
+    resume = printed(FACTS, MESSY, "en")
+
+    assert resume.experiences == [
+        AdaptedEntry(
+            id=1,
+            bullets=[AdaptedBullet(source_id="exp:1", text="Designed the API.")],
+        ),
+        AdaptedEntry(id=2, bullets=[]),
+    ]
+    assert resume.projects == [AdaptedEntry(id=2, bullets=[])]
+    assert resume.skills_highlighted == [3, 1]
+    assert (resume.headline, resume.summary) == (MESSY.headline, MESSY.summary)
+
+
+def test_printed_keeps_only_the_translations_adapt_applies() -> None:
+    translations = printed(FACTS, MESSY, "en").translations
+
+    applied = {t.original: t.translation for t in translations}
+    # A company is a name, and of a text translated twice the last one is used.
+    assert "Acme" not in applied
+    assert applied["Remoto"] == "Remote work"
+    assert len(translations) == len(TRANSLATIONS) - 1
+
+
+def test_printed_has_no_translations_into_the_language_of_the_facts() -> None:
+    assert printed(FACTS, MESSY, "es").translations == []
+
+
+ANSWERS = [answer(), answer(translations=TRANSLATIONS), MESSY]
+
+
+@pytest.mark.parametrize("language", ["en", "es"])
+@pytest.mark.parametrize("adapted", ANSWERS, ids=["plain", "translated", "messy"])
+def test_what_printed_returns_prints_the_same_as_the_answer(
+    adapted: AdaptedResume, language: Language
+) -> None:
+    once = printed(FACTS, adapted, language)
+
+    assert adapt(FACTS, once, language) == adapt(FACTS, adapted, language)
+    assert printed(FACTS, once, language) == once

@@ -23,3 +23,13 @@ def latest_version(
         .limit(1)
     )
     return session.scalar(query)
+
+
+def versions_of(session: Session, job_posting_id: int) -> list[ResumeVersionRow]:
+    """Every resume for a posting, in every language, the newest first."""
+    query = (
+        select(ResumeVersionRow)
+        .where(ResumeVersionRow.job_posting_id == job_posting_id)
+        .order_by(ResumeVersionRow.id.desc())
+    )
+    return list(session.scalars(query))

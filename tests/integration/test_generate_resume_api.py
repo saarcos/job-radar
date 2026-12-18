@@ -1,4 +1,5 @@
-"""Adapting the resume to a posting, against a real Postgres and a fake model."""
+"""Adapting the resume to a posting and reading what was adapted, against a real
+Postgres and a fake model."""
 
 from io import BytesIO
 from typing import Any
@@ -14,7 +15,7 @@ from jobradar.adapters.persistence.models import LLMCallRow, ResumeVersionRow
 from jobradar.api.dependencies import llm_client
 from jobradar.api.main import app
 from jobradar.application.resume_prompt import PROMPT_VERSION
-from jobradar.domain.adaptation import AdaptedResume
+from jobradar.domain.adaptation import AdaptedEntry, AdaptedResume
 from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 from tests.fakes import FakeLLMClient
 
@@ -68,15 +69,16 @@ def add_posting(
     session: Session,
     language: str | None = "en",
     description: str | None = "We need REST APIs.",
+    key: str = "globex|backend",
 ) -> int:
     posting = session.execute(
         text(
             "INSERT INTO job_postings"
             " (canonical_key, company, title, url, language, description_md)"
-            " VALUES ('globex|backend', 'Globex', 'Backend', 'https://example.com/1',"
+            " VALUES (:key, 'Globex', 'Backend', 'https://example.com/1',"
             " :language, :description) RETURNING id"
         ),
-        {"language": language, "description": description},
+        {"key": key, "language": language, "description": description},
     ).scalar_one()
     session.commit()
     return posting
@@ -292,8 +294,80 @@ def test_a_resume_from_before_the_validator_has_no_report(
     assert model.calls == []
 
 
-def test_an_unknown_version_has_no_pdf(client: TestClient):
+def versions(client: TestClient, posting: int) -> list[dict[str, Any]]:
+    response = client.get("/api/resume-versions", params={"job_posting_id": posting})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_versions_of_a_posting_are_listed_newest_first(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    other = add_posting(session, key="initech|backend")
+    model = use(FakeLLMClient(answer(client)))
+    english = generate(client, posting).json()
+    spanish = generate(client, posting, language="es").json()
+    generate(client, other)
+
+    listed = versions(client, posting)
+
+    assert [version["id"] for version in listed] == [spanish["id"], english["id"]]
+    assert listed[1] == {
+        name: english[name]
+        for name in [
+            "id",
+            "job_posting_id",
+            "language",
+            "model",
+            "prompt_version",
+            "created_at",
+            "edited_at",
+        ]
+    }
+    assert versions(client, 999) == []
+    assert len(model.calls) == 3
+
+
+def test_the_versions_are_listed_for_a_posting_only(client: TestClient):
+    assert client.get("/api/resume-versions").status_code == 422
+
+
+def test_a_version_comes_whole_as_it_prints(client: TestClient, session: Session):
+    add_facts(client)
+    facts = client.get("/api/facts").json()
+    adapted = answer(client, bullet="Designed the API in 40 days.")
+    # A project the facts lack: the PDF leaves it out, and so does the content.
+    unknown = adapted.model_copy(update={"projects": [AdaptedEntry(id=99, bullets=[])]})
+    use(FakeLLMClient(unknown))
+    generated = generate(client, add_posting(session)).json()
+    (job,) = facts["experiences"]
+    client.put(f"/api/experiences/{job['id']}", json={**JOB, "bullets": ["Otro."]})
+
+    response = client.get(f"/api/resume-versions/{generated['id']}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["id"] == generated["id"]
+    assert body["edited_at"] is None
+    assert body["content"] == adapted.model_dump()
+    # The facts it was generated from, not the ones there are now.
+    assert body["facts"] == facts
+    assert body["validation"] == generated["validation"]
+    assert [issue["code"] for issue in body["validation"]["issues"]] == [
+        "invented_number",
+        "unknown_entry",
+    ]
+    assert body["pages"] == 1
+
+
+def test_an_unknown_version_is_not_found(client: TestClient):
     assert client.get("/api/resume-versions/999.pdf").status_code == 404
+    response = client.get("/api/resume-versions/999")
+    # And not FastAPI's own 404, for a route that does not exist.
+    assert response.status_code == 404
+    assert response.json() == {"detail": "resume version 999 not found"}
 
 
 class Watching(FakeLLMClient):

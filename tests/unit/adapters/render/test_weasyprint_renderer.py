@@ -163,3 +163,15 @@ def test_the_pdf_is_one_page_with_its_text_and_the_bundled_fonts(renderer):
     )
     assert "IBM-Plex-Sans" in fonts
     assert "Source-Serif-4" in fonts
+
+
+def test_pages_counts_the_pages_of_the_pdf(renderer):
+    bullets = tuple(
+        Bullet(n, "Diseñé y mantuve un servicio de pagos con colas y reintentos. " * 3)
+        for n in range(1, 41)
+    )
+    long = replace(FACTS, experiences=(replace(JOB, bullets=bullets),))
+    pdf = PdfReader(BytesIO(renderer.to_pdf(long, "es")))
+
+    assert renderer.pages(FACTS, "es") == 1
+    assert renderer.pages(long, "es") == len(pdf.pages) > 1

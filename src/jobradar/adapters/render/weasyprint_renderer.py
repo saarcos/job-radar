@@ -6,7 +6,7 @@ WeasyPrint needs Pango, a system library: see the README.
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
-from weasyprint import HTML
+from weasyprint import HTML, Document
 
 from jobradar.domain.facts import FactsBundle, Skill
 from jobradar.domain.language import Language
@@ -90,9 +90,16 @@ class WeasyPrintRenderer:
         )
 
     def to_pdf(self, facts: FactsBundle, language: Language) -> bytes:
-        document = HTML(
+        return self._document(facts, language).write_pdf()
+
+    def pages(self, facts: FactsBundle, language: Language) -> int:
+        return len(self._document(facts, language).pages)
+
+    def _document(self, facts: FactsBundle, language: Language) -> Document:
+        """The resume laid out in pages, which is most of the work of a PDF."""
+        html = HTML(
             string=self.to_html(facts, language),
             # What resolves resume.css and, from there, the fonts.
             base_url=f"{TEMPLATES.as_uri()}/",
         )
-        return document.write_pdf()
+        return html.render()

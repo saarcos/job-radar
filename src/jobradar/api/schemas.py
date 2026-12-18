@@ -19,7 +19,10 @@ from pydantic import (
 from jobradar.application.generate_resume import GeneratedResume
 from jobradar.application.job_detail import Job
 from jobradar.application.list_jobs import JobPage
+from jobradar.application.resumes import ResumeVersion
+from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.entities import Status
+from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
 from jobradar.domain.region import Region
 from jobradar.domain.validation import Issue, ValidationReport
@@ -196,8 +199,11 @@ class ValidationOut(BaseModel):
         return cls(ok=report.ok, issues=list(report.issues))
 
 
-class ResumeOut(BaseModel):
+class ResumeVersionOut(BaseModel):
     """A version of the resume for a posting; its PDF is downloaded apart."""
+
+    # Reads the attributes of a ResumeVersionRow instead of the keys of a dict.
+    model_config = ConfigDict(from_attributes=True)
 
     id: int
     job_posting_id: int
@@ -206,24 +212,49 @@ class ResumeOut(BaseModel):
     prompt_version: str | None
     created_at: datetime
     edited_at: datetime | None
+
+
+class ResumeOut(ResumeVersionOut):
+    """The version asked for a posting, and whether a model wrote it just now."""
+
     generated: bool
     # None for a version from before resumes were validated.
     validation: ValidationOut | None
 
     @classmethod
     def of(cls, resume: GeneratedResume) -> Self:
-        version = resume.version
-        fields = {
-            name: getattr(version, name)
-            for name in cls.model_fields
-            if name not in {"generated", "validation"}
-        }
-        report = resume.validation
+        version = ResumeVersionOut.model_validate(resume.version)
         return cls(
-            **fields,
+            **dict(version),
             generated=resume.generated,
-            validation=None if report is None else ValidationOut.of(report),
+            validation=_validation(resume.validation),
         )
+
+
+class ResumeVersionDetailOut(ResumeVersionOut):
+    """A version whole: what it prints, next to the facts it came from."""
+
+    # None for a version from before resumes were validated.
+    validation: ValidationOut | None
+    facts: FactsBundle
+    # What the resume prints: what the PDF leaves out is not here.
+    content: AdaptedResume
+    pages: int
+
+    @classmethod
+    def of(cls, resume: ResumeVersion) -> Self:
+        version = ResumeVersionOut.model_validate(resume.version)
+        return cls(
+            **dict(version),
+            validation=_validation(resume.validation),
+            facts=resume.facts,
+            content=resume.content,
+            pages=resume.pages,
+        )
+
+
+def _validation(report: ValidationReport | None) -> ValidationOut | None:
+    return None if report is None else ValidationOut.of(report)
 
 
 # Checked by its shape only, and stored as written. Without the scheme, the

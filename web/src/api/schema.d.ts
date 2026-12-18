@@ -498,6 +498,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/resume-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Resume Versions
+         * @description The resumes adapted to a posting, in every language, the newest first.
+         *
+         *     No model is called: this is how to know whether there is one.
+         */
+        get: operations["read_resume_versions_api_resume_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/resume-versions/base.pdf": {
         parameters: {
             query?: never;
@@ -538,10 +560,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/resume-versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Resume Version
+         * @description A generated resume whole, as it prints, with the facts it came from.
+         *
+         *     Its pages are counted by laying it out. No model is called.
+         */
+        get: operations["read_resume_version_api_resume_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AdaptedBullet
+         * @description One bullet of the facts, rewritten.
+         */
+        AdaptedBullet: {
+            /** Source Id */
+            source_id: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * AdaptedEntry
+         * @description A job or a project of the facts, with the bullets chosen for it.
+         */
+        AdaptedEntry: {
+            /** Id */
+            id: number;
+            /** Bullets */
+            bullets: components["schemas"]["AdaptedBullet"][];
+        };
+        /**
+         * AdaptedResume
+         * @description What a model answers when it adapts the facts to a posting.
+         */
+        AdaptedResume: {
+            /** Headline */
+            headline: string;
+            /** Summary */
+            summary: string;
+            /** Experiences */
+            experiences: components["schemas"]["AdaptedEntry"][];
+            /** Projects */
+            projects: components["schemas"]["AdaptedEntry"][];
+            /** Skills Highlighted */
+            skills_highlighted: number[];
+            /** Translations */
+            translations: components["schemas"]["Translation"][];
+        };
         /**
          * Bullet
          * @description One thing the user did, in a job or in a project.
@@ -992,7 +1074,7 @@ export interface components {
         };
         /**
          * ResumeOut
-         * @description A version of the resume for a posting; its PDF is downloaded apart.
+         * @description The version asked for a posting, and whether a model wrote it just now.
          */
         ResumeOut: {
             /** Id */
@@ -1018,6 +1100,63 @@ export interface components {
             /** Generated */
             generated: boolean;
             validation: components["schemas"]["ValidationOut"] | null;
+        };
+        /**
+         * ResumeVersionDetailOut
+         * @description A version whole: what it prints, next to the facts it came from.
+         */
+        ResumeVersionDetailOut: {
+            /** Id */
+            id: number;
+            /** Job Posting Id */
+            job_posting_id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "es" | "en";
+            /** Model */
+            model: string | null;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Edited At */
+            edited_at: string | null;
+            validation: components["schemas"]["ValidationOut"] | null;
+            facts: components["schemas"]["FactsBundle"];
+            content: components["schemas"]["AdaptedResume"];
+            /** Pages */
+            pages: number;
+        };
+        /**
+         * ResumeVersionOut
+         * @description A version of the resume for a posting; its PDF is downloaded apart.
+         */
+        ResumeVersionOut: {
+            /** Id */
+            id: number;
+            /** Job Posting Id */
+            job_posting_id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "es" | "en";
+            /** Model */
+            model: string | null;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Edited At */
+            edited_at: string | null;
         };
         /**
          * SearchProfileIn
@@ -1226,6 +1365,20 @@ export interface components {
             closed_postings: number;
             /** Orphans Closed */
             orphans_closed: number;
+        };
+        /**
+         * Translation
+         * @description A text of the facts that is not rewritten: a role, a project's name...
+         *
+         *     Proper names are left as they are, but which names are proper only the
+         *     model can tell: 'Sistema de gestión de órdenes' is translated, 'JobRadar'
+         *     is not.
+         */
+        Translation: {
+            /** Original */
+            original: string;
+            /** Translation */
+            translation: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2192,6 +2345,37 @@ export interface operations {
             };
         };
     };
+    read_resume_versions_api_resume_versions_get: {
+        parameters: {
+            query: {
+                job_posting_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeVersionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_base_resume_api_resume_versions_base_pdf_get: {
         parameters: {
             query?: never;
@@ -2237,6 +2421,44 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            /** @description No such version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_resume_version_api_resume_versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeVersionDetailOut"];
                 };
             };
             /** @description No such version */
