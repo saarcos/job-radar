@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import ApplicationRow
 from jobradar.adapters.persistence.repositories.applications import (
+    ApplicationSummary,
+    all_applications,
     application_to,
     get_application,
     store_application,
@@ -12,6 +14,11 @@ from jobradar.adapters.persistence.repositories.resume_versions import get_versi
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.application.job_detail import find_posting
 from jobradar.domain.entities import ApplicationStatus
+
+
+def list_applications(session: Session) -> list[ApplicationSummary]:
+    """Every application, the latest first. No search profile filters them."""
+    return all_applications(session)
 
 
 def record_application(

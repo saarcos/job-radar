@@ -89,9 +89,8 @@ class StatusChangeOut(BaseModel):
     changed_at: datetime
 
 
-class ApplicationOut(BaseModel):
-    """The user's application to a posting."""
-
+# What the list and the detail both say of an application.
+class _ApplicationOut(BaseModel):
     # Reads the attributes of an ApplicationRow instead of the keys of a dict.
     model_config = ConfigDict(from_attributes=True)
 
@@ -101,6 +100,20 @@ class ApplicationOut(BaseModel):
     resume_version_id: int | None
     status: ApplicationStatus
     applied_at: datetime
+
+
+class ApplicationSummaryOut(_ApplicationOut):
+    """An application in the list, with what identifies its posting."""
+
+    title: str
+    company: str
+    # Whether some source still lists the posting.
+    is_open: bool
+
+
+class ApplicationOut(_ApplicationOut):
+    """The user's application to a posting, whole."""
+
     notes: str | None
     # Every status it has had, the oldest first.
     history: list[StatusChangeOut]

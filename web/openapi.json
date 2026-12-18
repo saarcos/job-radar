@@ -1484,6 +1484,32 @@
         }
       }
     },
+    "/api/applications": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Read Applications",
+        "description": "Everything you applied to, the latest first, closed postings too.",
+        "operationId": "read_applications_api_applications_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApplicationSummaryOut"
+                  },
+                  "type": "array",
+                  "title": "Response Read Applications Api Applications Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jobs/{job_id}/application": {
       "post": {
         "tags": [
@@ -1889,7 +1915,72 @@
           "history"
         ],
         "title": "ApplicationOut",
-        "description": "The user's application to a posting."
+        "description": "The user's application to a posting, whole."
+      },
+      "ApplicationSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_posting_id": {
+            "type": "integer",
+            "title": "Job Posting Id"
+          },
+          "resume_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Version Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "screening",
+              "interview",
+              "rejected",
+              "offer",
+              "ghosted"
+            ],
+            "title": "Status"
+          },
+          "applied_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Applied At"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "is_open": {
+            "type": "boolean",
+            "title": "Is Open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_posting_id",
+          "resume_version_id",
+          "status",
+          "applied_at",
+          "title",
+          "company",
+          "is_open"
+        ],
+        "title": "ApplicationSummaryOut",
+        "description": "An application in the list, with what identifies its posting."
       },
       "Bullet": {
         "properties": {

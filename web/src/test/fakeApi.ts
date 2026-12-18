@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import type {
   Application,
   ApplicationIn,
+  ApplicationSummary,
   Certification,
   ContentIn,
   Education,
@@ -283,6 +284,18 @@ export class FakeApi {
     return { body: resume({ ...summaryOf(stored), validation: stored.validation }) }
   }
 
+  /** What GET /api/applications answers. */
+  applications: () => Answer = () => ({
+    body: this.jobs
+      .flatMap(({ title, company, is_open, application }): ApplicationSummary[] => {
+        if (!application) return []
+        const { id, job_posting_id, resume_version_id, status, applied_at } = application
+        const about = { title, company, is_open }
+        return [{ id, job_posting_id, resume_version_id, status, applied_at, ...about }]
+      })
+      .toSorted((a, b) => Date.parse(b.applied_at) - Date.parse(a.applied_at)),
+  })
+
   constructor() {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => this.fetch(input, init))
   }
@@ -342,6 +355,8 @@ export class FakeApi {
     switch (`${method} ${url.pathname}`) {
       case 'GET /api/jobs':
         return this.list(url.searchParams)
+      case 'GET /api/applications':
+        return this.applications()
       case 'GET /api/resume-versions':
         return { body: this.versionsOf(Number(url.searchParams.get('job_posting_id'))) }
       case 'GET /api/search-profiles':

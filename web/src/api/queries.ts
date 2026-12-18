@@ -9,6 +9,7 @@ import {
 import {
   type ContentIn,
   type Filters,
+  getApplications,
   getFacts,
   getJob,
   getJobs,
@@ -101,10 +102,13 @@ export function useResume(jobId: number) {
   })
 }
 
+export const useApplications = () =>
+  useQuery({ queryKey: ['applications'], queryFn: getApplications })
+
 /**
  * Record, change or delete the application to a posting. It is done once what
- * depends on it is read again: the posting, the lists, which leave out those
- * with one, and the resumes, as the one sent can no longer be edited.
+ * is on screen is read again: the posting, and the list, which leaves out those
+ * with one. The rest, such as the resume sent, is read when it is opened.
  */
 export function useSaveApplication<Body, Saved>(
   jobId: number,
@@ -118,7 +122,6 @@ export function useSaveApplication<Body, Saved>(
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ['job', jobId] }),
         queryClient.invalidateQueries({ queryKey: ['jobs'] }),
-        queryClient.invalidateQueries({ queryKey: ['resume-version'] }),
       ]),
   })
 }

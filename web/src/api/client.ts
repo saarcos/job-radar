@@ -6,6 +6,7 @@ export type JobPage = Schemas['JobPageOut']
 export type JobDetail = Schemas['JobDetailOut']
 export type JobStatus = JobSummary['status']
 export type Application = Schemas['ApplicationOut']
+export type ApplicationSummary = Schemas['ApplicationSummaryOut']
 export type ApplicationIn = Schemas['ApplicationIn']
 export type ApplicationStatus = Application['status']
 /** What the user can do with a posting; only a sync makes one new. */
@@ -141,6 +142,9 @@ export const getVersion = (id: number) => request<ResumeVersionDetail>(`/resume-
 
 export const putVersion = (id: number, body: ContentIn) =>
   send<ResumeVersionDetail>('PUT', `/resume-versions/${id}`, body)
+
+/** Everything the user applied to, the latest first. */
+export const getApplications = () => request<ApplicationSummary[]>('/applications')
 
 export const postApplication = (jobId: number, body: ApplicationIn) =>
   send<Application>('POST', `/jobs/${jobId}/application`, body)

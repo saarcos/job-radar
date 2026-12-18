@@ -57,11 +57,17 @@ else is checked, so **read each resume before sending it**. If a technology you
 did use is flagged because you wrote it under another name, add that name to
 `src/jobradar/domain/tech_vocabulary.toml` and run `docker compose up -d --build`.
 
-This needs the key of one provider in `.env`, `ANTHROPIC_API_KEY` or
+Adapting a resume needs the key of one provider in `.env`, `ANTHROPIC_API_KEY` or
 `OPENAI_API_KEY`, and the model in `LLM_MODEL` as `provider:model`; the default
 is `anthropic:claude-opus-5-5`. Both providers bill for what you use, and your
 facts, without your name or contact details, are sent to them. Everything else
 works without a key.
+
+When you apply to a posting, press **Mark as applied** in it, with the version of
+the resume you sent. The posting leaves the list and shows under
+**Applications**, even after it closes. Its status, your notes and the date of
+each change are in the posting. The resume you sent can no longer be edited, so
+that you know what they read; **Regenerate** writes another version.
 
 `docker compose up -d` returns as soon as the containers start. The API needs a
 couple of seconds more, because migrations run first: if the page does not load,
@@ -83,7 +89,8 @@ it yet.
 # Fetch every source. Answers when it is done, about 10 seconds later.
 curl -X POST localhost:8000/api/sync
 
-# The default profile shows everything but old postings and the ones you dismiss.
+# The default profile shows everything but old postings, the ones you dismiss and
+# the ones you applied to.
 curl "localhost:8000/api/jobs?size=10"
 
 # Your own filters: postings that someone in Ecuador can apply to and mention Python.
@@ -111,6 +118,18 @@ curl localhost:8000/api/resume-versions/3
 curl -X POST localhost:8000/api/jobs/1/resume \
   -H "Content-Type: application/json" \
   -d '{"language": "en", "regenerate": true, "note": "Make the headline shorter."}'
+
+# Record that you applied to posting 1 with version 3 of its resume; null if you
+# did not record which. The answer has the id of the application; here, 1.
+curl -X POST localhost:8000/api/jobs/1/application \
+  -H "Content-Type: application/json" \
+  -d '{"status": "applied", "resume_version_id": 3, "notes": null}'
+
+# How it is going. It is stored whole: send the three fields.
+curl -X PUT localhost:8000/api/applications/1 \
+  -H "Content-Type: application/json" \
+  -d '{"status": "interview", "resume_version_id": 3, "notes": "Call on Monday"}'
+curl localhost:8000/api/applications
 
 # Hide a posting, and list the hidden ones.
 curl -X PATCH localhost:8000/api/jobs/1 \

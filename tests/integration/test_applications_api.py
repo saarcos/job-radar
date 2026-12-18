@@ -1,6 +1,6 @@
 """The user's applications, against a real Postgres."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -220,6 +220,58 @@ def test_a_posting_with_an_application_is_in_no_list(client, session, status):
     assert listed(client) == []
     assert listed(client, status=status) == []
     assert client.get(f"/api/jobs/{posting}").json()["status"] == status
+
+
+# Every application
+
+
+def test_every_application_is_listed_the_latest_first(client, session):
+    # Closed and published long ago: no profile shows it, but the user applied.
+    first = add_posting(
+        session,
+        "Data Engineer",
+        is_open=False,
+        posted_at=datetime(2020, 1, 1, tzinfo=UTC),
+    )
+    second = add_posting(session)
+    sent = add_version(session, second)
+    add_posting(session, "Not applied to")
+    older = apply(client, first)
+    newer = apply(client, second, resume_version_id=sent)
+    save(client, older, status="interview")
+
+    applications = client.get("/api/applications").json()
+
+    assert applications == [
+        {
+            "id": newer["id"],
+            "job_posting_id": second,
+            "title": "Backend Engineer",
+            "company": "Acme",
+            "is_open": True,
+            "status": "applied",
+            "applied_at": newer["applied_at"],
+            "resume_version_id": sent,
+        },
+        {
+            "id": older["id"],
+            "job_posting_id": first,
+            "title": "Data Engineer",
+            "company": "Acme",
+            "is_open": False,
+            "status": "interview",
+            "applied_at": older["applied_at"],
+            "resume_version_id": None,
+        },
+    ]
+
+
+def test_with_no_applications_the_list_is_empty(client, session):
+    add_posting(session)
+
+    response = client.get("/api/applications")
+
+    assert (response.status_code, response.json()) == (200, [])
 
 
 # Deleting

@@ -3,14 +3,24 @@
 from fastapi import APIRouter, status
 
 from jobradar.api.dependencies import DbSession
-from jobradar.api.schemas import ApplicationIn, ApplicationOut
+from jobradar.api.schemas import ApplicationIn, ApplicationOut, ApplicationSummaryOut
 from jobradar.application.applications import (
     delete_application,
+    list_applications,
     record_application,
     save_application,
 )
 
 router = APIRouter(tags=["applications"])
+
+
+@router.get("/applications")
+def read_applications(session: DbSession) -> list[ApplicationSummaryOut]:
+    """Everything you applied to, the latest first, closed postings too."""
+    return [
+        ApplicationSummaryOut.model_validate(application)
+        for application in list_applications(session)
+    ]
 
 
 @router.post(

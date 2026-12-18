@@ -590,6 +590,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Applications
+         * @description Everything you applied to, the latest first, closed postings too.
+         */
+        get: operations["read_applications_api_applications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}/application": {
         parameters: {
             query?: never;
@@ -707,7 +727,7 @@ export interface components {
         };
         /**
          * ApplicationOut
-         * @description The user's application to a posting.
+         * @description The user's application to a posting, whole.
          */
         ApplicationOut: {
             /** Id */
@@ -730,6 +750,34 @@ export interface components {
             notes: string | null;
             /** History */
             history: components["schemas"]["StatusChangeOut"][];
+        };
+        /**
+         * ApplicationSummaryOut
+         * @description An application in the list, with what identifies its posting.
+         */
+        ApplicationSummaryOut: {
+            /** Id */
+            id: number;
+            /** Job Posting Id */
+            job_posting_id: number;
+            /** Resume Version Id */
+            resume_version_id: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "screening" | "interview" | "rejected" | "offer" | "ghosted";
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /** Is Open */
+            is_open: boolean;
         };
         /**
          * Bullet
@@ -2676,6 +2724,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_applications_api_applications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSummaryOut"][];
                 };
             };
         };
