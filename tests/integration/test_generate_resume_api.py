@@ -1,6 +1,7 @@
 """Adapting the resume to a posting and reading what was adapted, against a real
 Postgres and a fake model."""
 
+import json
 from io import BytesIO
 from typing import Any
 
@@ -180,6 +181,94 @@ def test_regenerating_or_another_language_adds_a_version(
 
     assert second["id"] > first["id"]
     assert len(model.calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("body", "why"),
+    [
+        ({"note": "Say API in full."}, "a note is only sent when regenerating"),
+        ({"regenerate": True, "note": " "}, "at least 1 character"),
+    ],
+    ids=["without regenerating", "empty"],
+)
+def test_a_note_is_some_text_sent_when_regenerating(
+    client: TestClient, session: Session, body: dict[str, Any], why: str
+):
+    add_facts(client)
+    model = use(FakeLLMClient(answer(client)))
+
+    response = generate(client, add_posting(session), **body)
+
+    assert response.status_code == 422
+    assert why in response.json()["detail"][0]["msg"]
+    assert model.calls == []
+
+
+def test_a_note_revises_the_latest_version_with_the_facts_it_was_written_from(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    written = answer(client)
+    use(FakeLLMClient(written.model_copy(update={"headline": "First Developer"})))
+    generate(client, posting)
+    unknown = AdaptedEntry(id=999, bullets=[])
+    use(FakeLLMClient(written.model_copy(update={"projects": [unknown]})))
+    latest = generate(client, posting, regenerate=True).json()
+    use(FakeLLMClient(written.model_copy(update={"headline": "Desarrolladora Go"})))
+    generate(client, posting, language="es")
+    # Saving the job again gives its bullets new ids.
+    (job,) = client.get("/api/facts").json()["experiences"]
+    client.put(
+        f"/api/experiences/{job['id']}", json={**JOB, "bullets": ["Migré la base."]}
+    )
+    model = use(FakeLLMClient(written))
+
+    revised = generate(client, posting, regenerate=True, note="Say API in full.")
+
+    ((system, user, _),) = model.calls
+    assert "Revising:" in system
+    current = client.get(f"/api/resume-versions/{latest['id']}").json()
+    as_printed = json.dumps(current["content"], ensure_ascii=False, indent=1)
+    assert f"Current version:\n{as_printed}\n\n" in user
+    assert user.endswith("Note from the candidate:\nSay API in full.")
+    for elsewhere in ["First Developer", "Desarrolladora Go", '"id": 999']:
+        assert elsewhere not in user
+    assert "Diseñé la API." in user
+    assert "Migré la base." not in user
+    new = client.get(f"/api/resume-versions/{revised.json()['id']}").json()
+    assert new["facts"] == current["facts"]
+    # Its bullet is one of those facts, and so it is printed.
+    assert new["content"]["experiences"][0]["bullets"][0]["text"] == "Designed the API."
+    assert new["validation"] == {"ok": True, "issues": []}
+
+
+def test_a_note_with_no_version_goes_with_the_facts_there_are(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    model = use(FakeLLMClient(answer(client)))
+
+    generate(client, add_posting(session), regenerate=True, note="Say API in full.")
+
+    ((_, user, _),) = model.calls
+    assert "Current version:" not in user
+    assert user.endswith("Note from the candidate:\nSay API in full.")
+
+
+def test_regenerating_with_no_note_sends_no_version(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    model = use(FakeLLMClient(answer(client)))
+    generate(client, posting)
+
+    generate(client, posting, regenerate=True)
+
+    user = model.calls[-1][1]
+    assert "Current version:" not in user
+    assert "Note from the candidate:" not in user
 
 
 def test_a_posting_without_a_language_gets_the_facts_one(

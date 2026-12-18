@@ -38,15 +38,24 @@ Open a posting and press **Get resume** to have that resume adapted to it: a
 language model chooses, reorders, rewrites and translates your facts, in the
 language you pick. It takes some 20 seconds, and on 2026-12-16 it cost about
 US$0.07 with Claude Opus 5.5. Asking again for the same posting and language
-returns the same resume at no cost; **Regenerate** asks the model again. Every
-call is recorded with its estimated cost in the table `llm_calls`.
+returns the same resume at no cost: the posting then offers **Open resume**.
+Every call is recorded with its estimated cost in the table `llm_calls`.
 
-Each adapted resume is checked against your facts, with no model: a number or a
-named technology your facts lack is listed under the download, and so is what is
-worth a look. Nothing else is checked, so **read each resume before sending
-it**. If a technology you did use is flagged because you wrote it under another
-name, add that name to `src/jobradar/domain/tech_vocabulary.toml` and run
-`docker compose up -d --build`.
+The resume opens on a screen of its own, next to the posting. Each text is shown
+over your original, with the bullets that were left out below, and what changed
+since the version before in the same language is marked. You can edit every
+text, move or remove bullets and put back one that was left out with **Add**;
+**Save** keeps it in the same version, with no model. **Regenerate** asks the
+model again: with **What to change** filled in, it revises the latest version
+and changes only that (about US$0.065 on 2026-12-17); empty, it writes the
+resume again from your facts. Either way the version before stays.
+
+Each adapted resume is checked against your facts, with no model, when it is
+written and every time you save it: a number or a named technology your facts
+lack is shown next to the text it is in, and so is what is worth a look. Nothing
+else is checked, so **read each resume before sending it**. If a technology you
+did use is flagged because you wrote it under another name, add that name to
+`src/jobradar/domain/tech_vocabulary.toml` and run `docker compose up -d --build`.
 
 This needs the key of one provider in `.env`, `ANTHROPIC_API_KEY` or
 `OPENAI_API_KEY`, and the model in `LLM_MODEL` as `provider:model`; the default
@@ -92,6 +101,16 @@ curl -o cv.pdf localhost:8000/api/resume-versions/base.pdf
 curl -X POST localhost:8000/api/jobs/1/resume \
   -H "Content-Type: application/json" -d '{"language": "en"}'
 curl -o cv-en.pdf localhost:8000/api/resume-versions/3.pdf
+
+# The versions of posting 1, the newest first, and one of them whole: its facts,
+# what it prints, what the validator found and its pages.
+curl "localhost:8000/api/resume-versions?job_posting_id=1"
+curl localhost:8000/api/resume-versions/3
+
+# Ask the model to change only that in the latest English version of posting 1.
+curl -X POST localhost:8000/api/jobs/1/resume \
+  -H "Content-Type: application/json" \
+  -d '{"language": "en", "regenerate": true, "note": "Make the headline shorter."}'
 
 # Hide a posting, and list the hidden ones.
 curl -X PATCH localhost:8000/api/jobs/1 \

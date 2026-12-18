@@ -185,6 +185,14 @@ class ResumeIn(BaseModel):
     language: Language | None = None
     # Ask the model again although there is a resume in that language.
     regenerate: bool = False
+    # What the candidate wants changed in the latest version in that language.
+    note: Word | None = None
+
+    @model_validator(mode="after")
+    def _note_when_regenerating(self) -> Self:
+        if self.note is not None and not self.regenerate:
+            raise ValueError("a note is only sent when regenerating")
+        return self
 
 
 class ValidationOut(BaseModel):

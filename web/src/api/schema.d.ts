@@ -489,7 +489,8 @@ export interface paths {
          * @description The resume adapted to a posting.
          *
          *     Returns the latest version in that language if there is one. If not, or with
-         *     `regenerate`, asks the model, which costs money and takes a while.
+         *     `regenerate`, asks the model, which costs money and takes a while. With a
+         *     `note`, the model revises that latest version as the note asks.
          */
         post: operations["generate_job_resume_api_jobs__job_id__resume_post"];
         delete?: never;
@@ -1112,6 +1113,8 @@ export interface components {
              * @default false
              */
             regenerate: boolean;
+            /** Note */
+            note?: string | null;
         };
         /**
          * ResumeOut

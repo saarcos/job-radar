@@ -1207,7 +1207,7 @@
           "resumes"
         ],
         "summary": "Generate Job Resume",
-        "description": "The resume adapted to a posting.\n\nReturns the latest version in that language if there is one. If not, or with\n`regenerate`, asks the model, which costs money and takes a while.",
+        "description": "The resume adapted to a posting.\n\nReturns the latest version in that language if there is one. If not, or with\n`regenerate`, asks the model, which costs money and takes a while. With a\n`note`, the model revises that latest version as the note asks.",
         "operationId": "generate_job_resume_api_jobs__job_id__resume_post",
         "parameters": [
           {
@@ -2886,6 +2886,18 @@
             "type": "boolean",
             "title": "Regenerate",
             "default": false
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           }
         },
         "additionalProperties": false,

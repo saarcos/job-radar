@@ -417,8 +417,37 @@ describe('regenerating', () => {
 
     await waitFor(() => expect(currentAddress()).toBe('/resume-versions/8'))
     expect(api.saves).toEqual([
-      { request: 'POST /api/jobs/1/resume', body: { language: 'en', regenerate: true } },
+      {
+        request: 'POST /api/jobs/1/resume',
+        body: { language: 'en', regenerate: true, note: null },
+      },
     ])
     expect(await screen.findByText(/^Not compared with the version of/)).toBeDefined()
+  })
+
+  test('sends what to change, for the model to change only that', async () => {
+    const { user, currentAddress } = renderScreen('/resume-versions/7')
+
+    await user.type(await field('What to change (optional)'), 'Say API in full.')
+    await user.click(screen.getByRole('button', { name: 'Regenerate' }))
+
+    await waitFor(() => expect(currentAddress()).toBe('/resume-versions/8'))
+    expect(api.saves).toEqual([
+      {
+        request: 'POST /api/jobs/1/resume',
+        body: { language: 'en', regenerate: true, note: 'Say API in full.' },
+      },
+    ])
+    // A new version, with nothing written in it yet.
+    expect((await field('What to change (optional)')).value).toBe('')
+  })
+
+  test('sends no note made of spaces', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+
+    await user.type(await field('What to change (optional)'), '   ')
+    await user.click(screen.getByRole('button', { name: 'Regenerate' }))
+
+    await waitFor(() => expect(api.saves[0]?.body).toMatchObject({ note: null }))
   })
 })

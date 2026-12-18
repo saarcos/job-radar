@@ -44,9 +44,12 @@ def generate_job_resume(
     """The resume adapted to a posting.
 
     Returns the latest version in that language if there is one. If not, or with
-    `regenerate`, asks the model, which costs money and takes a while.
+    `regenerate`, asks the model, which costs money and takes a while. With a
+    `note`, the model revises that latest version as the note asks.
     """
-    resume = generate_resume(session, model, job_id, body.language, body.regenerate)
+    resume = generate_resume(
+        session, model, job_id, body.language, body.regenerate, body.note
+    )
     return ResumeOut.of(resume)
 
 

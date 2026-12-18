@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { messageOf, type ResumeVersionDetail } from '../api/client'
 import { useJob, useResume, useVersion, useVersions } from '../api/queries'
 import { Description } from '../components/Description'
+import { TextArea } from '../components/form/Field'
 import { Header } from '../components/Header'
+import { orNull } from '../facts'
 import { day, LANGUAGES } from '../format'
 import { previousOf } from '../resume'
 import { ContentForm } from './version/ContentForm'
@@ -81,17 +84,19 @@ function about(version: ResumeVersionDetail): string {
 type ActionsProps = { version: ResumeVersionDetail; unsaved: boolean }
 
 /**
- * Its PDF, and writing it again. Both wait for the changes to be saved: the
- * PDF is made from what is stored, and regenerating starts from it.
+ * Its PDF, and writing it again, with what to change or from scratch. Both
+ * wait for the changes to be saved: the PDF is made from what is stored, and
+ * the model revises what is stored.
  */
 function Actions({ version, unsaved }: ActionsProps) {
   const regenerate = useResume(version.job_posting_id)
   const navigate = useNavigate()
+  const [note, setNote] = useState('')
 
   return (
-    <div className="space-y-2">
+    <div className="w-96 max-w-full space-y-3">
+      {unsaved && <p className="text-right text-sm text-muted">Save your changes first</p>}
       <div className="flex flex-wrap items-center justify-end gap-3">
-        {unsaved && <p className="text-sm text-muted">Save your changes first</p>}
         {/* A link cannot be disabled: without an address it goes nowhere. */}
         <a
           {...(unsaved
@@ -102,12 +107,22 @@ function Actions({ version, unsaved }: ActionsProps) {
           Download PDF
         </a>
         <p className="text-sm text-muted">{`${version.pages} ${version.pages === 1 ? 'page' : 'pages'}`}</p>
+      </div>
+      <TextArea
+        label="What to change"
+        optional
+        value={note}
+        onChange={setNote}
+        // The API revises the latest one, which is not this one if this is older.
+        hint={`Without it, the model writes the resume again from your facts. With it, the model changes only that in the latest version in ${LANGUAGES[version.language]}.`}
+      />
+      <div className="flex justify-end">
         <button
           type="button"
           disabled={unsaved || regenerate.isPending}
           onClick={() =>
             regenerate.mutate(
-              { language: version.language, regenerate: true },
+              { language: version.language, regenerate: true, note: orNull(note) },
               { onSuccess: ({ id }) => navigate(`/resume-versions/${id}`) },
             )
           }

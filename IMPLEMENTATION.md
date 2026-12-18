@@ -333,6 +333,7 @@ job-radar/
 │   │   ├── merge.py              # merge_by_priority()
 │   │   ├── region.py             # Region, Eligibility, allows()
 │   │   ├── prefilter.py          # matches() y reasons(posting, profile, now)
+│   │   ├── adaptation.py         # AdaptedResume; printed() y adapt(): lo que se imprime
 │   │   └── validation.py         # validate(adapted, facts) -> ValidationReport
 │   ├── ports/
 │   │   ├── job_source.py         # Protocol JobSource
@@ -345,9 +346,10 @@ job-radar/
 │   │   ├── search_profiles.py    # CRUD; siempre hay exactamente un perfil por defecto
 │   │   ├── facts.py              # leer todo; guardar cada cosa que se edita como una sola
 │   │   ├── errors.py             # NotFoundError, ConflictError…; api/main.py los traduce a HTTP
-│   │   ├── resumes.py            # el PDF del CV base
+│   │   ├── resumes.py            # el CV base y las versiones adaptadas: leer, editar, PDF
 │   │   ├── import_facts.py
-│   │   └── generate_resume.py
+│   │   ├── generate_resume.py    # pedir un CV al modelo, o que revise uno con una nota
+│   │   └── resume_prompt.py      # lo que se le dice al modelo, con su PROMPT_VERSION
 │   ├── adapters/
 │   │   ├── sources/{getonboard,weworkremotely,remotive}.py
 │   │   ├── llm/{anthropic_client,openai_client}.py
@@ -374,10 +376,12 @@ job-radar/
         ├── filters.ts            # perfil y pestaña, leídos de la URL
         ├── marks.ts              # vista/descartada, a la vista antes de que la API responda
         ├── facts.ts              # listas que se editan, texto con comas, bullets pegados
-        ├── pages/{Jobs,JobDetail,Facts,Resume}.tsx
-        │   └── facts/            # un formulario por cada cosa que se guarda
+        ├── resume.ts             # una versión contra la anterior, y los issues por campo
+        ├── pages/{Jobs,JobDetail,Facts,Resume,ResumeVersion}.tsx
+        │   ├── facts/            # un formulario por cada cosa que se guarda
+        │   └── version/          # un CV adaptado, editable, junto a sus facts
         ├── components/
-        │   └── form/             # lo común a esos formularios: guardar, errores, filas
+        │   └── form/             # DraftForm (borrador, guardar, errores, salir), campos y filas
         └── test/fakeApi.ts       # la API en memoria, con los tipos generados
 ```
 
@@ -486,11 +490,14 @@ Una sola operación, con **salida estructurada**: la API restringe lo que el mod
 class ResumeRenderer(Protocol):
     def to_html(self, facts: FactsBundle, language: Language) -> str: ...
     def to_pdf(self, facts: FactsBundle, language: Language) -> bytes: ...
+    def pages(self, facts: FactsBundle, language: Language) -> int: ...
 ```
 
 **Recibe un `FactsBundle` (B14).** Imprime lo que le dan, entero y en orden. Un CV adaptado es otro `FactsBundle`, con lo que se eligió y se reescribió: B17 lo arma desde el `AdaptedResume` y el `facts_json`, sin otra plantilla ni otro tipo. La versión anterior pasaba `AdaptedResume` y `Profile`, y ninguno trae la educación ni las certificaciones. A cambio, el tipo no distingue lo que escribió el usuario de lo adaptado.
 
 `language` es el de los títulos y los meses: los textos se imprimen como están. Sin perfil, `ValueError`.
+
+**`pages()` (B19)** cuenta las páginas del PDF que daría `to_pdf`, sin escribirlo. Se calcula al leer una versión (§0.20): guardado, quedaría viejo con cualquier cambio de la plantilla. Maquetar un CV tarda 0,2–0,5 s.
 
 ---
 
@@ -816,6 +823,8 @@ class AdaptedResume(BaseModel):
 - **Lo que la respuesta nombra y los facts no tienen no se imprime**, ni un bullet puesto en otro trabajo que el suyo. Lo repetido sale una vez. B18 lo señala.
 - Lo que quedó afuera no se pide al modelo: sale de comparar la respuesta con `facts_json`.
 
+**Lo que se imprime, como `AdaptedResume` (B19):** `printed(facts, adapted, language)` devuelve la respuesta tal como `adapt()` la imprime: cada trabajo en el orden de los facts, con sus bullets válidos y sin repetir; los proyectos elegidos que existen; las skills destacadas que existen, y las traducciones solo si van, con la última cuando hay dos para el mismo original. `adapt()` la usa por dentro, y `GET /api/resume-versions/{id}` la sirve como `content`: las reglas de impresión viven solo en Python, y la pantalla no las repite.
+
 ### 7.3 El validador
 
 `domain/validation.py`, **código determinista, sin LLM**, corre al generar cada CV (B18). No entiende el texto: de cada texto que escribió el modelo saca sus números, sus tecnologías con nombre y sus palabras de nivel, y los busca en el texto del que salió. Números y nombres de tecnologías se escriben igual en los dos idiomas, así que funciona con facts en español y CV en inglés.
@@ -880,6 +889,8 @@ go = { names = ["Go", "Golang"], case_sensitive = true }
 
 **Qué pasa cuando hay un `blocking`:** se guarda la versión igual, con su `validation_json`, y la pantalla lo muestra. **No impide descargar**: el usuario firma el CV (§0.15). Regenerar o editar a mano (B19) lo decide él. **Nunca se descarta en silencio.**
 
+**Dónde se muestra (B19):** cada issue en su campo de la pantalla de la versión: el headline, el summary, el bullet (o su fila en *Left out*, si quedó afuera) o la traducción. Los que no tienen lugar ahí (`skill:`, `experience:`, `project:` y `unknown_source`) van en una lista arriba.
+
 **El reporte se guarda al generar** y no se recalcula al leer: queda lo que se revisó. Corregir el vocabulario no cambia el reporte de una versión ya generada; sí el de las siguientes, y el de una que se edite a mano (B19). Las versiones anteriores a B18 tienen `validation_json` null, y la pantalla dice que no se revisaron.
 
 ### 7.4 Import de PDF
@@ -925,14 +936,21 @@ PUT    /api/experiences/order            → [3, 1, 2]: todos los ids, en el ord
 POST   /api/facts/import                 → multipart PDF → draft
 POST   /api/facts/import/confirm
 
-POST   /api/jobs/{id}/resume             → { language?, regenerate? } → devuelve la última
-                                            versión de ese idioma si existe y no se pide
+POST   /api/jobs/{id}/resume             → { language?, regenerate?, note? } → devuelve la
+                                            última versión de ese idioma si existe y no se pide
                                             regenerar; si no, genera, valida y guarda.
                                             Trae el reporte del validador (§7.3), o null
-                                            si la versión es anterior a B18.
+                                            si la versión es anterior a B18. Con note, que solo
+                                            va con regenerate (si no, 422), el modelo revisa esa
+                                            última versión con los facts con que se escribió.
                                             409 sin perfil o sin descripción; 502 si el modelo falla
-GET    /api/resume-versions/{id}
-PUT    /api/resume-versions/{id}         → edición manual; marca edited_at
+GET    /api/resume-versions?job_posting_id=  → las versiones de esa oferta, en todos los
+                                            idiomas, la más nueva primero; no llama al modelo
+GET    /api/resume-versions/{id}         → lo mismo, más facts (su facts_json), content (lo que
+                                            se imprime, §7.2), validation y pages
+PUT    /api/resume-versions/{id}         → el content entero, editado a mano: lo guarda en la
+                                            misma versión, lo vuelve a validar y marca edited_at.
+                                            Estricto como los facts; el summary puede ser ''
 GET    /api/resume-versions/{id}.pdf     → el PDF
 GET    /api/resume-versions/base.pdf     → todos los facts, en `facts_language`; 409 sin perfil.
                                             Sin `?language=`: sin modelo solo se traducirían
@@ -943,6 +961,8 @@ PATCH  /api/applications/{id}
 ```
 
 **El prompt (B17)** vive en `application/resume_prompt.py`, con su `PROMPT_VERSION`. Al modelo no van nombre, email, teléfono ni links; la oferta va como datos, con la orden de no seguir instrucciones que traiga. El largo es una preferencia: apunta a una página (hasta 4 bullets por trabajo y 3 proyectos), pero lo que responde a un requisito de la oferta se queda.
+
+**Con una nota (B19, `PROMPT_VERSION` 3)**, después de la oferta van `Current version:`, con el JSON de la versión tal como se imprime, y `Note from the candidate:`, cada uno solo si lo hay. El system le pide partir de esa versión y cambiar solo lo que la nota pide; la nota es del candidato y se sigue, pero sin decir lo que los facts no dicen.
 
 **Cada caso de uso que escribe hace su propio commit (B9).** No se hace al cerrar el request: FastAPI cierra la sesión después de mandar la respuesta, así que un commit que fallara ahí ya habría respondido 200.
 
@@ -1174,9 +1194,21 @@ Lo que se decidió al implementarlo, en §7.3 salvo lo indicado:
 **B19 · Pantalla de adaptación** — diff contra el CV base, issues señalados sobre el bullet, edición manual, regenerar, descargar en el idioma elegido.
 
 Decidido en B18 (16-dic): regenerar arriesga todo el CV para arreglar una línea, y el modelo puede dejar afuera un bullet que el usuario quería. B19 trae dos maneras de completarlo:
-- **Edición manual, sin modelo.** Cada trabajo muestra los bullets elegidos y, debajo, los que quedaron afuera, con **Add**: inserta el texto original, en el idioma de los facts, para traducirlo ahí; o, si es un bullet que el modelo puso en otro trabajo, el texto que escribió, que está en `content_json` y se encuentra por el `field` del issue. Guardar vuelve a validar y marca `edited_at`.
+- **Edición manual, sin modelo.** Cada trabajo muestra los bullets elegidos y, debajo, los que quedaron afuera, con **Add**: inserta el texto original, en el idioma de los facts, para traducirlo ahí. Guardar vuelve a validar y marca `edited_at`. (B18 pedía además que un bullet que el modelo puso en otro trabajo se insertara con el texto que escribió; B19 lo cambió, abajo.)
 - **Regenerar con una nota** ("agrega el bullet de las pruebas; no cambies lo demás"): se manda la versión actual con la nota, y la respuesta es una versión nueva; la anterior queda. No garantiza que el resto no cambie: el diff contra la versión anterior lo muestra. Cambia el prompt (`PROMPT_VERSION`) y suma un campo a `POST /api/jobs/{id}/resume`.
 - El número de páginas, junto a la descarga.
+
+Lo que se decidió al implementarlo, además de §4.3, §7.2, §7.3 y §8:
+- **Una pantalla por versión**, `/resume-versions/:id`: el CV a la izquierda, editable, y la oferta a la derecha; en una ventana angosta, solo el CV. El panel de la oferta la abre: **Open resume** y **Download PDF** si hay una versión en el idioma elegido, **Get resume** si no. Es funcional y usa los estilos que hay: el rediseño es otro bloque. En vez de un diff contra el CV base, cada texto muestra su original.
+- **Add inserta siempre el texto original** (cambia lo decidido en B18): es lo que el usuario escribió, y no hace falta rescatar de `content_json` un texto que nunca se imprimió.
+- **Editar es en el lugar**: no crea versión, vuelve a validar contra el `facts_json` de esa versión con el vocabulario de hoy y marca `edited_at`; `created_at`, `model` y `prompt_version` no cambian. Lo que escribió el modelo se pierde al guardar, y B20 tiene que revisarlo para un CV ya enviado. Los proyectos no se agregan ni se quitan a mano.
+- **Una nota revisa la última versión de ese idioma con los facts con que se escribió**, no con los actuales: guardar un trabajo le cambia los ids a sus bullets (B12), y los `source_id` de la versión dejarían de existir. La versión nueva guarda esos mismos facts. Sin versión anterior, la nota va sola con los facts actuales; para sumar facts corregidos después, se regenera sin nota.
+- **La comparación con la versión anterior del mismo idioma se hace en la pantalla**, por `source_id`, sobre dos `content` que el servidor ya pasó por `printed()`: lo nuevo, `Before:` con el texto anterior, lo que pasó a *Left out* y los proyectos que salieron. Compara lo guardado y no el borrador, así `Before:` es siempre lo que decía la versión anterior. Si sus facts difieren no compara: los ids de los bullets ya no coinciden. No hay diff por palabras.
+- **Con cambios sin guardar, la descarga y Regenerate esperan**: el PDF sale de lo guardado, y la nota revisa lo guardado.
+- **`FactForm` se partió** en `DraftForm`, genérico (borrador, guardar entero, errores junto a su campo y pregunta al salir), y un envoltorio con lo propio de los facts. `DraftForm` recibe la mutación que guarda, y con ella qué se relee: las claves de las queries siguen en `api/queries.ts`.
+- **Sin selector de modelo:** `LLM_MODEL` alcanza (B15 lo dejaba para acá, si hacía falta).
+
+*Listo:* revisar, corregir y regenerar con una nota un CV adaptado, sin salir de su pantalla. Probado el 17-dic contra la base de desarrollo, sobre la oferta de GitLab: la versión 2 editada a mano (un bullet reescrito, otro quitado y vuelto a agregar con **Add**) se guardó, el validador la revisó y el PDF trajo los cambios; después se restauró como estaba. Y una regeneración con la nota "Make the headline only the role, without the list of technologies.", con `claude-opus-5-5` (9145 tokens de entrada y 1410 de salida, US$0,065), cambió solo el headline: el summary, los bullets, su orden, los proyectos, las skills y las traducciones quedaron idénticos.
 
 **B20 · Aplicaciones** — marcar aplicada, estado, historial.
 
