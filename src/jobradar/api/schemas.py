@@ -17,11 +17,11 @@ from pydantic import (
 )
 
 from jobradar.application.generate_resume import GeneratedResume
-from jobradar.application.job_detail import Job
+from jobradar.application.job_detail import Job, JobDetail
 from jobradar.application.list_jobs import JobPage
 from jobradar.application.resumes import ResumeVersion
 from jobradar.domain.adaptation import AdaptedResume
-from jobradar.domain.entities import Status
+from jobradar.domain.entities import ApplicationStatus, Status
 from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
 from jobradar.domain.region import Region
@@ -82,6 +82,43 @@ class SightingOut(BaseModel):
     last_seen_at: datetime
 
 
+class StatusChangeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    status: ApplicationStatus
+    changed_at: datetime
+
+
+# What the list and the detail both say of an application.
+class _ApplicationOut(BaseModel):
+    # Reads the attributes of an ApplicationRow instead of the keys of a dict.
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    job_posting_id: int
+    # The resume sent; None if none was recorded.
+    resume_version_id: int | None
+    status: ApplicationStatus
+    applied_at: datetime
+
+
+class ApplicationSummaryOut(_ApplicationOut):
+    """An application in the list, with what identifies its posting."""
+
+    title: str
+    company: str
+    # Whether some source still lists the posting.
+    is_open: bool
+
+
+class ApplicationOut(_ApplicationOut):
+    """The user's application to a posting, whole."""
+
+    notes: str | None
+    # Every status it has had, the oldest first.
+    history: list[StatusChangeOut]
+
+
 class _PostingDetailOut(_PostingOut):
     description_md: str | None
     is_open: bool
@@ -93,12 +130,24 @@ class JobDetailOut(_PostingDetailOut):
 
     sources: list[str]
     sightings: list[SightingOut]
+    # None if the user has not applied.
+    application: ApplicationOut | None
 
     @classmethod
-    def of(cls, job: Job) -> Self:
+    def of(cls, job: JobDetail) -> Self:
         posting = _PostingDetailOut.model_validate(job.posting)
         sightings = [SightingOut.model_validate(s) for s in job.sightings]
-        return cls(**dict(posting), sources=_sources(job), sightings=sightings)
+        application = (
+            None
+            if job.application is None
+            else ApplicationOut.model_validate(job.application)
+        )
+        return cls(
+            **dict(posting),
+            sources=_sources(job),
+            sightings=sightings,
+            application=application,
+        )
 
 
 class JobStatusIn(BaseModel):
@@ -248,6 +297,8 @@ class ResumeVersionDetailOut(ResumeVersionOut):
     # What the resume prints: what the PDF leaves out is not here.
     content: AdaptedResume
     pages: int
+    # Whether you applied with it: it can no longer be edited.
+    sent: bool
 
     @classmethod
     def of(cls, resume: ResumeVersion) -> Self:
@@ -258,6 +309,7 @@ class ResumeVersionDetailOut(ResumeVersionOut):
             facts=resume.facts,
             content=resume.content,
             pages=resume.pages,
+            sent=resume.sent,
         )
 
 
@@ -380,6 +432,15 @@ class ResumeContentIn(_WholeIn):
     projects: list[AdaptedEntryIn]
     skills_highlighted: list[int]
     translations: list[TranslationIn]
+
+
+class ApplicationIn(_WholeIn):
+    """What the user says of an application."""
+
+    status: ApplicationStatus
+    # The resume sent: a version adapted to the same posting.
+    resume_version_id: int | None
+    notes: Word | None
 
 
 # Once each, in the order of the sightings: best source first.

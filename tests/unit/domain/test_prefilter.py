@@ -118,7 +118,7 @@ def test_the_region_rule_is_off_for_a_profile_without_location():
     ("status", "applied", "expected"),
     [
         ("dismissed", False, [Rejection("status", "dismissed")]),
-        ("new", True, [Rejection("status", "applied")]),
+        ("new", True, [Rejection("applied", "applied")]),
         ("seen", False, []),
     ],
 )
@@ -283,6 +283,7 @@ def test_reasons_lists_each_failing_rule_once_in_rule_order():
         "freshness",
         "region",
         "status",
+        "applied",
         "seniority",
         "title_seniority",
         "excluded_keyword",
@@ -297,6 +298,13 @@ def test_reasons_lists_each_failing_rule_once_in_rule_order():
 
 def test_an_ignored_rule_does_not_leave_a_posting_out():
     assert matches(posting(status="dismissed"), SEEDED, NOW, ignore=("status",))
+
+
+# What lists the dismissed postings ignores their status, not the application.
+def test_ignoring_the_status_does_not_bring_back_one_already_applied_to():
+    applied = posting(status="dismissed", applied=True)
+
+    assert not matches(applied, SEEDED, NOW, ignore=("status",))
 
 
 def test_the_other_rules_still_apply_when_one_is_ignored():

@@ -1,4 +1,3 @@
-import { useId, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 
 import {
@@ -6,11 +5,11 @@ import {
   type Facts,
   type Item,
   type ItemBody,
-  messageOf,
   saveItem,
   type Section,
 } from '../../api/client'
 import { useSaveFacts } from '../../api/queries'
+import { DeleteButton } from '../../components/form/DeleteButton'
 import { FactForm, type Fields } from '../../components/form/FactForm'
 import { formAt } from '../../facts'
 import { NotFound } from '../Facts'
@@ -60,56 +59,14 @@ export function ItemForm<S extends Section, Draft>({
 
 type DeleteProps = { section: Section; name: string; item: Item<Section>; form: string }
 
-/** Deleting cannot be undone, so it asks first. */
 function Delete({ section, name, item, form }: DeleteProps) {
-  const [asking, setAsking] = useState(false)
   const navigate = useNavigate()
-  const question = useId()
-  const { mutate, isPending, error } = useSaveFacts(async () => {
+  const deleting = useSaveFacts<void, void>(async () => {
     await deleteItem(section, item.id)
     // As the same form, so that leaving it does not ask about its changes.
     navigate('/resume', { state: { form } })
   })
-
-  if (!asking) {
-    return (
-      <button
-        type="button"
-        onClick={() => setAsking(true)}
-        className="rounded px-3 py-2 font-medium text-danger hover:bg-pane"
-      >
-        Delete
-      </button>
-    )
-  }
-  return (
-    <div role="alertdialog" aria-labelledby={question} className="text-right">
-      <p id={question}>Delete {whatIsLost(name, item)}? It cannot be undone.</p>
-      <div className="mt-2 flex justify-end gap-3">
-        <button
-          type="button"
-          disabled={isPending}
-          onClick={() => mutate(undefined)}
-          className="rounded bg-danger px-3 py-1.5 font-medium text-white disabled:opacity-60"
-        >
-          Delete it
-        </button>
-        <button
-          type="button"
-          autoFocus
-          onClick={() => setAsking(false)}
-          className="rounded border border-muted/50 px-3 py-1.5 font-medium hover:bg-pane"
-        >
-          Keep it
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="mt-2 text-danger">
-          Not deleted. {messageOf(error)}
-        </p>
-      )}
-    </div>
-  )
+  return <DeleteButton what={whatIsLost(name, item)} deleting={deleting} />
 }
 
 function whatIsLost(name: string, item: Item<Section>): string {

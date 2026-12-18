@@ -60,7 +60,8 @@ type Props = {
 
 /**
  * What a resume prints, part by part, next to the facts it came from, to
- * edit by hand. It stays the same version: no model is asked.
+ * edit by hand. It stays the same version: no model is asked. One that was sent
+ * is only read.
  *
  * What it is compared with is what is stored, and not the draft: Before is
  * always what the version before said.
@@ -85,6 +86,7 @@ export function ContentForm({ version, previous, actions }: Props) {
       toBody={toBody}
       saving={saving}
       actions={actions}
+      locked={version.sent}
       className="space-y-8"
     >
       {(draft, change) => (

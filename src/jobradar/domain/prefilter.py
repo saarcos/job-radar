@@ -20,6 +20,7 @@ Rule = Literal[
     "freshness",
     "region",
     "status",
+    "applied",
     "seniority",
     "title_seniority",
     "excluded_keyword",
@@ -87,6 +88,7 @@ def _failures(
         ("freshness", lambda: _freshness(posting, profile, now)),
         ("region", lambda: _region(posting, profile)),
         ("status", lambda: _status(posting)),
+        ("applied", lambda: _applied(posting)),
         ("seniority", lambda: _seniority(posting, profile)),
         ("title_seniority", lambda: _first_mention(title, profile.exclude_seniority)),
         ("excluded_keyword", lambda: _first_mention(title, profile.exclude_keywords)),
@@ -126,8 +128,12 @@ def _region(posting: StoredPosting, profile: SearchProfile) -> str | None:
 
 
 def _status(posting: StoredPosting) -> str | None:
-    if posting.status == "dismissed":
-        return "dismissed"
+    return "dismissed" if posting.status == "dismissed" else None
+
+
+# Not part of the status: the list of dismissed postings ignores that rule, and
+# one the user applied to is in no list.
+def _applied(posting: StoredPosting) -> str | None:
     return "applied" if posting.applied else None
 
 

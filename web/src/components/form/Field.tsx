@@ -58,7 +58,17 @@ export function TextArea(props: Props) {
   )
 }
 
-export function Select({ options, ...props }: Props & { options: Record<string, string> }) {
+type SelectProps = Props & {
+  /**
+   * The value and the text of each one, in order. Not an object: its keys that
+   * are numbers, as ids are, would come first and from lowest to highest.
+   */
+  options: [value: string, text: string][]
+  /** What it says when nothing is chosen. */
+  empty?: string
+}
+
+export function Select({ options, empty = 'Choose one', ...props }: SelectProps) {
   return (
     <Field {...props}>
       {(control) => (
@@ -67,10 +77,10 @@ export function Select({ options, ...props }: Props & { options: Record<string, 
           value={props.value}
           onChange={(event) => props.onChange(event.target.value)}
         >
-          <option value="">Choose one</option>
-          {Object.entries(options).map(([value, label]) => (
+          <option value="">{empty}</option>
+          {options.map(([value, text]) => (
             <option key={value} value={value}>
-              {label}
+              {text}
             </option>
           ))}
         </select>
@@ -157,7 +167,7 @@ function Field({
         id,
         required: !optional,
         className:
-          'mt-1 block w-full rounded border border-muted/50 bg-white px-3 py-2 aria-invalid:border-danger',
+          'mt-1 block w-full rounded border border-muted/50 bg-white px-3 py-2 disabled:bg-pane aria-invalid:border-danger',
         'aria-invalid': problem ? true : undefined,
         'aria-describedby': about.join(' ') || undefined,
       })}

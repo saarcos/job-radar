@@ -487,6 +487,56 @@ def test_a_version_is_edited_by_hand(client: TestClient, session: Session):
     assert len(versions(client, generated["job_posting_id"])) == 1
 
 
+def apply(client: TestClient, posting: int, version: int) -> int:
+    body = {"status": "applied", "resume_version_id": version, "notes": None}
+    response = client.post(f"/api/jobs/{posting}/application", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def test_a_resume_that_was_sent_cannot_be_edited(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session)
+    sent = generate(client, posting).json()["id"]
+    other = generate(client, posting, regenerate=True).json()["id"]
+    before = client.get(f"/api/resume-versions/{sent}").json()
+    content = before["content"] | {"headline": "API Developer"}
+
+    application = apply(client, posting, sent)
+    refused = edit(client, sent, content)
+
+    assert before["sent"] is False
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "this resume was sent with your application: regenerate it to change it"
+    )
+    assert client.get(f"/api/resume-versions/{sent}").json() == before | {"sent": True}
+    assert "Backend Developer" in pdf_text(client, sent)
+    # Only the one sent: the others of the posting are still drafts.
+    assert edit(client, other, content).json()["sent"] is False
+
+    client.delete(f"/api/applications/{application}")
+
+    assert edit(client, sent, content).json()["content"]["headline"] == "API Developer"
+
+
+def test_a_resume_that_was_sent_can_be_generated_again(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session)
+    sent = generate(client, posting).json()["id"]
+    apply(client, posting, sent)
+
+    again = generate(client, posting, regenerate=True, note="Shorter.").json()
+
+    assert again["id"] != sent
+    assert client.get(f"/api/resume-versions/{again['id']}").json()["sent"] is False
+    assert client.get(f"/api/resume-versions/{sent}").json()["sent"] is True
+
+
 def test_an_edited_version_is_validated_again(client: TestClient, session: Session):
     add_facts(client)
     use(FakeLLMClient(answer(client, bullet="Designed the API in 40 days.")))

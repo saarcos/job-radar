@@ -32,7 +32,11 @@ FACTS_TABLES = {
     "certifications",
 }
 
-ALL_TABLES = POSTINGS_TABLES | FACTS_TABLES | {"resume_versions", "llm_calls"}
+ALL_TABLES = (
+    POSTINGS_TABLES
+    | FACTS_TABLES
+    | {"resume_versions", "llm_calls", "application_status_changes"}
+)
 
 
 def tables(url: URL) -> set[str]:

@@ -1,7 +1,17 @@
-import type { Language } from './api/client'
+import type { ApplicationStatus, Language, ResumeVersion } from './api/client'
 
 /** The languages a resume can be in, in the order they are offered. */
 export const LANGUAGES: Record<Language, string> = { en: 'English', es: 'Spanish' }
+
+/** How an application can be going, in the order it usually goes. */
+export const APPLICATION_STATUSES: Record<ApplicationStatus, string> = {
+  applied: 'Applied',
+  screening: 'Screening',
+  interview: 'Interview',
+  offer: 'Offer',
+  rejected: 'Rejected',
+  ghosted: 'Ghosted',
+}
 
 const SOURCES: Record<string, string> = {
   getonboard: 'Get on Board',
@@ -13,6 +23,10 @@ export const words = (value: string) => value.replaceAll('_', ' ')
 
 export const day = (date: string) =>
   new Date(date).toLocaleDateString('en', { dateStyle: 'medium' })
+
+/** With its id: two of the same day and language are told apart. */
+export const versionName = ({ id, language, created_at }: ResumeVersion) =>
+  `Version ${id}, ${LANGUAGES[language]}, ${day(created_at)}`
 
 export const sourceName = (slug: string) => SOURCES[slug] ?? slug
 

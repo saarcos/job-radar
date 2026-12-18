@@ -2,7 +2,15 @@ import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
-import { aboutUser, FakeApi, hoursAgo, posting, resume, version } from '../test/fakeApi'
+import {
+  aboutUser,
+  application,
+  FakeApi,
+  hoursAgo,
+  posting,
+  resume,
+  version,
+} from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
@@ -356,5 +364,171 @@ describe('the resume for a posting', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Set ANTHROPIC_API_KEY in .env and restart',
     )
+  })
+})
+
+describe('applying to a posting', () => {
+  const section = async () => within(await screen.findByRole('region', { name: 'Application' }))
+  const select = (name: string) => screen.findByRole<HTMLSelectElement>('combobox', { name })
+  const optionsOf = (box: HTMLElement) =>
+    within(box).getAllByRole('option').map((option) => option.textContent)
+
+  beforeEach(() => {
+    api.versions = [
+      version({ id: 9, language: 'es', created_at: '2026-12-17T15:00:00Z' }),
+      version({ id: 10, language: 'en', created_at: '2026-12-18T15:00:00Z' }),
+    ]
+  })
+
+  test('records the newest resume, and takes the posting out of the list', async () => {
+    const { user, currentAddress } = renderScreen('/jobs/1')
+    await waitFor(() => expect(titles()).toHaveLength(3))
+    await screen.findByRole('option', { name: 'Version 10, English, Dec 18, 2026' })
+
+    await user.click(await button('Mark as applied'))
+
+    expect(await select('Status')).toHaveProperty('value', 'applied')
+    expect(await select('Resume sent (optional)')).toHaveProperty('value', '10')
+    expect(api.saves).toEqual([
+      {
+        request: 'POST /api/jobs/1/application',
+        body: { status: 'applied', resume_version_id: 10, notes: null },
+      },
+    ])
+    await waitFor(() => expect(titles()).toEqual(['Second*', 'Third*']))
+    // It stays open, and dismissing it would change nothing.
+    expect(currentAddress()).toBe('/jobs/1')
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mark as applied' })).toBeNull()
+  })
+
+  test('records the resume chosen, the newest offered first', async () => {
+    const { user } = renderScreen('/jobs/1')
+    await screen.findByRole('option', { name: /^Version 10/ })
+
+    const resumes = await select('Resume sent (optional)')
+    expect(optionsOf(resumes)).toEqual([
+      'No resume recorded',
+      'Version 10, English, Dec 18, 2026',
+      'Version 9, Spanish, Dec 17, 2026',
+    ])
+    await user.selectOptions(resumes, '9')
+    await user.click(await button('Mark as applied'))
+
+    await select('Status')
+    expect(api.saves[0]?.body).toMatchObject({ resume_version_id: 9 })
+  })
+
+  test('can record no resume', async () => {
+    const { user } = renderScreen('/jobs/1')
+    await screen.findByRole('option', { name: /^Version 10/ })
+
+    await user.selectOptions(await select('Resume sent (optional)'), 'No resume recorded')
+    await user.click(await button('Mark as applied'))
+
+    await select('Status')
+    expect(api.saves[0]?.body).toMatchObject({ resume_version_id: null })
+  })
+
+  test('shows why it could not be recorded', async () => {
+    api.beforeSaving = () => ({ status: 500, body: {} })
+    const { user } = renderScreen('/jobs/1')
+    await screen.findByRole('option', { name: /^Version 10/ })
+
+    await user.click(await button('Mark as applied'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('The API answered 500')
+    expect(titles()).toHaveLength(3)
+  })
+
+  describe('once it has an application', () => {
+    beforeEach(() => {
+      const applied = application({
+        resume_version_id: 9,
+        status: 'screening',
+        notes: 'Talk to Ada',
+        history: [
+          { status: 'applied', changed_at: '2026-12-10T15:00:00Z' },
+          { status: 'screening', changed_at: '2026-12-15T15:00:00Z' },
+        ],
+      })
+      api.jobs = [posting({ id: 1, title: 'First', status: 'seen', application: applied })]
+    })
+    const history = async () =>
+      within((await section()).getByRole('list', { name: 'History' }))
+        .getAllByRole('listitem')
+        .map((change) => change.textContent)
+
+    test('shows how it is going, and everything it has gone through', async () => {
+      renderScreen('/jobs/1')
+      await screen.findByRole('option', { name: /^Version 9/ })
+
+      expect(await select('Status')).toHaveProperty('value', 'screening')
+      expect(await select('Resume sent (optional)')).toHaveProperty('value', '9')
+      expect((await section()).getByRole('textbox')).toHaveProperty('value', 'Talk to Ada')
+      expect(await history()).toEqual(['Applied, Dec 10, 2026', 'Screening, Dec 15, 2026'])
+    })
+
+    test('saves what changed, and adds the new status to its history', async () => {
+      const { user } = renderScreen('/jobs/1')
+      await user.selectOptions(await select('Status'), 'Interview')
+      await user.clear((await section()).getByRole('textbox'))
+
+      await user.click((await section()).getByRole('button', { name: 'Save' }))
+
+      expect(await screen.findByText('Saved')).toBeDefined()
+      expect(api.saves).toEqual([
+        {
+          request: 'PUT /api/applications/1',
+          body: { status: 'interview', resume_version_id: 9, notes: null },
+        },
+      ])
+      expect((await history()).map((change) => change?.split(',')[0])).toEqual([
+        'Applied',
+        'Screening',
+        'Interview',
+      ])
+    })
+
+    test('asks before leaving with changes not saved', async () => {
+      const { user, currentAddress } = renderScreen('/jobs/1')
+      await user.type((await section()).getByRole('textbox'), '!')
+
+      await user.click(screen.getByRole('link', { name: 'Seen' }))
+
+      const question = { name: 'Your changes are not saved' }
+      expect(await screen.findByRole('alertdialog', question)).toBeDefined()
+      expect(currentAddress()).toBe('/jobs/1')
+    })
+
+    test('is deleted after asking, and its posting is back in the list', async () => {
+      const { user } = renderScreen('/jobs/1')
+      await user.click((await section()).getByRole('button', { name: 'Delete' }))
+      expect(titles()).toEqual([])
+
+      const question = 'Delete this application, its notes and its history? It cannot be undone.'
+      const dialog = await screen.findByRole('alertdialog', { name: question })
+      await user.click(within(dialog).getByRole('button', { name: 'Delete it' }))
+
+      expect(await button('Mark as applied')).toBeDefined()
+      expect(await button('Dismiss')).toBeDefined()
+      expect(api.saves).toEqual([{ request: 'DELETE /api/applications/1' }])
+      await waitFor(() => expect(titles()).toEqual(['First']))
+    })
+  })
+
+  test('the resume sent is then locked, even if it was read before', async () => {
+    const { user, currentAddress } = renderScreen('/jobs/1')
+    await user.click(await screen.findByRole('link', { name: 'Open resume' }))
+    expect(await button('Save')).toBeDefined()
+    await user.click(screen.getByRole('link', { name: 'Back to the posting' }))
+    await screen.findByRole('option', { name: /^Version 10/ })
+
+    await user.click(await button('Mark as applied'))
+    await select('Status')
+    await user.click(await screen.findByRole('link', { name: 'Open resume' }))
+
+    await waitFor(() => expect(currentAddress()).toBe('/resume-versions/10'))
+    expect(await screen.findByText(/^You sent this resume/)).toBeDefined()
   })
 })

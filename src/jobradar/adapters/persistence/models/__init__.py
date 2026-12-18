@@ -6,6 +6,9 @@ here, so importing the package registers all of them.
 """
 
 from jobradar.adapters.persistence.models.application import ApplicationRow
+from jobradar.adapters.persistence.models.application_status_change import (
+    ApplicationStatusChangeRow,
+)
 from jobradar.adapters.persistence.models.base import Base
 from jobradar.adapters.persistence.models.certification import CertificationRow
 from jobradar.adapters.persistence.models.education import EducationRow
@@ -27,6 +30,7 @@ from jobradar.adapters.persistence.models.sync_run import SyncRunRow
 
 __all__ = [
     "ApplicationRow",
+    "ApplicationStatusChangeRow",
     "Base",
     "CertificationRow",
     "EducationRow",

@@ -196,12 +196,34 @@ was decided on the way is under B19 in `IMPLEMENTATION.md`. Checked on
 downloaded (then restored), and a note that asked for a shorter headline
 (US$0.065) changed the headline and nothing else.
 
+**B20 · Applications — done.** A posting is marked as applied in its own pane,
+with the resume that was sent, a status and notes
+(`POST /api/jobs/{id}/application`, then `PUT` and `DELETE` on
+`/api/applications/{id}`). It leaves the list and shows in `/applications`
+(`GET /api/applications`), which no search profile filters and which keeps the
+closed ones. Every status goes into `application_status_changes` (migration 008)
+with its date; `store_application()` is the only thing that writes one. A resume
+that was sent cannot be edited (409, and `sent` in the version), only generated
+again. In the prefilter, `applied` is now a rule of its own: inside `status`, a
+dismissed posting with an application came back in the Dismissed tab. What was
+decided on the way is under B20 in `IMPLEMENTATION.md`. Checked on 2026-12-18 in
+the browser, against a copy of the dev database, with no model call.
+
 ## Next
 
-**B20 · Applications**: mark a posting as applied, with its status and its
-history. Three items under Pending are marked B20: a renamed posting starts
-over, the base resume has no version, and a resume that was sent can still be
-edited. Decide them before applications can be written.
+**Errors that leave a trace**, in a small PR of its own (decided on 2026-12-18).
+Use cases raise their own errors and `api/main.py` turns them into status codes,
+in one place for every router: that stays. What is missing, seen by making each
+one fail under uvicorn:
+
+- A 404, 409 or 502 leaves only the access line in the log, not the reason.
+  For an `LLMError` the original cause (`__cause__`) is lost: log it.
+- With the database down, the answer is a bare 500. Answer 503 and say so.
+- A bug answers `Internal Server Error` as plain text, so the screen can only say
+  "The API answered 500". Answer a `detail` that points to the API's log, where
+  the traceback already is.
+
+Then **B16 · PDF import**.
 
 ## Pending
 
@@ -321,13 +343,15 @@ Decisions deferred to later blocks, and things worth knowing before them:
   `_REGION_IDS` (`europe`) and `_COUNTRY_CODES` (`ZA`), with a test.
 - **What the prefilter does not filter.** There is no "remote only" filter for
   whoever lives in the country of a hybrid posting, and no filter by city.
-- **B20 · A renamed posting starts over.** When a source renames a posting,
+- **A renamed posting starts over.** When a source renames a posting,
   the old posting is closed as an orphan and the new one starts as `new`. B9
   decided not to carry the status over: a dismissed posting that comes back
   costs a click, and carrying it over would hide an opening that really
-  changed. An application stays on the old posting too: decide that before
-  applications can be written. `SyncSummary.orphans_closed` counts how often
-  it happens; none so far.
+  changed. B20 decided the same for an application: it stays on the old
+  posting, with the title and the description the user applied to. The new one
+  shows as `new`, so the user could apply twice. By 2026-12-18 it had happened
+  twice, both in one sync (two postings of WiTi), to none with an application.
+  `SyncSummary.orphans_closed` counts how often it happens.
 - **The look of the screens.** It gets a redesign in a block of its own, once
   everything works (decided in B13). Until then, new screens reuse the styles
   there are.
@@ -348,12 +372,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
   the number of pages instead.
 - **Fallbacks are tested with made-up responses.** `usage.iterations` is read
   as the documentation describes it; no real call has fallen back yet.
-- **B20 · The base resume has no version.** `base.pdf` stores no row, so an
-  application sent with it cannot point to what was sent.
-- **B20 · A resume that was sent can still be edited.** The database only stops
-  it from being deleted, and since B19 the screen edits a version in place.
-  Editing one that an application points to has to create another version, or
-  the record of what was sent is lost.
+- **The base resume has no version.** `base.pdf` stores no row, so an
+  application sent with it records no resume, the same as one where the user
+  did not say which. Storing it needs the whole facts as an `AdaptedResume`.
 - **psycopg on the Windows host.** psycopg does not notice a refused connection
   and waits for the full `connect_timeout` (3 s) per address. `localhost`
   resolves to `::1` first, where compose publishes nothing, so every

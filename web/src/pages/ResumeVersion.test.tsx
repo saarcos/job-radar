@@ -409,6 +409,43 @@ describe('edited by hand', () => {
   })
 })
 
+describe('sent with an application', () => {
+  beforeEach(() => {
+    api.versions = [version({ id: 7, facts: FACTS, content: CONTENT, sent: true })]
+  })
+
+  test('says so, and nothing in it can be changed', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    const acme = await region('Acme · Desarrolladora')
+    const before = bulletsOf(acme)
+
+    await user.type(await field('Headline'), ' Senior')
+    await user.click(within(acme).getByRole('button', { name: 'Remove bullet 1' }))
+
+    expect(
+      screen.getByText(
+        'You sent this resume, so it stays as it is. Regenerate writes another version.',
+      ),
+    ).toBeDefined()
+    expect((await field('Headline')).value).toBe('Backend Engineer')
+    expect(bulletsOf(acme)).toEqual(before)
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+
+  test('can still be downloaded, and written again as another version', async () => {
+    const { user, currentAddress } = renderScreen('/resume-versions/7')
+
+    const pdf = await screen.findByRole('link', { name: 'Download PDF' })
+    expect(pdf.getAttribute('href')).toBe('/api/resume-versions/7.pdf')
+    await user.type(await field('What to change (optional)'), 'Shorter')
+    await user.click(screen.getByRole('button', { name: 'Regenerate' }))
+
+    await waitFor(() => expect(currentAddress()).toBe('/resume-versions/8'))
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeDefined()
+    expect(screen.queryByText(/^You sent this resume/)).toBeNull()
+  })
+})
+
 describe('regenerating', () => {
   test('asks the model again and opens the new version, compared with this one', async () => {
     const { user, currentAddress } = renderScreen('/resume-versions/7')

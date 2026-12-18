@@ -9,6 +9,11 @@ from jobradar.domain.region import Eligibility, Region
 # What the user did with a posting; the CHECK on job_postings.status.
 Status = Literal["new", "seen", "dismissed"]
 
+# How an application is going; the CHECK on applications.status.
+ApplicationStatus = Literal[
+    "applied", "screening", "interview", "rejected", "offer", "ghosted"
+]
+
 
 @dataclass(frozen=True)
 class RawJob:

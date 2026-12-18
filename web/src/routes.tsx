@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router'
 
+import { Applications } from './pages/Applications'
 import { Facts, NotFound, NothingOpen } from './pages/Facts'
 import { CertificationForm } from './pages/facts/CertificationForm'
 import { EducationForm } from './pages/facts/EducationForm'
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
       { path: 'jobs/:id', Component: JobDetail },
     ],
   },
+  { path: '/applications', Component: Applications },
   { path: '/resume-versions/:id', Component: ResumeVersion },
   {
     path: '/resume',

@@ -9,6 +9,7 @@ import {
 import {
   type ContentIn,
   type Filters,
+  getApplications,
   getFacts,
   getJob,
   getJobs,
@@ -98,6 +99,30 @@ export function useResume(jobId: number) {
   return useMutation({
     mutationFn: (body: ResumeIn) => postResume(jobId, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['resume-versions', jobId] }),
+  })
+}
+
+export const useApplications = () =>
+  useQuery({ queryKey: ['applications'], queryFn: getApplications })
+
+/**
+ * Record, change or delete the application to a posting. It is done once what
+ * is on screen is read again: the posting, and the list, which leaves out those
+ * with one. The rest, such as the resume sent, is read when it is opened.
+ */
+export function useSaveApplication<Body, Saved>(
+  jobId: number,
+  save: (body: Body) => Promise<Saved>,
+) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: save,
+    // Failed or not: if it was refused, what is on screen may be old.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['job', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['jobs'] }),
+      ]),
   })
 }
 

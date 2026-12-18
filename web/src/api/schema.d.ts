@@ -580,11 +580,75 @@ export interface paths {
          * @description Replace what a generated resume says with what the user wrote.
          *
          *     It stays the same version, marked as edited, and is validated again. No
-         *     model is called.
+         *     model is called. One you applied with cannot be edited.
          */
         put: operations["edit_resume_version_api_resume_versions__version_id__put"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Applications
+         * @description Everything you applied to, the latest first, closed postings too.
+         */
+        get: operations["read_applications_api_applications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply To Job
+         * @description Record that you applied to a posting: it leaves the list.
+         */
+        post: operations["apply_to_job_api_jobs__job_id__application_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Application
+         * @description Replace what an application says. A new status goes into its history.
+         */
+        put: operations["put_application_api_applications__application_id__put"];
+        post?: never;
+        /**
+         * Remove Application
+         * @description Delete an application with its history: its posting is back in the list.
+         */
+        delete: operations["remove_application_api_applications__application_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -645,6 +709,75 @@ export interface components {
             skills_highlighted: number[];
             /** Translations */
             translations: components["schemas"]["Translation"][];
+        };
+        /**
+         * ApplicationIn
+         * @description What the user says of an application.
+         */
+        ApplicationIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "screening" | "interview" | "rejected" | "offer" | "ghosted";
+            /** Resume Version Id */
+            resume_version_id: number | null;
+            /** Notes */
+            notes: string | null;
+        };
+        /**
+         * ApplicationOut
+         * @description The user's application to a posting, whole.
+         */
+        ApplicationOut: {
+            /** Id */
+            id: number;
+            /** Job Posting Id */
+            job_posting_id: number;
+            /** Resume Version Id */
+            resume_version_id: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "screening" | "interview" | "rejected" | "offer" | "ghosted";
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /** Notes */
+            notes: string | null;
+            /** History */
+            history: components["schemas"]["StatusChangeOut"][];
+        };
+        /**
+         * ApplicationSummaryOut
+         * @description An application in the list, with what identifies its posting.
+         */
+        ApplicationSummaryOut: {
+            /** Id */
+            id: number;
+            /** Job Posting Id */
+            job_posting_id: number;
+            /** Resume Version Id */
+            resume_version_id: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "screening" | "interview" | "rejected" | "offer" | "ghosted";
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /** Is Open */
+            is_open: boolean;
         };
         /**
          * Bullet
@@ -889,6 +1022,7 @@ export interface components {
             sources: string[];
             /** Sightings */
             sightings: components["schemas"]["SightingOut"][];
+            application: components["schemas"]["ApplicationOut"] | null;
         };
         /** JobPageOut */
         JobPageOut: {
@@ -1175,6 +1309,8 @@ export interface components {
             content: components["schemas"]["AdaptedResume"];
             /** Pages */
             pages: number;
+            /** Sent */
+            sent: boolean;
         };
         /**
          * ResumeVersionOut
@@ -1362,6 +1498,19 @@ export interface components {
             open_sightings: number;
             /** Missing */
             missing: number;
+        };
+        /** StatusChangeOut */
+        StatusChangeOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "screening" | "interview" | "rejected" | "offer" | "ghosted";
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
         };
         /**
          * SyncRunOut
@@ -2555,6 +2704,160 @@ export interface operations {
                 };
             };
             /** @description No such version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was sent with an application */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_applications_api_applications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSummaryOut"][];
+                };
+            };
+        };
+    };
+    apply_to_job_api_jobs__job_id__application_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"];
+                };
+            };
+            /** @description No such posting, or it has no such resume version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The posting already has an application */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_application_api_applications__application_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"];
+                };
+            };
+            /** @description No such application, or its posting has no such resume version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_application_api_applications__application_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such application */
             404: {
                 headers: {
                     [name: string]: unknown;

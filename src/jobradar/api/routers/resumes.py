@@ -105,7 +105,10 @@ def read_resume_version(
 
 @router.put(
     "/resume-versions/{version_id}",
-    responses={status.HTTP_404_NOT_FOUND: {"description": "No such version"}},
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "No such version"},
+        status.HTTP_409_CONFLICT: {"description": "It was sent with an application"},
+    },
 )
 def edit_resume_version(
     session: DbSession, renderer: Renderer, version_id: int, body: ResumeContentIn
@@ -113,7 +116,7 @@ def edit_resume_version(
     """Replace what a generated resume says with what the user wrote.
 
     It stays the same version, marked as edited, and is validated again. No
-    model is called.
+    model is called. One you applied with cannot be edited.
     """
     content = AdaptedResume.model_validate(body.model_dump())
     return ResumeVersionDetailOut.of(

@@ -4,6 +4,7 @@ import { Link, useOutletContext, useParams } from 'react-router'
 import { type JobDetail as Job, messageOf } from '../api/client'
 import { useJob } from '../api/queries'
 import { Description } from '../components/Description'
+import { JobApplication } from '../components/JobApplication'
 import { JobResume } from '../components/JobResume'
 import { age, day, sourceName, words } from '../format'
 import type { JobsContext } from './Jobs'
@@ -55,16 +56,20 @@ function OpenJob({ job, now }: { job: Job; now: number }) {
       )}
       <div className="mt-5 flex flex-wrap gap-3">
         <Listings job={job} />
-        <button
-          type="button"
-          onClick={() => (status === 'dismissed' ? mark(job, 'seen') : dismiss(job))}
-          className="rounded border border-muted/50 px-4 py-2 font-medium hover:bg-pane"
-        >
-          {status === 'dismissed' ? 'Restore' : 'Dismiss'}
-        </button>
+        {/* With an application it is in no list: there is nothing to dismiss it from. */}
+        {!job.application && (
+          <button
+            type="button"
+            onClick={() => (status === 'dismissed' ? mark(job, 'seen') : dismiss(job))}
+            className="rounded border border-muted/50 px-4 py-2 font-medium hover:bg-pane"
+          >
+            {status === 'dismissed' ? 'Restore' : 'Dismiss'}
+          </button>
+        )}
       </div>
       <Facts job={job} now={now} />
       <JobResume job={job} />
+      <JobApplication job={job} />
       <Description text={job.description_md} className="mt-6 border-t border-hover pt-6" />
     </article>
   )

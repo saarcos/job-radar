@@ -1,6 +1,9 @@
 import { vi } from 'vitest'
 
 import type {
+  Application,
+  ApplicationIn,
+  ApplicationSummary,
   Certification,
   ContentIn,
   Education,
@@ -48,6 +51,21 @@ export function posting(fields: Partial<JobDetail> & { id: number }): JobDetail 
     closed_at: null,
     sources: ['getonboard'],
     sightings: [],
+    application: null,
+    ...fields,
+  }
+}
+
+/** The application to posting 1, just recorded. */
+export function application(fields: Partial<Application> = {}): Application {
+  return {
+    id: 1,
+    job_posting_id: 1,
+    resume_version_id: null,
+    status: 'applied',
+    applied_at: '2026-12-18T15:00:00Z',
+    notes: null,
+    history: [{ status: 'applied', changed_at: '2026-12-18T15:00:00Z' }],
     ...fields,
   }
 }
@@ -172,6 +190,7 @@ export function version(fields: Partial<ResumeVersionDetail> = {}): ResumeVersio
     prompt_version: '2',
     created_at: '2026-12-16T14:32:00Z',
     edited_at: null,
+    sent: false,
     validation: { ok: true, issues: [] },
     facts: {
       profile: aboutUser({ headline: 'Desarrolladora', facts_language: 'es' }),
@@ -265,6 +284,18 @@ export class FakeApi {
     return { body: resume({ ...summaryOf(stored), validation: stored.validation }) }
   }
 
+  /** What GET /api/applications answers. */
+  applications: () => Answer = () => ({
+    body: this.jobs
+      .flatMap(({ title, company, is_open, application }): ApplicationSummary[] => {
+        if (!application) return []
+        const { id, job_posting_id, resume_version_id, status, applied_at } = application
+        const about = { title, company, is_open }
+        return [{ id, job_posting_id, resume_version_id, status, applied_at, ...about }]
+      })
+      .toSorted((a, b) => Date.parse(b.applied_at) - Date.parse(a.applied_at)),
+  })
+
   constructor() {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => this.fetch(input, init))
   }
@@ -296,6 +327,18 @@ export class FakeApi {
       this.saves.push({ request: `${method} ${url.pathname}`, body })
       return this.resume(Number(resumeOf), body)
     }
+    const appliedTo = /^\/api\/jobs\/(\d+)\/application$/.exec(url.pathname)?.[1]
+    if (appliedTo && method === 'POST') {
+      return this.save(method, url, init, (body: ApplicationIn) =>
+        this.apply(Number(appliedTo), body),
+      )
+    }
+    const applicationId = /^\/api\/applications\/(\d+)$/.exec(url.pathname)?.[1]
+    if (applicationId) {
+      return this.save(method, url, init, (body: ApplicationIn | undefined) =>
+        this.changeApplication(Number(applicationId), body),
+      )
+    }
     const versionId = /^\/api\/resume-versions\/(\d+)$/.exec(url.pathname)?.[1]
     if (versionId && method === 'GET') return this.version(Number(versionId))
     if (versionId && method === 'PUT') {
@@ -312,6 +355,8 @@ export class FakeApi {
     switch (`${method} ${url.pathname}`) {
       case 'GET /api/jobs':
         return this.list(url.searchParams)
+      case 'GET /api/applications':
+        return this.applications()
       case 'GET /api/resume-versions':
         return { body: this.versionsOf(Number(url.searchParams.get('job_posting_id'))) }
       case 'GET /api/search-profiles':
@@ -410,9 +455,47 @@ export class FakeApi {
     const status = params.get('status') as JobStatus | null
     const items = this.jobs
       .filter((job) => this.shownBy[id]?.includes(job.id) ?? true)
+      .filter((job) => job.application === null)
       .filter((job) => (status ? job.status === status : job.status !== 'dismissed'))
     const page: JobPage = { items, total: this.total ?? items.length, page: 1, size: 2000 }
     return { body: page }
+  }
+
+  private apply(jobId: number, body: ApplicationIn): Answer {
+    const job = this.jobs.find((one) => one.id === jobId)
+    if (!job) return { status: 404, body: { detail: `posting ${jobId} not found` } }
+    if (job.application) {
+      return { status: 409, body: { detail: `posting ${jobId} already has an application` } }
+    }
+    // Its own id: a posting and its application do not share it.
+    const stored = this.withStatus({ id: jobId + 50, job_posting_id: jobId, history: [] }, body)
+    this.setApplication(jobId, stored)
+    return { status: 201, body: stored }
+  }
+
+  /** PUT, with a body, and DELETE. */
+  private changeApplication(id: number, body: ApplicationIn | undefined): Answer {
+    const stored = this.jobs.find((one) => one.application?.id === id)?.application
+    if (!stored) return { status: 404, body: { detail: `application ${id} not found` } }
+    if (!body) {
+      this.setApplication(stored.job_posting_id, null)
+      return { status: 204, body: null }
+    }
+    const changed = this.withStatus(stored, body)
+    this.setApplication(stored.job_posting_id, changed)
+    return { body: changed }
+  }
+
+  // Only a status it did not have goes into its history.
+  private withStatus(before: Partial<Application>, body: ApplicationIn): Application {
+    const now = new Date().toISOString()
+    const history = before.history ?? []
+    const added = before.status === body.status ? [] : [{ status: body.status, changed_at: now }]
+    return application({ applied_at: now, ...before, ...body, history: [...history, ...added] })
+  }
+
+  private setApplication(jobId: number, stored: Application | null) {
+    this.jobs = this.jobs.map((one) => (one.id === jobId ? { ...one, application: stored } : one))
   }
 
   private versionsOf(jobId: number): ResumeVersion[] {
@@ -424,7 +507,8 @@ export class FakeApi {
 
   private version(id: number): Answer {
     const stored = this.versions.find((one) => one.id === id)
-    return stored ? { body: stored } : { status: 404, body: { detail: `resume version ${id} not found` } }
+    const sent = this.jobs.some((one) => one.application?.resume_version_id === id)
+    return stored ? { body: { ...stored, sent: stored.sent || sent } } : { status: 404, body: { detail: `resume version ${id} not found` } }
   }
 
   private edit(id: number, content: ContentIn): Answer {
