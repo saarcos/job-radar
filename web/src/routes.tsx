@@ -9,10 +9,12 @@ import { ProjectForm } from './pages/facts/ProjectForm'
 import { SkillsForm } from './pages/facts/SkillsForm'
 import { JobDetail, NoJobOpen } from './pages/JobDetail'
 import { Jobs } from './pages/Jobs'
+import { ResumeVersion } from './pages/ResumeVersion'
 
 // Apart from main.tsx so that the tests can mount the same routes. The open
 // posting is inside the list's route: going from one to the next keeps the
-// list, and its scroll, in place.
+// list, and its scroll, in place. A resume for a posting is not: it takes the
+// whole width, next to the posting.
 export const routes: RouteObject[] = [
   {
     path: '/',
@@ -22,6 +24,7 @@ export const routes: RouteObject[] = [
       { path: 'jobs/:id', Component: JobDetail },
     ],
   },
+  { path: '/resume-versions/:id', Component: ResumeVersion },
   {
     path: '/resume',
     Component: Facts,

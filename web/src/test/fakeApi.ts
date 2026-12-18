@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 
 import type {
   Certification,
+  ContentIn,
   Education,
   Experience,
   Facts,
@@ -13,11 +14,14 @@ import type {
   Project,
   Resume,
   ResumeIn,
+  ResumeVersion,
+  ResumeVersionDetail,
   SearchProfile,
   Section,
   SkillIn,
   SyncRun,
   SyncSummary,
+  Validation,
 } from '../api/client'
 
 const HOUR = 3_600_000
@@ -158,6 +162,56 @@ export function resume(fields: Partial<Resume> = {}): Resume {
   }
 }
 
+/** A stored resume for posting 1: one job, with one of its two bullets chosen. */
+export function version(fields: Partial<ResumeVersionDetail> = {}): ResumeVersionDetail {
+  return {
+    id: 7,
+    job_posting_id: 1,
+    language: 'en',
+    model: 'claude-opus-5-5',
+    prompt_version: '2',
+    created_at: '2026-12-16T14:32:00Z',
+    edited_at: null,
+    validation: { ok: true, issues: [] },
+    facts: {
+      profile: aboutUser({ headline: 'Desarrolladora', facts_language: 'es' }),
+      experiences: [job(1, { company: 'Acme' }, ['Diseñé la API.', 'Migré la base.'])],
+      projects: [],
+      education: [],
+      skills: [],
+      certifications: [],
+    },
+    content: {
+      headline: 'Backend Developer',
+      summary: '',
+      experiences: [{ id: 1, bullets: [{ source_id: 'exp:1', text: 'Designed the API.' }] }],
+      projects: [],
+      skills_highlighted: [],
+      translations: [],
+    },
+    pages: 1,
+    ...fields,
+  }
+}
+
+const summaryOf = ({
+  id,
+  job_posting_id,
+  language,
+  model,
+  prompt_version,
+  created_at,
+  edited_at,
+}: ResumeVersionDetail): ResumeVersion => ({
+  id,
+  job_posting_id,
+  language,
+  model,
+  prompt_version,
+  created_at,
+  edited_at,
+})
+
 /** How the API says that a field is wrong. */
 export function refusal(...problems: { loc: (string | number)[]; type: string; msg: string }[]) {
   return { status: 422, body: { detail: problems } }
@@ -196,10 +250,20 @@ export class FakeApi {
   /** What was sent to change the facts, in order. */
   saves: { request: string; body?: unknown }[] = []
   requests: string[] = []
-  /** What POST /api/jobs/{id}/resume answers; it is recorded in saves too. */
-  resume: (jobId: number, body: ResumeIn) => Promise<Answer> | Answer = (jobId, body) => ({
-    body: resume({ job_posting_id: jobId, language: body.language ?? 'en' }),
-  })
+  /** The resumes generated, in any order: the API lists them newest first. */
+  versions: ResumeVersionDetail[] = []
+  /** What the API finds in a resume edited by hand: by default, nothing. */
+  checks: (content: ContentIn) => Validation = () => ({ ok: true, issues: [] })
+  /**
+   * What POST /api/jobs/{id}/resume answers; it is recorded in saves too. By
+   * default, a new version, stored with the next id: 7 for the first one.
+   */
+  resume: (jobId: number, body: ResumeIn) => Promise<Answer> | Answer = (jobId, body) => {
+    const id = Math.max(6, ...this.versions.map((one) => one.id)) + 1
+    const stored = version({ id, job_posting_id: jobId, language: body.language ?? 'en' })
+    this.versions = [...this.versions, stored]
+    return { body: resume({ ...summaryOf(stored), validation: stored.validation }) }
+  }
 
   constructor() {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => this.fetch(input, init))
@@ -232,6 +296,13 @@ export class FakeApi {
       this.saves.push({ request: `${method} ${url.pathname}`, body })
       return this.resume(Number(resumeOf), body)
     }
+    const versionId = /^\/api\/resume-versions\/(\d+)$/.exec(url.pathname)?.[1]
+    if (versionId && method === 'GET') return this.version(Number(versionId))
+    if (versionId && method === 'PUT') {
+      return this.save(method, url, init, (content: ContentIn) =>
+        this.edit(Number(versionId), content),
+      )
+    }
     const item = /^\/api\/(experiences|projects|education|certifications)(?:\/(\d+))?$/.exec(
       url.pathname,
     )
@@ -241,6 +312,8 @@ export class FakeApi {
     switch (`${method} ${url.pathname}`) {
       case 'GET /api/jobs':
         return this.list(url.searchParams)
+      case 'GET /api/resume-versions':
+        return { body: this.versionsOf(Number(url.searchParams.get('job_posting_id'))) }
       case 'GET /api/search-profiles':
         return { body: this.profiles }
       case 'GET /api/sync/runs':
@@ -340,6 +413,31 @@ export class FakeApi {
       .filter((job) => (status ? job.status === status : job.status !== 'dismissed'))
     const page: JobPage = { items, total: this.total ?? items.length, page: 1, size: 2000 }
     return { body: page }
+  }
+
+  private versionsOf(jobId: number): ResumeVersion[] {
+    return this.versions
+      .filter((one) => one.job_posting_id === jobId)
+      .toSorted((a, b) => b.id - a.id)
+      .map(summaryOf)
+  }
+
+  private version(id: number): Answer {
+    const stored = this.versions.find((one) => one.id === id)
+    return stored ? { body: stored } : { status: 404, body: { detail: `resume version ${id} not found` } }
+  }
+
+  private edit(id: number, content: ContentIn): Answer {
+    const stored = this.versions.find((one) => one.id === id)
+    if (!stored) return this.version(id)
+    const edited = {
+      ...stored,
+      content,
+      validation: this.checks(content),
+      edited_at: new Date().toISOString(),
+    }
+    this.versions = this.versions.map((one) => (one.id === id ? edited : one))
+    return { body: edited }
   }
 
   private async one(method: string, id: number, init?: RequestInit): Promise<Answer> {

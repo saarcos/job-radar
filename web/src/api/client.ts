@@ -22,6 +22,12 @@ export type Certification = Schemas['Certification']
 export type Language = Schemas['Profile']['facts_language']
 export type ResumeIn = Schemas['ResumeIn']
 export type Resume = Schemas['ResumeOut']
+export type ResumeVersion = Schemas['ResumeVersionOut']
+export type ResumeVersionDetail = Schemas['ResumeVersionDetailOut']
+/** What a resume adapted to a posting says, as it prints. */
+export type Content = Schemas['AdaptedResume']
+export type ContentIn = Schemas['ResumeContentIn']
+export type AdaptedEntry = Schemas['AdaptedEntry']
 export type Validation = Schemas['ValidationOut']
 export type Issue = Schemas['Issue']
 
@@ -122,6 +128,16 @@ export const patchJob = (id: number, status: Mark) =>
 /** The resume for a posting: the one there is, or one a model writes, which costs money. */
 export const postResume = (jobId: number, body: ResumeIn) =>
   send<Resume>('POST', `/jobs/${jobId}/resume`, body)
+
+/** The resumes adapted to a posting, in every language, the newest first. */
+export const getVersions = (jobId: number) =>
+  request<ResumeVersion[]>(`/resume-versions?job_posting_id=${jobId}`)
+
+/** A resume adapted to a posting, whole: what it prints, the facts it came from, its pages. */
+export const getVersion = (id: number) => request<ResumeVersionDetail>(`/resume-versions/${id}`)
+
+export const putVersion = (id: number, body: ContentIn) =>
+  send<ResumeVersionDetail>('PUT', `/resume-versions/${id}`, body)
 
 export const getProfiles = () => request<SearchProfile[]>('/search-profiles')
 

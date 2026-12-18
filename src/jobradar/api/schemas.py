@@ -19,7 +19,10 @@ from pydantic import (
 from jobradar.application.generate_resume import GeneratedResume
 from jobradar.application.job_detail import Job
 from jobradar.application.list_jobs import JobPage
+from jobradar.application.resumes import ResumeVersion
+from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.entities import Status
+from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
 from jobradar.domain.region import Region
 from jobradar.domain.validation import Issue, ValidationReport
@@ -182,6 +185,14 @@ class ResumeIn(BaseModel):
     language: Language | None = None
     # Ask the model again although there is a resume in that language.
     regenerate: bool = False
+    # What the candidate wants changed in the latest version in that language.
+    note: Word | None = None
+
+    @model_validator(mode="after")
+    def _note_when_regenerating(self) -> Self:
+        if self.note is not None and not self.regenerate:
+            raise ValueError("a note is only sent when regenerating")
+        return self
 
 
 class ValidationOut(BaseModel):
@@ -196,8 +207,11 @@ class ValidationOut(BaseModel):
         return cls(ok=report.ok, issues=list(report.issues))
 
 
-class ResumeOut(BaseModel):
+class ResumeVersionOut(BaseModel):
     """A version of the resume for a posting; its PDF is downloaded apart."""
+
+    # Reads the attributes of a ResumeVersionRow instead of the keys of a dict.
+    model_config = ConfigDict(from_attributes=True)
 
     id: int
     job_posting_id: int
@@ -206,24 +220,49 @@ class ResumeOut(BaseModel):
     prompt_version: str | None
     created_at: datetime
     edited_at: datetime | None
+
+
+class ResumeOut(ResumeVersionOut):
+    """The version asked for a posting, and whether a model wrote it just now."""
+
     generated: bool
     # None for a version from before resumes were validated.
     validation: ValidationOut | None
 
     @classmethod
     def of(cls, resume: GeneratedResume) -> Self:
-        version = resume.version
-        fields = {
-            name: getattr(version, name)
-            for name in cls.model_fields
-            if name not in {"generated", "validation"}
-        }
-        report = resume.validation
+        version = ResumeVersionOut.model_validate(resume.version)
         return cls(
-            **fields,
+            **dict(version),
             generated=resume.generated,
-            validation=None if report is None else ValidationOut.of(report),
+            validation=_validation(resume.validation),
         )
+
+
+class ResumeVersionDetailOut(ResumeVersionOut):
+    """A version whole: what it prints, next to the facts it came from."""
+
+    # None for a version from before resumes were validated.
+    validation: ValidationOut | None
+    facts: FactsBundle
+    # What the resume prints: what the PDF leaves out is not here.
+    content: AdaptedResume
+    pages: int
+
+    @classmethod
+    def of(cls, resume: ResumeVersion) -> Self:
+        version = ResumeVersionOut.model_validate(resume.version)
+        return cls(
+            **dict(version),
+            validation=_validation(resume.validation),
+            facts=resume.facts,
+            content=resume.content,
+            pages=resume.pages,
+        )
+
+
+def _validation(report: ValidationReport | None) -> ValidationOut | None:
+    return None if report is None else ValidationOut.of(report)
 
 
 # Checked by its shape only, and stored as written. Without the scheme, the
@@ -242,22 +281,23 @@ MonthText = Annotated[
 ]
 
 
-class _FactIn(BaseModel):
-    """A fact to store. No field has a default, not even those that can be null.
+class _WholeIn(BaseModel):
+    """Something stored whole. No field has a default, not even those that can
+    be null.
 
-    Saving replaces the fact whole, so a field left out would erase what the
+    Saving replaces what there was, so a field left out would erase what the
     user wrote. It is a 422 instead.
     """
 
     model_config = ConfigDict(extra="forbid")
 
 
-class LinkIn(_FactIn):
+class LinkIn(_WholeIn):
     label: Word
     url: Url
 
 
-class ProfileIn(_FactIn):
+class ProfileIn(_WholeIn):
     full_name: Word
     headline: Word
     location: Word
@@ -268,7 +308,7 @@ class ProfileIn(_FactIn):
     summary: Word | None
 
 
-class ExperienceIn(_FactIn):
+class ExperienceIn(_WholeIn):
     role: Word
     company: Word
     location: Word | None
@@ -284,7 +324,7 @@ class ExperienceIn(_FactIn):
         return self
 
 
-class ProjectIn(_FactIn):
+class ProjectIn(_WholeIn):
     name: Word
     kind: Word | None
     repo_url: Url | None
@@ -293,23 +333,53 @@ class ProjectIn(_FactIn):
     bullets: list[Word]
 
 
-class EducationIn(_FactIn):
+class EducationIn(_WholeIn):
     degree: Word
     institution: Word
     location: Word | None
     graduation_date: MonthText | None
 
 
-class SkillIn(_FactIn):
+class SkillIn(_WholeIn):
     category: Word
     name: Word
 
 
-class CertificationIn(_FactIn):
+class CertificationIn(_WholeIn):
     name: Word
     issuer: Word
     issued_date: MonthText | None
     url: Url | None
+
+
+class AdaptedBulletIn(_WholeIn):
+    source_id: str
+    text: Word
+
+
+class AdaptedEntryIn(_WholeIn):
+    id: int
+    bullets: list[AdaptedBulletIn]
+
+
+class TranslationIn(_WholeIn):
+    original: str
+    translation: Word
+
+
+class ResumeContentIn(_WholeIn):
+    """What a resume adapted to a posting says, as the user edited it.
+
+    The shape of AdaptedResume, with no text left empty but the summary.
+    """
+
+    headline: Word
+    # '' for none.
+    summary: Annotated[str, StringConstraints(strip_whitespace=True)]
+    experiences: list[AdaptedEntryIn]
+    projects: list[AdaptedEntryIn]
+    skills_highlighted: list[int]
+    translations: list[TranslationIn]
 
 
 # Once each, in the order of the sightings: best source first.

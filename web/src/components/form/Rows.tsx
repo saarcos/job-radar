@@ -10,8 +10,8 @@ type Props<T> = {
   item: string
   rows: Row<T>[]
   onChange: (rows: Row<T>[]) => void
-  /** What a new one starts with. */
-  blank: T
+  /** What a new one starts with; without it, nothing is added here. */
+  blank?: T
   children: (
     row: Row<T>,
     index: number,
@@ -65,13 +65,15 @@ export function Rows<T>({ item, rows, onChange, blank, children }: Props<T>) {
           </Item>
         ))}
       </ol>
-      <button
-        type="button"
-        onClick={() => put(rows.length, 0, [toRow(blank)], 'start')}
-        className="mt-3 rounded border border-muted/50 px-3 py-1.5 text-sm font-medium hover:bg-pane"
-      >
-        Add a {item}
-      </button>
+      {blank !== undefined && (
+        <button
+          type="button"
+          onClick={() => put(rows.length, 0, [toRow(blank)], 'start')}
+          className="mt-3 rounded border border-muted/50 px-3 py-1.5 text-sm font-medium hover:bg-pane"
+        >
+          Add a {item}
+        </button>
+      )}
     </div>
   )
 }

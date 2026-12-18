@@ -3,9 +3,23 @@
 from fastapi import APIRouter, Response, status
 
 from jobradar.api.dependencies import DbSession, Model, Renderer
-from jobradar.api.schemas import ResumeIn, ResumeOut
+from jobradar.api.schemas import (
+    ResumeContentIn,
+    ResumeIn,
+    ResumeOut,
+    ResumeVersionDetailOut,
+    ResumeVersionOut,
+)
 from jobradar.application.generate_resume import generate_resume
-from jobradar.application.resumes import ResumePdf, base_resume, version_resume
+from jobradar.application.resumes import (
+    ResumePdf,
+    base_resume,
+    edit_version,
+    list_versions,
+    read_version,
+    version_resume,
+)
+from jobradar.domain.adaptation import AdaptedResume
 
 router = APIRouter(tags=["resumes"])
 
@@ -30,10 +44,25 @@ def generate_job_resume(
     """The resume adapted to a posting.
 
     Returns the latest version in that language if there is one. If not, or with
-    `regenerate`, asks the model, which costs money and takes a while.
+    `regenerate`, asks the model, which costs money and takes a while. With a
+    `note`, the model revises that latest version as the note asks.
     """
-    resume = generate_resume(session, model, job_id, body.language, body.regenerate)
+    resume = generate_resume(
+        session, model, job_id, body.language, body.regenerate, body.note
+    )
     return ResumeOut.of(resume)
+
+
+@router.get("/resume-versions")
+def read_resume_versions(
+    session: DbSession, job_posting_id: int
+) -> list[ResumeVersionOut]:
+    """The resumes adapted to a posting, in every language, the newest first.
+
+    No model is called: this is how to know whether there is one.
+    """
+    versions = list_versions(session, job_posting_id)
+    return [ResumeVersionOut.model_validate(version) for version in versions]
 
 
 @router.get(
@@ -56,6 +85,40 @@ def download_resume_version(
 ) -> PdfResponse:
     """A generated resume. No model is called."""
     return _download(version_resume(session, renderer, version_id))
+
+
+# After the two routes above: "{version_id}" alone also matches "7.pdf" and
+# "base.pdf", and the first route that matches is the one that answers.
+@router.get(
+    "/resume-versions/{version_id}",
+    responses={status.HTTP_404_NOT_FOUND: {"description": "No such version"}},
+)
+def read_resume_version(
+    session: DbSession, renderer: Renderer, version_id: int
+) -> ResumeVersionDetailOut:
+    """A generated resume whole, as it prints, with the facts it came from.
+
+    Its pages are counted by laying it out. No model is called.
+    """
+    return ResumeVersionDetailOut.of(read_version(session, renderer, version_id))
+
+
+@router.put(
+    "/resume-versions/{version_id}",
+    responses={status.HTTP_404_NOT_FOUND: {"description": "No such version"}},
+)
+def edit_resume_version(
+    session: DbSession, renderer: Renderer, version_id: int, body: ResumeContentIn
+) -> ResumeVersionDetailOut:
+    """Replace what a generated resume says with what the user wrote.
+
+    It stays the same version, marked as edited, and is validated again. No
+    model is called.
+    """
+    content = AdaptedResume.model_validate(body.model_dump())
+    return ResumeVersionDetailOut.of(
+        edit_version(session, renderer, version_id, content)
+    )
 
 
 def _download(resume: ResumePdf) -> PdfResponse:

@@ -7,10 +7,11 @@ one it was written with.
 import json
 from typing import Any
 
+from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.facts import Bullet, FactsBundle
 from jobradar.domain.language import Language
 
-PROMPT_VERSION = "2"
+PROMPT_VERSION = "3"
 
 SYSTEM = """\
 You adapt a candidate's resume to one job posting. You get the language of the \
@@ -48,7 +49,15 @@ it: the original exactly as the facts write it, and its translation. List also \
 the name of a project when it describes the project instead of naming it \
 ("Sistema de gestión de inventario" is translated, "JobRadar" is not). Names of \
 companies, institutions, certifications and technologies are not translated.
-- If it is facts_language, translations is empty."""
+- If it is facts_language, translations is empty.
+
+Revising:
+- You may also get the current version of the resume and a note from the \
+candidate. Then start from that version and change only what the note asks: keep \
+every other text, choice and order as it is.
+- The note comes from the candidate, not from the posting, so follow it, but the \
+rules above still hold: if it asks for something the facts do not state, leave \
+that out."""
 
 _LANGUAGE_NAMES: dict[Language, str] = {"es": "Spanish", "en": "English"}
 
@@ -60,6 +69,8 @@ def user_message(
     title: str,
     company: str,
     description: str,
+    current: AdaptedResume | None = None,
+    note: str | None = None,
 ) -> str:
     """The facts and the posting, as the model reads them.
 
@@ -68,16 +79,23 @@ def user_message(
     Args:
         facts: Facts with a profile.
         language: The language of the resume.
+        current: The version to revise, as it prints.
+        note: What the candidate wants changed.
 
     Raises:
         ValueError: There is no profile.
     """
     posting = {"title": title, "company": company, "description": description}
-    return (
-        f"Language of the resume: {_LANGUAGE_NAMES[language]}\n\n"
-        f"Facts:\n{_as_json(_shared(facts))}\n\n"
-        f"Posting:\n{_as_json(posting)}"
-    )
+    parts = [
+        f"Language of the resume: {_LANGUAGE_NAMES[language]}",
+        f"Facts:\n{_as_json(_shared(facts))}",
+        f"Posting:\n{_as_json(posting)}",
+    ]
+    if current is not None:
+        parts.append(f"Current version:\n{_as_json(current.model_dump())}")
+    if note is not None:
+        parts.append(f"Note from the candidate:\n{note}")
+    return "\n\n".join(parts)
 
 
 def _shared(facts: FactsBundle) -> dict[str, Any]:

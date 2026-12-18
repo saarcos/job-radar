@@ -1,5 +1,7 @@
-"""Adapting the resume to a posting, against a real Postgres and a fake model."""
+"""Adapting the resume to a posting and reading what was adapted, against a real
+Postgres and a fake model."""
 
+import json
 from io import BytesIO
 from typing import Any
 
@@ -14,7 +16,7 @@ from jobradar.adapters.persistence.models import LLMCallRow, ResumeVersionRow
 from jobradar.api.dependencies import llm_client
 from jobradar.api.main import app
 from jobradar.application.resume_prompt import PROMPT_VERSION
-from jobradar.domain.adaptation import AdaptedResume
+from jobradar.domain.adaptation import AdaptedEntry, AdaptedResume
 from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 from tests.fakes import FakeLLMClient
 
@@ -68,15 +70,16 @@ def add_posting(
     session: Session,
     language: str | None = "en",
     description: str | None = "We need REST APIs.",
+    key: str = "globex|backend",
 ) -> int:
     posting = session.execute(
         text(
             "INSERT INTO job_postings"
             " (canonical_key, company, title, url, language, description_md)"
-            " VALUES ('globex|backend', 'Globex', 'Backend', 'https://example.com/1',"
+            " VALUES (:key, 'Globex', 'Backend', 'https://example.com/1',"
             " :language, :description) RETURNING id"
         ),
-        {"language": language, "description": description},
+        {"key": key, "language": language, "description": description},
     ).scalar_one()
     session.commit()
     return posting
@@ -96,6 +99,17 @@ def pdf_text(client: TestClient, version: int) -> str:
     assert response.status_code == 200, response.text
     pages = PdfReader(BytesIO(response.content)).pages
     return "\n".join(page.extract_text() for page in pages)
+
+
+def answer_shape() -> dict[str, Any]:
+    return {
+        "headline": "Backend Developer",
+        "summary": "",
+        "experiences": [],
+        "projects": [],
+        "skills_highlighted": [],
+        "translations": [],
+    }
 
 
 def calls(session: Session) -> list[LLMCallRow]:
@@ -167,6 +181,94 @@ def test_regenerating_or_another_language_adds_a_version(
 
     assert second["id"] > first["id"]
     assert len(model.calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("body", "why"),
+    [
+        ({"note": "Say API in full."}, "a note is only sent when regenerating"),
+        ({"regenerate": True, "note": " "}, "at least 1 character"),
+    ],
+    ids=["without regenerating", "empty"],
+)
+def test_a_note_is_some_text_sent_when_regenerating(
+    client: TestClient, session: Session, body: dict[str, Any], why: str
+):
+    add_facts(client)
+    model = use(FakeLLMClient(answer(client)))
+
+    response = generate(client, add_posting(session), **body)
+
+    assert response.status_code == 422
+    assert why in response.json()["detail"][0]["msg"]
+    assert model.calls == []
+
+
+def test_a_note_revises_the_latest_version_with_the_facts_it_was_written_from(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    written = answer(client)
+    use(FakeLLMClient(written.model_copy(update={"headline": "First Developer"})))
+    generate(client, posting)
+    unknown = AdaptedEntry(id=999, bullets=[])
+    use(FakeLLMClient(written.model_copy(update={"projects": [unknown]})))
+    latest = generate(client, posting, regenerate=True).json()
+    use(FakeLLMClient(written.model_copy(update={"headline": "Desarrolladora Go"})))
+    generate(client, posting, language="es")
+    # Saving the job again gives its bullets new ids.
+    (job,) = client.get("/api/facts").json()["experiences"]
+    client.put(
+        f"/api/experiences/{job['id']}", json={**JOB, "bullets": ["Migré la base."]}
+    )
+    model = use(FakeLLMClient(written))
+
+    revised = generate(client, posting, regenerate=True, note="Say API in full.")
+
+    ((system, user, _),) = model.calls
+    assert "Revising:" in system
+    current = client.get(f"/api/resume-versions/{latest['id']}").json()
+    as_printed = json.dumps(current["content"], ensure_ascii=False, indent=1)
+    assert f"Current version:\n{as_printed}\n\n" in user
+    assert user.endswith("Note from the candidate:\nSay API in full.")
+    for elsewhere in ["First Developer", "Desarrolladora Go", '"id": 999']:
+        assert elsewhere not in user
+    assert "Diseñé la API." in user
+    assert "Migré la base." not in user
+    new = client.get(f"/api/resume-versions/{revised.json()['id']}").json()
+    assert new["facts"] == current["facts"]
+    # Its bullet is one of those facts, and so it is printed.
+    assert new["content"]["experiences"][0]["bullets"][0]["text"] == "Designed the API."
+    assert new["validation"] == {"ok": True, "issues": []}
+
+
+def test_a_note_with_no_version_goes_with_the_facts_there_are(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    model = use(FakeLLMClient(answer(client)))
+
+    generate(client, add_posting(session), regenerate=True, note="Say API in full.")
+
+    ((_, user, _),) = model.calls
+    assert "Current version:" not in user
+    assert user.endswith("Note from the candidate:\nSay API in full.")
+
+
+def test_regenerating_with_no_note_sends_no_version(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    model = use(FakeLLMClient(answer(client)))
+    generate(client, posting)
+
+    generate(client, posting, regenerate=True)
+
+    user = model.calls[-1][1]
+    assert "Current version:" not in user
+    assert "Note from the candidate:" not in user
 
 
 def test_a_posting_without_a_language_gets_the_facts_one(
@@ -292,8 +394,164 @@ def test_a_resume_from_before_the_validator_has_no_report(
     assert model.calls == []
 
 
-def test_an_unknown_version_has_no_pdf(client: TestClient):
+def versions(client: TestClient, posting: int) -> list[dict[str, Any]]:
+    response = client.get("/api/resume-versions", params={"job_posting_id": posting})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_versions_of_a_posting_are_listed_newest_first(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    other = add_posting(session, key="initech|backend")
+    model = use(FakeLLMClient(answer(client)))
+    english = generate(client, posting).json()
+    spanish = generate(client, posting, language="es").json()
+    generate(client, other)
+
+    listed = versions(client, posting)
+
+    assert [version["id"] for version in listed] == [spanish["id"], english["id"]]
+    assert listed[1] == {
+        name: english[name]
+        for name in [
+            "id",
+            "job_posting_id",
+            "language",
+            "model",
+            "prompt_version",
+            "created_at",
+            "edited_at",
+        ]
+    }
+    assert versions(client, 999) == []
+    assert len(model.calls) == 3
+
+
+def test_the_versions_are_listed_for_a_posting_only(client: TestClient):
+    assert client.get("/api/resume-versions").status_code == 422
+
+
+def test_a_version_comes_whole_as_it_prints(client: TestClient, session: Session):
+    add_facts(client)
+    facts = client.get("/api/facts").json()
+    adapted = answer(client, bullet="Designed the API in 40 days.")
+    # A project the facts lack: the PDF leaves it out, and so does the content.
+    unknown = adapted.model_copy(update={"projects": [AdaptedEntry(id=99, bullets=[])]})
+    use(FakeLLMClient(unknown))
+    generated = generate(client, add_posting(session)).json()
+    (job,) = facts["experiences"]
+    client.put(f"/api/experiences/{job['id']}", json={**JOB, "bullets": ["Otro."]})
+
+    response = client.get(f"/api/resume-versions/{generated['id']}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["id"] == generated["id"]
+    assert body["edited_at"] is None
+    assert body["content"] == adapted.model_dump()
+    # The facts it was generated from, not the ones there are now.
+    assert body["facts"] == facts
+    assert body["validation"] == generated["validation"]
+    assert [issue["code"] for issue in body["validation"]["issues"]] == [
+        "invented_number",
+        "unknown_entry",
+    ]
+    assert body["pages"] == 1
+
+
+def edit(client: TestClient, version: int, content: dict[str, Any]):
+    return client.put(f"/api/resume-versions/{version}", json=content)
+
+
+def test_a_version_is_edited_by_hand(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    generated = generate(client, add_posting(session)).json()
+    content = client.get(f"/api/resume-versions/{generated['id']}").json()["content"]
+    content["headline"] = "API Developer"
+    content["experiences"][0]["bullets"][0]["text"] = "Designed the public API."
+
+    response = edit(client, generated["id"], content)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["content"] == content
+    assert body["edited_at"] is not None
+    for unchanged in ["created_at", "model", "prompt_version"]:
+        assert body[unchanged] == generated[unchanged]
+    assert client.get(f"/api/resume-versions/{generated['id']}").json() == body
+    assert "Designed the public API." in pdf_text(client, generated["id"])
+    assert len(versions(client, generated["job_posting_id"])) == 1
+
+
+def test_an_edited_version_is_validated_again(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client, bullet="Designed the API in 40 days.")))
+    generated = generate(client, add_posting(session)).json()
+    content = client.get(f"/api/resume-versions/{generated['id']}").json()["content"]
+    assert generated["validation"]["ok"] is False
+
+    content["experiences"][0]["bullets"][0]["text"] = "Designed the API."
+    fixed = edit(client, generated["id"], content).json()
+    content["headline"] = "Backend Developer with Kotlin"
+    broken = edit(client, generated["id"], content).json()
+
+    assert fixed["validation"] == {"ok": True, "issues": []}
+    assert [issue["code"] for issue in broken["validation"]["issues"]] == [
+        "undeclared_tech"
+    ]
+    stored = session.get(ResumeVersionRow, generated["id"])
+    assert stored is not None
+    session.refresh(stored)
+    assert stored.validation_json == {"issues": broken["validation"]["issues"]}
+
+
+@pytest.mark.parametrize(
+    ("change", "where"),
+    [
+        (lambda c: c["experiences"][0]["bullets"][0].update(text=" "), "text"),
+        (lambda c: c.update(headline=""), "headline"),
+        (lambda c: c.pop("translations"), "translations"),
+        (lambda c: c.update(notes="mine"), "notes"),
+    ],
+    ids=["empty bullet", "empty headline", "a field left out", "a field of more"],
+)
+def test_an_edit_is_the_whole_resume_with_no_empty_text(
+    client: TestClient, session: Session, change, where: str
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    generated = generate(client, add_posting(session)).json()
+    content = client.get(f"/api/resume-versions/{generated['id']}").json()["content"]
+    change(content)
+
+    response = edit(client, generated["id"], content)
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"][-1] == where
+
+
+def test_an_empty_summary_is_no_summary(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    generated = generate(client, add_posting(session)).json()
+    content = client.get(f"/api/resume-versions/{generated['id']}").json()["content"]
+
+    response = edit(client, generated["id"], {**content, "summary": ""})
+
+    assert response.status_code == 200, response.text
+
+
+def test_an_unknown_version_is_not_found(client: TestClient):
     assert client.get("/api/resume-versions/999.pdf").status_code == 404
+    assert edit(client, 999, answer_shape()).status_code == 404
+    response = client.get("/api/resume-versions/999")
+    # And not FastAPI's own 404, for a route that does not exist.
+    assert response.status_code == 404
+    assert response.json() == {"detail": "resume version 999 not found"}
 
 
 class Watching(FakeLLMClient):

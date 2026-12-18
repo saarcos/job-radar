@@ -179,15 +179,29 @@ decided on the way is under B18 in `IMPLEMENTATION.md`. Checked on 2026-12-16,
 with no model call, over the two real versions from B17: no issues, after
 reading 6 technologies and 2 numbers, all of them in the facts.
 
+**B19 · Adaptation screen — done.** Each adapted resume has its own screen,
+`/resume-versions/:id`, with the posting beside it; the posting's pane opens it
+(**Open resume**) or asks for one (**Get resume**). Every text shows its
+original, the bullets left out are listed with **Add**, each issue is next to
+what it is about, and what changed since the version before in the same
+language is marked. The texts are edited by hand and saved in the same version
+(`PUT /api/resume-versions/{id}`), which validates them again; **Regenerate**
+takes an optional note, and with one the model revises the latest version
+from the facts it was written from (`PROMPT_VERSION` 3). `printed()`
+(`domain/adaptation.py`) gives what `adapt()` prints, so the screen repeats no
+printing rule, and `ResumeRenderer.pages()` counts the pages on every read.
+`DraftForm` holds what every edit form shares, and `FactForm` wraps it. What
+was decided on the way is under B19 in `IMPLEMENTATION.md`. Checked on
+2026-12-17 against the dev database: a hand edit saved, validated and
+downloaded (then restored), and a note that asked for a shorter headline
+(US$0.065) changed the headline and nothing else.
+
 ## Next
 
-**B19 · Adaptation screen**: a diff against the base resume, the validator's
-issues shown on their bullet, manual editing, regenerating and downloading in
-the chosen language. B18 added to it, as listed under B19 in
-`IMPLEMENTATION.md`: **Add** puts back a bullet the model left out, saving an
-edit validates again and sets `edited_at`; **regenerate with a note** sends the
-current version and the user's note and adds a version; and the number of pages
-next to the download.
+**B20 · Applications**: mark a posting as applied, with its status and its
+history. Three items under Pending are marked B20: a renamed posting starts
+over, the base resume has no version, and a resume that was sent can still be
+edited. Decide them before applications can be written.
 
 ## Pending
 
@@ -337,8 +351,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **B20 · The base resume has no version.** `base.pdf` stores no row, so an
   application sent with it cannot point to what was sent.
 - **B20 · A resume that was sent can still be edited.** The database only stops
-  it from being deleted. Editing one that an application points to has to
-  create another version, or the record of what was sent is lost.
+  it from being deleted, and since B19 the screen edits a version in place.
+  Editing one that an application points to has to create another version, or
+  the record of what was sent is lost.
 - **psycopg on the Windows host.** psycopg does not notice a refused connection
   and waits for the full `connect_timeout` (3 s) per address. `localhost`
   resolves to `::1` first, where compose publishes nothing, so every
@@ -355,7 +370,20 @@ Decisions deferred to later blocks, and things worth knowing before them:
   either with one line and `docker compose up -d --build`. Reports already
   stored do not change.
 - **Resumes from before B18 have no report** (`validation: null`): the
-  screen says "Not checked". Regenerating checks it.
+  screen says "Not checked". Regenerating checks it, and so does saving an
+  edit.
+- **Editing a resume loses what the model wrote.** An edit is saved in the
+  same version (B19), so the model's text is gone once it is saved, and the
+  comparison with the version before shows only the edited text. Keeping it
+  would need a column or a version per edit; not decided.
+- **A note revises the latest version, not the one on screen.** On the screen
+  of an older version, a note revises the newest one in that language; the
+  hint under the box says so. `POST /api/jobs/{id}/resume` takes no version
+  id.
+- **The note is not stored.** A version written from a note records neither
+  the note nor that there was one.
+- **Add puts back the facts' text, in the facts' language.** In a resume in
+  another language that bullet has to be translated by hand.
 - **Terms copied from the posting.** An idea to catch inventions the
   vocabulary lacks: flag the words of the resume that the posting has and the
   facts do not. Tried on 2026-12-16 on one real resume: counting any

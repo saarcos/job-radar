@@ -1,3 +1,8 @@
+import type { Language } from './api/client'
+
+/** The languages a resume can be in, in the order they are offered. */
+export const LANGUAGES: Record<Language, string> = { en: 'English', es: 'Spanish' }
+
 const SOURCES: Record<string, string> = {
   getonboard: 'Get on Board',
   weworkremotely: 'We Work Remotely',

@@ -1207,7 +1207,7 @@
           "resumes"
         ],
         "summary": "Generate Job Resume",
-        "description": "The resume adapted to a posting.\n\nReturns the latest version in that language if there is one. If not, or with\n`regenerate`, asks the model, which costs money and takes a while.",
+        "description": "The resume adapted to a posting.\n\nReturns the latest version in that language if there is one. If not, or with\n`regenerate`, asks the model, which costs money and takes a while. With a\n`note`, the model revises that latest version as the note asks.",
         "operationId": "generate_job_resume_api_jobs__job_id__resume_post",
         "parameters": [
           {
@@ -1249,6 +1249,53 @@
           },
           "502": {
             "description": "The model gave no answer"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resume-versions": {
+      "get": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Read Resume Versions",
+        "description": "The resumes adapted to a posting, in every language, the newest first.\n\nNo model is called: this is how to know whether there is one.",
+        "operationId": "read_resume_versions_api_resume_versions_get",
+        "parameters": [
+          {
+            "name": "job_posting_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Posting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResumeVersionOut"
+                  },
+                  "title": "Response Read Resume Versions Api Resume Versions Get"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1333,10 +1380,244 @@
           }
         }
       }
+    },
+    "/api/resume-versions/{version_id}": {
+      "get": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Read Resume Version",
+        "description": "A generated resume whole, as it prints, with the facts it came from.\n\nIts pages are counted by laying it out. No model is called.",
+        "operationId": "read_resume_version_api_resume_versions__version_id__get",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeVersionDetailOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Edit Resume Version",
+        "description": "Replace what a generated resume says with what the user wrote.\n\nIt stays the same version, marked as edited, and is validated again. No\nmodel is called.",
+        "operationId": "edit_resume_version_api_resume_versions__version_id__put",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeContentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeVersionDetailOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdaptedBullet": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "text"
+        ],
+        "title": "AdaptedBullet",
+        "description": "One bullet of the facts, rewritten."
+      },
+      "AdaptedBulletIn": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "text"
+        ],
+        "title": "AdaptedBulletIn"
+      },
+      "AdaptedEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/AdaptedBullet"
+            },
+            "type": "array",
+            "title": "Bullets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bullets"
+        ],
+        "title": "AdaptedEntry",
+        "description": "A job or a project of the facts, with the bullets chosen for it."
+      },
+      "AdaptedEntryIn": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/AdaptedBulletIn"
+            },
+            "type": "array",
+            "title": "Bullets"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "bullets"
+        ],
+        "title": "AdaptedEntryIn"
+      },
+      "AdaptedResume": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "experiences": {
+            "items": {
+              "$ref": "#/components/schemas/AdaptedEntry"
+            },
+            "type": "array",
+            "title": "Experiences"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/AdaptedEntry"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "skills_highlighted": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Skills Highlighted"
+          },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/Translation"
+            },
+            "type": "array",
+            "title": "Translations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "headline",
+          "summary",
+          "experiences",
+          "projects",
+          "skills_highlighted",
+          "translations"
+        ],
+        "title": "AdaptedResume",
+        "description": "What a model answers when it adapts the facts to a posting."
+      },
       "Bullet": {
         "properties": {
           "id": {
@@ -2531,6 +2812,59 @@
         ],
         "title": "ProjectIn"
       },
+      "ResumeContentIn": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Headline"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "experiences": {
+            "items": {
+              "$ref": "#/components/schemas/AdaptedEntryIn"
+            },
+            "type": "array",
+            "title": "Experiences"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/AdaptedEntryIn"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "skills_highlighted": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Skills Highlighted"
+          },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationIn"
+            },
+            "type": "array",
+            "title": "Translations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "headline",
+          "summary",
+          "experiences",
+          "projects",
+          "skills_highlighted",
+          "translations"
+        ],
+        "title": "ResumeContentIn",
+        "description": "What a resume adapted to a posting says, as the user edited it.\n\nThe shape of AdaptedResume, with no text left empty but the summary."
+      },
       "ResumeIn": {
         "properties": {
           "language": {
@@ -2552,6 +2886,18 @@
             "type": "boolean",
             "title": "Regenerate",
             "default": false
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           }
         },
         "additionalProperties": false,
@@ -2644,6 +2990,172 @@
           "validation"
         ],
         "title": "ResumeOut",
+        "description": "The version asked for a posting, and whether a model wrote it just now."
+      },
+      "ResumeVersionDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_posting_id": {
+            "type": "integer",
+            "title": "Job Posting Id"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en"
+            ],
+            "title": "Language"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "facts": {
+            "$ref": "#/components/schemas/FactsBundle"
+          },
+          "content": {
+            "$ref": "#/components/schemas/AdaptedResume"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_posting_id",
+          "language",
+          "model",
+          "prompt_version",
+          "created_at",
+          "edited_at",
+          "validation",
+          "facts",
+          "content",
+          "pages"
+        ],
+        "title": "ResumeVersionDetailOut",
+        "description": "A version whole: what it prints, next to the facts it came from."
+      },
+      "ResumeVersionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_posting_id": {
+            "type": "integer",
+            "title": "Job Posting Id"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en"
+            ],
+            "title": "Language"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_posting_id",
+          "language",
+          "model",
+          "prompt_version",
+          "created_at",
+          "edited_at"
+        ],
+        "title": "ResumeVersionOut",
         "description": "A version of the resume for a posting; its PDF is downloaded apart."
       },
       "SearchProfileIn": {
@@ -3124,6 +3636,45 @@
         ],
         "title": "SyncSummary",
         "description": "What a sync did.\n\nAttributes:\n    sources: One per source that ran, in the order they were given.\n    new_postings: Postings no source had listed before.\n    closed_postings: Postings closed because no source lists them anymore.\n    orphans_closed: Postings closed because they were left without any\n        sighting: their source renamed them."
+      },
+      "Translation": {
+        "properties": {
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "translation": {
+            "type": "string",
+            "title": "Translation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "original",
+          "translation"
+        ],
+        "title": "Translation",
+        "description": "A text of the facts that is not rewritten: a role, a project's name...\n\nProper names are left as they are, but which names are proper only the\nmodel can tell: 'Sistema de gestión de órdenes' is translated, 'JobRadar'\nis not."
+      },
+      "TranslationIn": {
+        "properties": {
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "translation": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Translation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "original",
+          "translation"
+        ],
+        "title": "TranslationIn"
       },
       "ValidationError": {
         "properties": {

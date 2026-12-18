@@ -2,7 +2,6 @@
 
 from dataclasses import asdict, dataclass
 
-from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import ResumeVersionRow
@@ -12,7 +11,8 @@ from jobradar.adapters.persistence.repositories.posting_queries import get_posti
 from jobradar.adapters.persistence.repositories.resume_versions import latest_version
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.application.resume_prompt import PROMPT_VERSION, SYSTEM, user_message
-from jobradar.domain.adaptation import AdaptedResume
+from jobradar.application.resumes import stored_content, stored_facts, stored_report
+from jobradar.domain.adaptation import AdaptedResume, printed
 from jobradar.domain.language import Language
 from jobradar.domain.tech_vocabulary import default_vocabulary
 from jobradar.domain.validation import ValidationReport, validate
@@ -41,6 +41,7 @@ def generate_resume(
     posting_id: int,
     language: Language | None = None,
     regenerate: bool = False,
+    note: str | None = None,
 ) -> GeneratedResume:
     """The resume adapted to a posting, asking a model only if there is none.
 
@@ -49,6 +50,11 @@ def generate_resume(
     Args:
         language: None for the posting's, or else the language of the facts.
         regenerate: Ask again although there is a version in this language.
+        note: What the candidate wants changed, when regenerating. The model
+            gets the latest version in this language as it prints, and the
+            facts it was written from: saving a job gives its bullets new ids,
+            and the version's would no longer be found in the facts there are
+            now. The new version keeps those same facts.
 
     Raises:
         NotFoundError: No posting has this id.
@@ -62,19 +68,24 @@ def generate_resume(
     if facts.profile is None:
         raise ConflictError("save your profile before generating a resume")
     language = language or posting.language or facts.profile.facts_language
-    if not regenerate:
-        version = latest_version(session, posting_id, language)
-        if version is not None:
-            return GeneratedResume(version, False, _stored_report(version))
+    latest = latest_version(session, posting_id, language)
+    if not regenerate and latest is not None:
+        return GeneratedResume(latest, False, stored_report(latest))
     if not posting.description_md:
         raise ConflictError("the posting has no description to adapt the resume to")
 
+    current = None
+    if note is not None and latest is not None:
+        facts = stored_facts(latest)
+        current = printed(facts, stored_content(latest), language)
     message = user_message(
         facts,
         language,
         title=posting.title,
         company=posting.company,
         description=posting.description_md,
+        current=current,
+        note=note,
     )
     # A call takes some 20 seconds: like a sync, which fetches before it writes,
     # it is made with no transaction open. Nothing was written yet.
@@ -103,9 +114,3 @@ def generate_resume(
     session.add(version)
     session.commit()
     return GeneratedResume(version, True, report)
-
-
-def _stored_report(version: ResumeVersionRow) -> ValidationReport | None:
-    if version.validation_json is None:
-        return None
-    return TypeAdapter(ValidationReport).validate_python(version.validation_json)

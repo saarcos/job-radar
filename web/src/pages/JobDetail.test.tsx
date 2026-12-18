@@ -2,7 +2,7 @@ import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
-import { FakeApi, hoursAgo, posting, resume } from '../test/fakeApi'
+import { aboutUser, FakeApi, hoursAgo, posting, resume, version } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
@@ -260,153 +260,88 @@ describe('the Dismissed tab', () => {
 describe('the resume for a posting', () => {
   const resumeRequests = () =>
     api.saves.filter((save) => save.request === 'POST /api/jobs/1/resume').map((s) => s.body)
+  const open = () => screen.findByRole<HTMLAnchorElement>('link', { name: 'Open resume' })
 
-  test('is asked for in the language of the posting, and offers its PDF', async () => {
+  test('is asked for in the language of the posting, and opened to be read', async () => {
     api.jobs = [posting({ id: 1, title: 'First', language: 'es' })]
-    api.resume = (_, body) => ({
-      body: resume({ id: 7, language: body.language ?? 'en' }),
-    })
-    const { user } = renderScreen('/jobs/1')
+    const { user, currentAddress } = renderScreen('/jobs/1')
 
     expect(await screen.findByRole('combobox', { name: 'Language' })).toHaveProperty('value', 'es')
     await user.click(await button('Get resume'))
 
-    const pdf = await screen.findByRole<HTMLAnchorElement>('link', {
-      name: 'Download PDF',
-    })
-    expect(pdf.getAttribute('href')).toBe('/api/resume-versions/7.pdf')
-    expect(screen.getByText(/Written by claude-opus-5-5 on Dec 16, 2026/)).toBeDefined()
+    await waitFor(() => expect(currentAddress()).toBe('/resume-versions/7'))
     expect(resumeRequests()).toEqual([{ language: 'es', regenerate: false }])
   })
 
-  test('says when it was already there and no model was asked', async () => {
-    api.resume = () => ({ body: resume({ generated: false }) })
-    const { user } = renderScreen('/jobs/1')
+  test('that is there is opened and downloaded without asking for it', async () => {
+    api.versions = [version({ id: 7 })]
+    renderScreen('/jobs/1')
 
-    await user.click(await button('Get resume'))
-
-    expect(await screen.findByText(/already there: nothing was spent/)).toBeDefined()
+    expect((await open()).getAttribute('href')).toBe('/resume-versions/7')
+    const pdf = screen.getByRole<HTMLAnchorElement>('link', { name: 'Download PDF' })
+    expect(pdf.getAttribute('href')).toBe('/api/resume-versions/7.pdf')
+    expect(screen.queryByRole('button', { name: 'Get resume' })).toBeNull()
+    expect(resumeRequests()).toEqual([])
   })
 
-  test('can be written again, which asks the model', async () => {
+  test('opens the newest one in the language chosen', async () => {
+    api.versions = [
+      version({ id: 7, language: 'en' }),
+      version({ id: 8, language: 'es' }),
+      version({ id: 9, language: 'en' }),
+    ]
     const { user } = renderScreen('/jobs/1')
-    await user.click(await button('Get resume'))
 
-    await user.click(await button('Regenerate'))
-
-    await waitFor(() =>
-      expect(resumeRequests()).toEqual([
-        { language: 'en', regenerate: false },
-        { language: 'en', regenerate: true },
-      ]),
-    )
+    expect((await open()).getAttribute('href')).toBe('/resume-versions/9')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'es')
+    expect((await open()).getAttribute('href')).toBe('/resume-versions/8')
   })
 
-  test('in another language is another resume', async () => {
+  test('in a language with none is asked for', async () => {
+    api.versions = [version({ id: 7, language: 'en' })]
     const { user } = renderScreen('/jobs/1')
-    await user.click(await button('Get resume'))
-    await screen.findByRole('link', { name: 'Download PDF' })
+    await open()
 
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'es')
 
-    expect(screen.queryByRole('link', { name: 'Download PDF' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open resume' })).toBeNull()
     await user.click(await button('Get resume'))
-    await waitFor(() =>
-      expect(resumeRequests()).toContainEqual({
-        language: 'es',
-        regenerate: false,
-      }),
-    )
+    await waitFor(() => expect(resumeRequests()).toEqual([{ language: 'es', regenerate: false }]))
   })
 
-  test('without a language in the posting, goes in that of the facts', async () => {
+  test('without a language in the posting, is the one in the language of the facts', async () => {
+    api.jobs = [posting({ id: 1, title: 'First', language: null })]
+    api.facts = { ...api.facts, profile: aboutUser({ facts_language: 'es' }) }
+    api.versions = [version({ id: 7, language: 'es' }), version({ id: 8, language: 'en' })]
+    renderScreen('/jobs/1')
+
+    expect((await open()).getAttribute('href')).toBe('/resume-versions/7')
+    expect(screen.getByRole('option', { name: 'Language of your facts' })).toBeDefined()
+  })
+
+  test('without a language in the posting, is asked for in that of the facts', async () => {
     api.jobs = [posting({ id: 1, title: 'First', language: null })]
     const { user } = renderScreen('/jobs/1')
 
     await user.click(await button('Get resume'))
 
     await waitFor(() => expect(resumeRequests()).toEqual([{ language: null, regenerate: false }]))
-    expect(screen.getByRole('option', { name: 'Language of your facts' })).toBeDefined()
   })
 
   test('says it takes a while, and cannot be asked twice meanwhile', async () => {
     let answer: () => void = () => {}
     api.resume = () =>
       new Promise((resolve) => {
-        answer = () => resolve({ body: resume() })
+        answer = () => resolve({ body: resume({ id: 7 }) })
       })
-    const { user } = renderScreen('/jobs/1')
+    const { user, currentAddress } = renderScreen('/jobs/1')
 
     await user.click(await button('Get resume'))
 
     expect(await screen.findByText(/can take a minute/)).toBeDefined()
     expect((await button('Writing')).hasAttribute('disabled')).toBe(true)
     act(() => answer())
-    expect(await screen.findByRole('link', { name: 'Download PDF' })).toBeDefined()
-  })
-
-  test('shows what the validator found, blocking first, and still offers its PDF', async () => {
-    api.resume = () => ({
-      body: resume({
-        validation: {
-          ok: false,
-          issues: [
-            {
-              severity: 'warning',
-              code: 'seniority_claim',
-              field: 'headline',
-              message: '"Senior" is in no role nor in your headline.',
-            },
-            {
-              severity: 'blocking',
-              code: 'invented_number',
-              field: 'exp:12',
-              message: '40 is not in the original bullet.',
-            },
-            {
-              severity: 'blocking',
-              code: 'undeclared_tech',
-              field: 'translation:Java',
-              message: 'Kotlin is not in "Java".',
-            },
-          ],
-        },
-      }),
-    })
-    const { user } = renderScreen('/jobs/1')
-
-    await user.click(await button('Get resume'))
-
-    const blocking = await screen.findByRole('list', { name: 'It says what your facts do not' })
-    expect(within(blocking).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Bullet exp:12: 40 is not in the original bullet.',
-      'Translation of "Java": Kotlin is not in "Java".',
-    ])
-    const warnings = screen.getByRole('list', { name: 'Worth a look' })
-    expect(within(warnings).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Headline: "Senior" is in no role nor in your headline.',
-    ])
-    expect(screen.getByRole('link', { name: 'Download PDF' })).toBeDefined()
-    expect(screen.getByText(/Nothing else is checked/)).toBeDefined()
-  })
-
-  test('says when the validator found nothing', async () => {
-    const { user } = renderScreen('/jobs/1')
-
-    await user.click(await button('Get resume'))
-
-    expect(await screen.findByText(/every number and named technology is in your facts/)).toBeDefined()
-    expect(screen.queryByRole('list', { name: 'It says what your facts do not' })).toBeNull()
-    expect(screen.queryByRole('list', { name: 'Worth a look' })).toBeNull()
-  })
-
-  test('says when it was written before resumes were checked', async () => {
-    api.resume = () => ({ body: resume({ validation: null }) })
-    const { user } = renderScreen('/jobs/1')
-
-    await user.click(await button('Get resume'))
-
-    expect(await screen.findByText(/Not checked: it was written before/)).toBeDefined()
+    await waitFor(() => expect(currentAddress()).toBe('/resume-versions/7'))
   })
 
   test('shows why it could not be written', async () => {
