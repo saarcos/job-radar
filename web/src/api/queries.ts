@@ -1,4 +1,10 @@
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  QueryClient,
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 
 import {
   type Filters,
@@ -7,6 +13,8 @@ import {
   getJobs,
   getProfiles,
   getRuns,
+  getVersion,
+  getVersions,
   postResume,
   postSync,
   type ResumeIn,
@@ -53,7 +61,9 @@ export function useSync() {
   })
 }
 
-export const useFacts = () => useQuery({ queryKey: ['facts'], queryFn: getFacts })
+/** The user's facts; not read at all while `enabled` is false. */
+export const useFacts = (enabled = true) =>
+  useQuery({ queryKey: ['facts'], queryFn: getFacts, enabled })
 
 /** Change the facts. It is done once they are read again: the screen shows what is stored. */
 export function useSaveFacts<Body, Saved>(save: (body: Body) => Promise<Saved>) {
@@ -64,5 +74,21 @@ export function useSaveFacts<Body, Saved>(save: (body: Body) => Promise<Saved>) 
   })
 }
 
-export const useResume = (jobId: number) =>
-  useMutation({ mutationFn: (body: ResumeIn) => postResume(jobId, body) })
+/** Get the resume for a posting, which may ask a model. Its versions are read again. */
+export function useResume(jobId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ResumeIn) => postResume(jobId, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['resume-versions', jobId] }),
+  })
+}
+
+export const useVersions = (jobId: number) =>
+  useQuery({ queryKey: ['resume-versions', jobId], queryFn: () => getVersions(jobId) })
+
+/** A version of the resume; none is read while the id is undefined. */
+export const useVersion = (id: number | undefined) =>
+  useQuery({
+    queryKey: ['resume-version', id],
+    queryFn: id === undefined ? skipToken : () => getVersion(id),
+  })
