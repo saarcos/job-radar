@@ -101,6 +101,28 @@ export function useResume(jobId: number) {
   })
 }
 
+/**
+ * Record, change or delete the application to a posting. It is done once what
+ * depends on it is read again: the posting, the lists, which leave out those
+ * with one, and the resumes, as the one sent can no longer be edited.
+ */
+export function useSaveApplication<Body, Saved>(
+  jobId: number,
+  save: (body: Body) => Promise<Saved>,
+) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: save,
+    // Failed or not: if it was refused, what is on screen may be old.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['job', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['jobs'] }),
+        queryClient.invalidateQueries({ queryKey: ['resume-version'] }),
+      ]),
+  })
+}
+
 export const useVersions = (jobId: number) =>
   useQuery({ queryKey: ['resume-versions', jobId], queryFn: () => getVersions(jobId) })
 

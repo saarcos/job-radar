@@ -5,6 +5,9 @@ export type JobSummary = Schemas['JobSummaryOut']
 export type JobPage = Schemas['JobPageOut']
 export type JobDetail = Schemas['JobDetailOut']
 export type JobStatus = JobSummary['status']
+export type Application = Schemas['ApplicationOut']
+export type ApplicationIn = Schemas['ApplicationIn']
+export type ApplicationStatus = Application['status']
 /** What the user can do with a posting; only a sync makes one new. */
 export type Mark = Schemas['JobStatusIn']['status']
 export type SearchProfile = Schemas['SearchProfileOut']
@@ -138,6 +141,15 @@ export const getVersion = (id: number) => request<ResumeVersionDetail>(`/resume-
 
 export const putVersion = (id: number, body: ContentIn) =>
   send<ResumeVersionDetail>('PUT', `/resume-versions/${id}`, body)
+
+export const postApplication = (jobId: number, body: ApplicationIn) =>
+  send<Application>('POST', `/jobs/${jobId}/application`, body)
+
+export const putApplication = (id: number, body: ApplicationIn) =>
+  send<Application>('PUT', `/applications/${id}`, body)
+
+export const deleteApplication = (id: number) =>
+  request<void>(`/applications/${id}`, { method: 'DELETE' })
 
 export const getProfiles = () => request<SearchProfile[]>('/search-profiles')
 

@@ -117,7 +117,7 @@ export function ProfileForm() {
             label="Language you write it in"
             name="facts_language"
             hint="Write the whole resume in one language. Each posting gets it in its own."
-            options={LANGUAGES}
+            options={Object.entries(LANGUAGES)}
             value={draft.facts_language}
             onChange={(facts_language) => change({ facts_language })}
           />
