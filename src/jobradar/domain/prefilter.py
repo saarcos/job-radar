@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from functools import cache
 from typing import Literal, NamedTuple
 
-from jobradar.domain.entities import SearchProfile, StoredPosting
+from jobradar.domain.entities import SENIORITIES, SearchProfile, StoredPosting
 from jobradar.domain.normalize import fold
 from jobradar.domain.region import allows
 
@@ -137,12 +137,14 @@ def _applied(posting: StoredPosting) -> str | None:
     return "applied" if posting.applied else None
 
 
-# Only some sources publish a seniority: a posting without one is kept.
+# Only some sources publish a seniority: a posting without one is kept. So is one
+# with a level that is not known yet: no profile can accept it, and it would be
+# hidden without anyone choosing to.
 def _seniority(posting: StoredPosting, profile: SearchProfile) -> str | None:
     hint = posting.seniority_hint
-    if not profile.seniority_levels or hint is None or hint in profile.seniority_levels:
+    if not profile.seniority_levels or hint not in SENIORITIES:
         return None
-    return hint
+    return None if hint in profile.seniority_levels else hint
 
 
 def _no_keyword(posting: StoredPosting, profile: SearchProfile) -> str | None:

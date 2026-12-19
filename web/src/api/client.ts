@@ -12,6 +12,10 @@ export type ApplicationStatus = Application['status']
 /** What the user can do with a posting; only a sync makes one new. */
 export type Mark = Schemas['JobStatusIn']['status']
 export type SearchProfile = Schemas['SearchProfileOut']
+/** Every field, since one left out goes back to its neutral value. */
+export type SearchProfileIn = Required<Schemas['SearchProfileIn']>
+/** A job board that postings come from. */
+export type Source = Schemas['SourceOut']
 export type SyncRun = Schemas['SyncRunOut']
 export type SyncSummary = Schemas['SyncSummary']
 export type Facts = Schemas['FactsBundle']
@@ -163,6 +167,18 @@ export const deleteApplication = (id: number) =>
   request<void>(`/applications/${id}`, { method: 'DELETE' })
 
 export const getProfiles = () => request<SearchProfile[]>('/search-profiles')
+
+/** Store a search profile: a new one if it has no id yet. */
+export const saveSearchProfile = (id: number | null, body: SearchProfileIn) =>
+  id === null
+    ? send<SearchProfile>('POST', '/search-profiles', body)
+    : send<SearchProfile>('PUT', `/search-profiles/${id}`, body)
+
+export const deleteSearchProfile = (id: number) =>
+  request<void>(`/search-profiles/${id}`, { method: 'DELETE' })
+
+/** The sources a search profile can choose from. */
+export const getSources = () => request<Source[]>('/sources')
 
 export const getRuns = () => request<SyncRun[]>('/sync/runs')
 

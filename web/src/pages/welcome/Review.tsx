@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
 
 import { ApiError, type FactsDraft, postFirstFacts, sentence } from '../../api/client'
 import { useSaveFacts } from '../../api/queries'
@@ -13,7 +12,7 @@ import { explain, LeaveQuestion } from '../../components/form/DraftForm'
 import { Doubts, Problems, Within } from '../../components/form/Field'
 import { Rows } from '../../components/form/Rows'
 import { Header } from '../../components/Header'
-import { formAt, type Row } from '../../facts'
+import type { Row } from '../../facts'
 import { blank, type Entry, entry, imported, type ResumeDraft, toBody } from './draft'
 import { StepTitle } from './StepTitle'
 
@@ -36,9 +35,12 @@ const STEPS: { part: keyof ResumeDraft; title: string; about: string }[] = [
  */
 export function Review({
   start,
+  onSaved,
 }: {
   /** What a model read; null to start from nothing. */
   start: FactsDraft | null
+  /** It is stored, and there is nothing left to do here. */
+  onSaved: () => void
 }) {
   const [first] = useState(() => (start ? imported(start.facts) : blank()))
   const [doubts] = useState(
@@ -48,8 +50,6 @@ export function Review({
   const [step, setStep] = useState(0)
   const [nothingDone, setNothingDone] = useState(false)
   const { mutate, reset, isPending, error } = useSaveFacts(postFirstFacts)
-  const navigate = useNavigate()
-  const form = formAt(useLocation())
 
   const { part, title, about } = STEPS[step]!
   const problems = error instanceof ApiError ? error.problems : []
@@ -72,8 +72,7 @@ export function Review({
     } else if (step < STEPS.length - 1) {
       setStep(step + 1)
     } else {
-      // As the same form, so that leaving it does not ask.
-      mutate(toBody(draft), { onSuccess: () => navigate('/', { state: { form } }) })
+      mutate(toBody(draft), { onSuccess: onSaved })
     }
   }
 

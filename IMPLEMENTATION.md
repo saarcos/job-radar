@@ -352,6 +352,7 @@ job-radar/
 │   │   ├── list_jobs.py
 │   │   ├── job_detail.py         # get_job(), set_status()
 │   │   ├── search_profiles.py    # CRUD; siempre hay exactamente un perfil por defecto
+│   │   ├── sources.py            # las fuentes habilitadas, para elegirlas en un perfil
 │   │   ├── facts.py              # leer todo; guardar cada cosa que se edita como una sola
 │   │   ├── errors.py             # NotFoundError, ConflictError…; api/main.py los traduce a HTTP
 │   │   ├── resumes.py            # el CV base y las versiones adaptadas: leer, editar, PDF
@@ -371,7 +372,7 @@ job-radar/
 │   │   ├── dependencies.py       # cablea adapters → routers; los routers no importan adapters/
 │   │   ├── schemas.py            # Pydantic de request/response
 │   │   ├── openapi.py            # escribe el contrato en web/openapi.json
-│   │   └── routers/{health,jobs,sync,search_profiles,facts,resumes,applications,model}.py
+│   │   └── routers/{health,jobs,sync,search_profiles,sources,facts,resumes,applications,model}.py
 │   └── cli.py                    # typer: sync, generate, export
 ├── tests/
 │   ├── fixtures/
@@ -385,16 +386,20 @@ job-radar/
     └── src/
         ├── api/{client,queries}.ts, schema.d.ts (generado)
         ├── filters.ts            # perfil y pestaña, leídos de la URL
+        ├── countries.ts          # los 249 países de ISO 3166-1; los nombres los da el navegador
         ├── marks.ts              # vista/descartada, a la vista antes de que la API responda
         ├── facts.ts              # listas que se editan, texto con comas, bullets pegados
         ├── resume.ts             # una versión contra la anterior, y los issues por campo
         ├── pages/{Entrance,Welcome,Jobs,JobDetail,Applications,Facts,ResumeVersion}.tsx
         │   ├── facts/            # un formulario por cada cosa que se guarda
+        │   ├── search/           # el editor de un perfil de búsqueda, al lado de la lista
         │   ├── version/          # un CV adaptado, editable, junto a sus facts
-        │   └── welcome/          # el PDF, el texto libre y la revisión en seis pasos
+        │   └── welcome/          # el PDF, el texto libre, la revisión en seis pasos y la búsqueda
         ├── components/
         │   ├── facts/            # los campos de cada parte del CV: del editor y de la revisión
-        │   └── form/             # DraftForm (borrador, guardar, errores, salir), campos y filas
+        │   ├── search/           # los campos de una búsqueda: del editor y de la bienvenida
+        │   └── form/             # DraftForm (borrador, guardar, errores, salir), ItemForm (crear,
+        │                         # editar y borrar uno de una lista), campos y filas
         └── test/fakeApi.ts       # la API en memoria, con los tipos generados
 ```
 
@@ -693,7 +698,7 @@ Reglas, en orden:
 2. **Región** (`region`): la oferta no admite postulantes desde donde está el usuario → fuera. Diseño abajo.
 3. **Estado** (`status`): `dismissed` → fuera.
 4. **Postulación** (`applied`): tiene una → fuera. Se ve en `/applications` (B20).
-5. **Seniority de la fuente** (`seniority`): `seniority_hint` fuera de `seniority_levels` → fuera. Sin `seniority_hint`, pasa.
+5. **Seniority de la fuente** (`seniority`): `seniority_hint` es uno de los niveles conocidos y no está en `seniority_levels` → fuera. Sin `seniority_hint`, o con uno desconocido, pasa.
 6. **Seniority en el título** (`title_seniority`): el título menciona algo de `exclude_seniority` → fuera.
 7. **Palabra excluida** (`excluded_keyword`): el **título** menciona algo de `exclude_keywords` → fuera.
 8. **Palabra buscada** (`include_keyword`): ni el título ni la descripción mencionan nada de `include_keywords` → fuera.
@@ -708,6 +713,8 @@ Reglas, en orden:
 **Por qué `expires_at` manda sobre la edad.** El `pubDate` de WWR es la publicación original y no se actualiza al renovar: hubo ofertas con 88 días en el feed que la página mostraba como de 28 y seguían abiertas. Filtrar por antigüedad sin mirar el vencimiento te oculta ofertas vivas.
 
 **Por qué la regla 5 va antes que la 6.** Cuando la fuente publica el seniority en un campo propio —Get on Board lo da como `locale_key`: `semi_senior`, `senior`— es más confiable que buscar palabras en el título. La regla 6 es el plan B para las fuentes que no lo dan.
+
+**Los niveles son una lista cerrada (B23)**, `SENIORITIES` en `domain/entities.py`: `no_experience`, `junior`, `semi_senior`, `senior` y `expert`, los cinco que publica Get on Board en `/api/v0/seniorities`. La API rechaza cualquier otro en un perfil: `semi-senior` en vez de `semi_senior` escondía 188 de las 1193 ofertas abiertas el 18-dic, sin ningún error. Si la fuente agrega uno, se guarda tal como vino, el sync deja un warning y la oferta pasa: ningún perfil podría aceptarlo todavía, y se escondería sin que nadie lo haya elegido.
 
 ### La región
 
@@ -729,7 +736,7 @@ El perfil dice dónde está el usuario: `country` (ISO 3166-1 alfa-2, como `EC`)
 - el país del usuario está entre sus países;
 - o comparte alguna región con el perfil.
 
-El país no implica sus regiones: alguien en Ecuador que no lista `latam` no pasa una oferta "Latin America Only". El perfil las lista todas; para Ecuador, `latam`, `south_america` y `americas` (`south_america`, por Get on Board).
+El país no implica sus regiones: alguien en Ecuador que no lista `latam` no pasa una oferta "Latin America Only". El perfil las lista todas; para Ecuador, `latam`, `south_america` y `americas` (`south_america`, por Get on Board). El editor avisa, sin impedir guardar, si hay un país y ninguna región.
 
 ### El perfil sembrado
 
@@ -747,7 +754,7 @@ country: null
 regions: []
 ```
 
-Solo aplican la frescura y el estado. Los filtros de cada usuario viven en su propia base y se editan con el CRUD de `/api/search-profiles`. `max_age_days` pasó de 30 a 60: el 11-dic, con 30 días se iban 290 de las 444 ofertas de Get on Board, todas todavía publicadas.
+Solo aplican la frescura y el estado. Los filtros de cada usuario viven en su propia base y se editan en pantalla (B23). `max_age_days` pasó de 30 a 60: el 11-dic, con 30 días se iban 290 de las 444 ofertas de Get on Board, todas todavía publicadas.
 
 **`exclude_seniority` va en los dos idiomas** si el perfil lo usa: Get on Board publica en español, y una oferta titulada *"Líder Técnico"* que pide 6 años no menciona ninguna palabra en inglés.
 
@@ -934,6 +941,8 @@ POST /api/facts/import/confirm → guarda entero, en un commit, lo que el usuari
 
 Lo que no coincide es un `doubt`: la pantalla lo marca debajo de su campo y **nunca impide guardar**. El aviso se va al cambiar el texto. **No se comparan** los datos de contacto, los lugares ni las fechas (decidido en la revisión de B16), y tampoco se detecta un bullet puesto en otro trabajo, algo que quedó afuera ni una exageración sin números ni nombres. Por eso la revisión es obligatoria.
 
+**Después, qué trabajo se busca (B23).** Con el CV ya guardado, la bienvenida pregunta palabras, niveles, país, regiones e idiomas, y con eso crea el perfil con el que abre Job Radar; `All postings` queda. Es otro guardado: si falla, el CV ya está y lo escrito sigue en pantalla. Solo pregunta si ningún perfil filtra nada (la antigüedad no cuenta), y **Skip for now** no crea nada.
+
 ---
 
 ## 8. API
@@ -952,8 +961,11 @@ PATCH  /api/jobs/{id}                    → { status: 'seen' | 'dismissed' }
 
 GET    /api/search-profiles
 POST   /api/search-profiles
-PUT    /api/search-profiles/{id}         → reemplaza entero: lo omitido vuelve a su valor neutro
+PUT    /api/search-profiles/{id}         → reemplaza entero: lo omitido vuelve a su valor neutro.
+                                            Igual que al crear, 422 si un nivel, un idioma, una
+                                            región o una fuente no existen; el país no se comprueba
 DELETE /api/search-profiles/{id}         → 409 si es el perfil por defecto
+GET    /api/sources                      → [{ slug, name }]: las habilitadas, por prioridad
 
 GET    /api/model                        → { name, key, ready }: el modelo de LLM_MODEL, la
                                             variable de su key y si está puesta; nunca la key
@@ -1128,7 +1140,7 @@ Lo que se decidió al implementarlo:
 - **Commit explícito** en cada caso de uso (§8).
 - **Una oferta renombrada arranca en `new`** (§5).
 - **Siempre hay exactamente un perfil por defecto**: marcar otro desmarca el anterior, y borrar o desmarcar el actual da 409.
-- **El perfil se valida estricto**, porque un error ahí no falla, cambia la lista: con 953 ofertas a la vista, una palabra buscada vacía o una fuente mal escrita dejaban 0. `seniority_levels` queda sin validar: son palabras de las fuentes, sin lista cerrada.
+- **El perfil se valida estricto**, porque un error ahí no falla, cambia la lista: con 953 ofertas a la vista, una palabra buscada vacía o una fuente mal escrita dejaban 0. `seniority_levels` quedó sin validar, como palabras de las fuentes; B23 lo cambió por una lista cerrada (§6).
 - La lista va por `posted_at` descendente, con las sin fecha al final; abrir el detalle no marca la oferta como vista.
 
 *Listo:* el flujo completo funciona desde `curl` o `/docs`. Probado el 12-dic contra el contenedor: sync real en 8,2 s (24 ofertas nuevas, 1 cerrada) con una segunda simultánea rechazada con 409; 171 de 1177 ofertas con el perfil del autor, en 0,4 s por página; y una descartada que sigue descartada después de otra sync.
@@ -1144,7 +1156,7 @@ Lo que se decidió al implementarlo:
 - **Las marcas no editan la lista recibida**: se anotan aparte y se aplican encima. Si una falla se retira sola, sin arrastrar a las que vinieron después. Los `PATCH` salen de a uno: un `seen` que llegara tarde pisaría el `dismissed`.
 - **En New, lo que abrís queda a la vista** hasta cambiar de filtro o sincronizar. Por eso la lista no se recarga al volver a la ventana.
 - **Abrir una descartada no la marca como vista**; se recupera con `Undo` o con `Restore`.
-- **No hay editor de perfiles**: se crean desde `/docs` o `curl`. Queda para B23.
+- **No hay editor de perfiles**: se crean desde `/docs` o `curl`. Lo agregó B23.
 
 *Listo:* **acá el proyecto ya te sirve**, sin una línea de LLM. Probado el 12-dic en el navegador contra el contenedor: abrir, descartar, deshacer y recargar; una sync real con una segunda pestaña rechazada; y descartar con la API apagada, que devuelve la oferta a la lista y muestra el error.
 
@@ -1298,7 +1310,17 @@ Lo que se decidió al implementarlo, además de §2.1, §5, §6 y §8:
 
 ### Fase 4 — Cierre
 
-**B23 · Editor de perfiles de búsqueda** — crear, editar y borrar perfiles en pantalla, que hoy solo se puede desde la API (B10). Suma a la bienvenida el paso que falta: qué trabajo se busca.
+**B23 · Editor de perfiles de búsqueda** — crear, editar y borrar perfiles en pantalla, que hasta acá solo se podía desde la API (B10). Suma a la bienvenida el paso que faltaba: qué trabajo se busca.
+
+Lo que se decidió al implementarlo, además de §6, §7.4 y §8:
+- **El editor va a la derecha de la lista**, en `/searches/new` y `/searches/:id`, con los filtros en la URL: al guardar, la lista de al lado muestra el efecto. Guardar uno nuevo lo elige; borrar vuelve a la lista del perfil por defecto, en la misma pestaña.
+- **El perfil por defecto no se borra ni se desmarca**, como en la API (B9): en vez de un botón que siempre falla, la pantalla dice cómo cambiarlo.
+- **Todo lo que tiene una lista cerrada se elige de ella**: niveles, país, regiones, idiomas y fuentes. Un valor guardado que no es una opción, como un país `UK` creado por API, se muestra como una opción más: editar otra cosa no lo borra sin avisar.
+- **La API acepta cualquier país de dos letras.** La lista está en la pantalla; repetirla en el dominio no protege a quien usa el editor.
+- **La bienvenida crea un perfil, no edita `All postings`**: así queda dónde ver todo. Pide solo lo esencial; lo demás se agrega en el editor.
+- **`ItemForm` pasó a ser genérico** (`components/form/`): abrir por id, quedarse en la dirección propia al crear, borrar y preguntar al salir. Lo usan los facts y los perfiles. Recibe de dónde se leen sus elementos y qué más cambia al guardar uno.
+
+*Listo:* decir qué trabajo se busca sin salir de la pantalla. Probado el 18-dic en el navegador, sobre una copia de la base de desarrollo y sin la key del modelo: un perfil creado, editado (la lista pasó de 970 a 193 y a 26 ofertas), puesto por defecto y borrado; salir con cambios desde el selector; guardar con la API apagada y otra vez al volver; y la bienvenida a mano dos veces, una guardando la búsqueda y otra saltándola. Ahí apareció que borrar un perfil volvía a pedir su lista, que ya no existía: en pantalla no se veía, pero dejaba un 404 en el log. Se corrigió con un test.
 
 **B22 · Gasto** — los totales de `llm_calls` en pantalla, por modelo y por mes. Va antes de B21.
 

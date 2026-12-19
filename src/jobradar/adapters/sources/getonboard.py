@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx2
 
-from jobradar.domain.entities import JobData, RawJob
+from jobradar.domain.entities import SENIORITIES, JobData, RawJob
 from jobradar.domain.html_text import to_markdown
 from jobradar.domain.language import detect
 from jobradar.domain.region import WORLDWIDE, Eligibility, Region
@@ -131,7 +131,7 @@ class GetOnBoardSource:
             # Never the source's `lang`: on 2026-11-08, 27 of the 95 postings
             # declaring "en" were written in Spanish.
             language=detect(title, description_md),
-            seniority_hint=_seniority_hint(attributes),
+            seniority_hint=_seniority_hint(raw.external_id, attributes),
             applications_count=attributes.get("applications_count"),
             source_slug=self.slug,
         )
@@ -254,6 +254,10 @@ def _posted_at(attributes: dict[str, Any]) -> datetime | None:
     return datetime.fromtimestamp(published_at, tz=UTC)
 
 
-def _seniority_hint(attributes: dict[str, Any]) -> str | None:
+# An unknown one is kept as it came: the prefilter shows it to every profile.
+def _seniority_hint(external_id: str, attributes: dict[str, Any]) -> str | None:
     data = (attributes.get("seniority") or {}).get("data") or {}
-    return (data.get("attributes") or {}).get("locale_key")
+    hint: str | None = (data.get("attributes") or {}).get("locale_key")
+    if hint is not None and hint not in SENIORITIES:
+        logger.warning("getonboard: %s has an unknown seniority %r", external_id, hint)
+    return hint

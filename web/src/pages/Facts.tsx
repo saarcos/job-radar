@@ -52,8 +52,6 @@ export function Facts() {
 
 export const NothingOpen = () => <p className="p-8 text-muted">Choose what to edit.</p>
 
-export const NotFound = () => <p className="p-8 text-muted">Not found</p>
-
 type Entry = { id: number; name: string; about: string | null }
 
 function Parts({ facts }: { facts: Bundle }) {

@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router'
 
 import type { JobStatus } from '../api/client'
 import { useProfiles } from '../api/queries'
-import { searchFor, useFilters } from '../filters'
+import { formOfProfile, searchFor, useFilters } from '../filters'
 
 const TABS: { label: string; status?: JobStatus }[] = [
   { label: 'All' },
@@ -17,6 +17,7 @@ export function Filters() {
   const navigate = useNavigate()
   const { data: profiles = [] } = useProfiles()
   const selected = filters.profile ?? profiles.find((profile) => profile.is_default)?.id
+  const shown = profiles.find((profile) => profile.id === selected)
 
   return (
     <>
@@ -29,13 +30,27 @@ export function Filters() {
         }
       >
         {/* A profile in the address that does not exist selects nothing. */}
-        {!profiles.some((profile) => profile.id === selected) && <option value={selected ?? ''} />}
+        {!shown && <option value={selected ?? ''} />}
         {profiles.map((profile) => (
           <option key={profile.id} value={profile.id}>
             {profile.name}
           </option>
         ))}
       </select>
+      {shown && (
+        <Link
+          to={formOfProfile(shown.id, filters)}
+          className="text-white/75 underline hover:text-white"
+        >
+          Edit profile
+        </Link>
+      )}
+      <Link
+        to={`/searches/new${searchFor(filters)}`}
+        className="text-white/75 underline hover:text-white"
+      >
+        Add a profile
+      </Link>
       <nav aria-label="Status" className="flex gap-1">
         {TABS.map(({ label, status }) => (
           <Link

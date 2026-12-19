@@ -157,6 +157,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Sources
+         * @description The sources a search profile can choose from.
+         */
+        get: operations["read_sources_api_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/facts": {
         parameters: {
             query?: never;
@@ -1618,8 +1638,8 @@ export interface components {
          * @description A whole search profile: a field left out takes its neutral value.
          *
          *     Strict on purpose. A wrong value here raises nothing when postings are
-         *     filtered; it just hides or shows the wrong ones. seniority_levels is the
-         *     exception: they are the sources' own words, with no closed list to check.
+         *     filtered; it just hides or shows the wrong ones. The country is the
+         *     exception: any two capital letters pass, and 'UK' is no country's code.
          */
         SearchProfileIn: {
             /** Name */
@@ -1643,7 +1663,7 @@ export interface components {
              * Seniority Levels
              * @default []
              */
-            seniority_levels: string[];
+            seniority_levels: ("no_experience" | "junior" | "semi_senior" | "senior" | "expert")[];
             /** Languages */
             languages?: ("es" | "en")[] | null;
             /**
@@ -1732,6 +1752,16 @@ export interface components {
         SkillIn: {
             /** Category */
             category: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * SourceOut
+         * @description A job board postings come from.
+         */
+        SourceOut: {
+            /** Slug */
+            slug: string;
             /** Name */
             name: string;
         };
@@ -2170,6 +2200,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_sources_api_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"][];
                 };
             };
         };

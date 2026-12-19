@@ -16,6 +16,7 @@ from jobradar.api.routers import (
     model,
     resumes,
     search_profiles,
+    sources,
     sync,
 )
 from jobradar.application.errors import (
@@ -35,6 +36,7 @@ app.include_router(health.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(sync.router, prefix="/api")
 app.include_router(search_profiles.router, prefix="/api")
+app.include_router(sources.router, prefix="/api")
 app.include_router(facts.router, prefix="/api")
 app.include_router(resumes.router, prefix="/api")
 app.include_router(applications.router, prefix="/api")
