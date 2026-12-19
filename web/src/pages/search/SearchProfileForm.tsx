@@ -1,5 +1,5 @@
 import { deleteSearchProfile, messageOf, saveSearchProfile } from '../../api/client'
-import { SEARCH_PROFILES, useProfiles } from '../../api/queries'
+import { LISTS, PROFILES, useProfiles } from '../../api/queries'
 import { ItemForm } from '../../components/form/ItemForm'
 import {
   MoreSearchFields,
@@ -37,7 +37,8 @@ export function SearchProfileForm() {
       save={saveSearchProfile}
       remove={deleteSearchProfile}
       whatIsLost={({ is_default }) => (is_default ? null : 'this search profile')}
-      changes={SEARCH_PROFILES}
+      readFrom={PROFILES}
+      alsoChanges={[LISTS]}
     >
       {(draft, change, stored) => (
         <>

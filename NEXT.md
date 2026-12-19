@@ -235,10 +235,21 @@ the instructions. The checks did raise false alarms on the text ("ingles",
 "veinte mil", "postgre"), and fixing them changed how `numbers_in()` reads
 thousands, also for the validator of B18.
 
+**B23 · Search-profile editor — done.** **Edit profile** and **Add a profile**
+open a form next to the postings (`/searches/:id`, `/searches/new`), so saving
+shows its effect on the list. With the resume stored, the welcome asks what the
+user is looking for and creates the profile the app opens with; `All postings`
+stays, and the step is skipped if a profile already filters something.
+`seniority_levels` is a closed list, checked by the API, and a posting with a
+level that is not in it is shown to everyone. `GET /api/sources` lists the
+enabled sources. No migration. §6 and §7.4 of `IMPLEMENTATION.md` have the rules,
+and B23 what was decided on the way. Checked on 2026-12-18 in the browser, on a
+copy of the dev database and with no model key.
+
 ## Next
 
-**B23 · Search-profile editor**. Then B22 (spend), B24 (redesign) and B21
-(README with screenshots).
+**B22 · Spend**: the totals of `llm_calls` on screen, by model and by month. Then
+B24 (redesign) and B21 (README with screenshots).
 
 ## Pending
 
@@ -262,14 +273,15 @@ Decisions deferred to later blocks, and things worth knowing before them:
   `openapi.json` and `schema.d.ts`; commit both. `openapi-typescript` runs
   through `npx`, with its own TypeScript 5.9: it cannot be installed next to
   TypeScript 7.
-- **B23 · Profile editor.** The screen only picks a profile, and the welcome does
-  not ask what the user is looking for: B23 adds that step to it. `PUT
-  /api/search-profiles/{id}` replaces it whole: send every field, `is_default`
-  included, or the ones left out go back to neutral. `seniority_levels` is the
-  one field the API does not check, and `semi-senior` instead of `semi_senior`
-  hides every posting with that level: offer the values as options. Seen on
-  2026-12-12: `no_experience`, `junior`, `semi_senior`, `senior` and `expert`,
-  only from Get on Board.
+- **The API takes any two capital letters as a country.** `UK` is not one (it is
+  `GB`), and on 2026-12-18 a profile with it lost 22 postings with no error. The
+  editor offers only the 249 real ones, so it takes a hand-made request.
+- **A new level in Get on Board** is shown to everyone, and every sync logs a
+  warning. Add it to `Seniority` in `domain/entities.py`, run
+  `npm run gen:api` and give it a name in `SearchFields.tsx`. No CHECK in the
+  database limits the levels: a row written by hand can hold any text.
+- **Reloading at "What are you looking for?" loses that step.** The resume is
+  stored, so the welcome goes to it. **Add a profile** has the same fields.
 - **Why a posting was left out.** The screen does not say it.
   `prefilter.reasons()` does, if it is ever needed.
 - **Markdown pasted into Get on Board.** In 6 postings on 2026-12-12 the text

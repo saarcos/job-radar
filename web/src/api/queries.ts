@@ -27,6 +27,12 @@ import {
   type ResumeIn,
 } from './client'
 
+/** What other files read again after a change. */
+export const FACTS: QueryKey = ['facts']
+export const PROFILES: QueryKey = ['profiles']
+/** The postings that each profile shows, in every tab. */
+export const LISTS: QueryKey = ['jobs']
+
 export function createQueryClient() {
   // The API is on this machine: it is there with no internet connection, when
   // TanStack Query would pause every request, and if it fails, asking again
@@ -48,7 +54,7 @@ export function useJobs(filters: Filters) {
 export const useJob = (id: number) =>
   useQuery({ queryKey: ['job', id], queryFn: () => getJob(id) })
 
-export const useProfiles = () => useQuery({ queryKey: ['profiles'], queryFn: getProfiles })
+export const useProfiles = () => useQuery({ queryKey: PROFILES, queryFn: getProfiles })
 
 export const useSources = () => useQuery({ queryKey: ['sources'], queryFn: getSources })
 
@@ -70,18 +76,13 @@ export function useSync() {
   })
 }
 
-export const useFacts = () => useQuery({ queryKey: ['facts'], queryFn: getFacts })
+export const useFacts = () => useQuery({ queryKey: FACTS, queryFn: getFacts })
 
 /** The model the app is set up to ask, and whether it can. */
 export const useModel = () => useQuery({ queryKey: ['model'], queryFn: getModel })
 
 /** Ask a model for a draft of the user's resume. It stores nothing. */
 export const useDraftFacts = (ask: () => Promise<FactsDraft>) => useMutation({ mutationFn: ask })
-
-/** What changes with the facts. */
-export const FACTS: QueryKey[] = [['facts']]
-/** What changes with the search profiles: also the postings each one shows. */
-export const SEARCH_PROFILES: QueryKey[] = [['profiles'], ['jobs']]
 
 /**
  * Store, change or delete something. It is done once what changes with it is
@@ -98,7 +99,7 @@ export function useSave<Body, Saved>(save: (body: Body) => Promise<Saved>, chang
 }
 
 export const useSaveFacts = <Body, Saved>(save: (body: Body) => Promise<Saved>) =>
-  useSave(save, FACTS)
+  useSave(save, [FACTS])
 
 /**
  * Save a resume edited by hand. What the API answers is the version as it is
@@ -136,7 +137,7 @@ export const useApplications = () =>
 export const useSaveApplication = <Body, Saved>(
   jobId: number,
   save: (body: Body) => Promise<Saved>,
-) => useSave(save, [['job', jobId], ['jobs']])
+) => useSave(save, [['job', jobId], LISTS])
 
 export const useVersions = (jobId: number) =>
   useQuery({ queryKey: ['resume-versions', jobId], queryFn: () => getVersions(jobId) })

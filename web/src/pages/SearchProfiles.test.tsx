@@ -433,6 +433,9 @@ describe('deleting', () => {
     await waitFor(() => expect(titles()).toEqual(['One', 'Two']))
     expect(chosen()).toBe('All postings')
     expect(api.saves).toEqual([{ request: 'DELETE /api/search-profiles/2' }])
+    // Its list is not asked for again: the API would log that it is not there.
+    const after = api.requests.slice(api.requests.indexOf('DELETE /api/search-profiles/2'))
+    expect(after.filter((request) => request.includes('profile_id=2'))).toEqual([])
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })

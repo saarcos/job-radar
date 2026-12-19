@@ -46,6 +46,12 @@ technologies and numbers, not your contact details, the places or the dates, so
 the model took some 15 seconds, and it cost about US$0.05 with Claude Opus 5.5.
 **Skip for now** takes you to the postings.
 
+With your resume saved, it asks what you are looking for: words, levels, your
+country and regions, and languages. That is a search profile, the filter of the
+list. At the top of the page, **Edit profile** changes all it filters by and
+**Add a profile** makes another one. Mark every region you belong to: they are
+not deduced from your country.
+
 Press **Sync** to fetch the postings. Your resume is under **Resume**, where you
 can change it whenever you want. **Download PDF** there gives it to you on A4,
 with all of it, in the language you wrote it in.
@@ -108,8 +114,6 @@ Both services listen on localhost only: the API on port 8000, Postgres on port 5
 ## Use the API
 
 Everything on the screen works from `curl` too, or from the interactive docs.
-Search profiles can only be created there: the screen picks one, but cannot edit
-it yet.
 
 ```bash
 # Fetch every source. Answers when it is done, about 10 seconds later.

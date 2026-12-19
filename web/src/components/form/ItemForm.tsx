@@ -24,8 +24,10 @@ type Props<Stored extends { id: number }, Draft, Body> = {
   remove: (id: number) => Promise<void>
   /** What is lost by deleting one: 'this job and its 2 bullets'; null if it cannot be. */
   whatIsLost: (item: Stored) => string | null
-  /** What else changes with them, and is read again. */
-  changes: QueryKey[]
+  /** Where the items are read from: it is read again after any change. */
+  readFrom: QueryKey
+  /** What else changes when one is saved. Deleting it changes nothing but the items. */
+  alsoChanges?: QueryKey[]
   /** The fields, given also what is stored, null for a new one. */
   children: (
     draft: Draft,
@@ -62,17 +64,21 @@ function OpenItem<Stored extends { id: number }, Draft, Body>({
   save,
   remove,
   whatIsLost,
-  changes,
+  readFrom,
+  alsoChanges = [],
   children,
   ...drafting
 }: OpenProps<Stored, Draft, Body>) {
   const navigate = useNavigate()
-  const saving = useSave((body: Body) => save(item?.id ?? null, body), changes)
+  const saving = useSave(
+    (body: Body) => save(item?.id ?? null, body),
+    [readFrom, ...alsoChanges],
+  )
   const deleting = useSave<void, void>(async () => {
     if (item) await remove(item.id)
     // As the same form, so that leaving it does not ask about its changes.
     navigate(afterDeleting, { state: { form } })
-  }, changes)
+  }, [readFrom])
   const lost = item && whatIsLost(item)
 
   return (

@@ -33,7 +33,7 @@ export function ItemForm<S extends Section, Draft>({ section, ...form }: Props<S
       save={(id, body) => saveItem(section, id, body)}
       remove={(id) => deleteItem(section, id)}
       whatIsLost={(item) => whatIsLost(form.name, item)}
-      changes={FACTS}
+      readFrom={FACTS}
     />
   )
 }

@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 
 import { saveSearchProfile, type SearchProfile, type SearchProfileIn } from '../../api/client'
-import { SEARCH_PROFILES, useSave } from '../../api/queries'
+import { LISTS, PROFILES, useSave } from '../../api/queries'
 import { DraftForm } from '../../components/form/DraftForm'
 import { searchBody, searchDraft, SearchFields } from '../../components/search/SearchFields'
 import { StepTitle } from './StepTitle'
@@ -12,7 +12,10 @@ const toDraft = (stored: SearchProfile | null) =>
 
 /** The first search of the user: what postings to show them, out of all there are. */
 export function Search({ onSaved }: { onSaved: () => void }) {
-  const saving = useSave((body: SearchProfileIn) => saveSearchProfile(null, body), SEARCH_PROFILES)
+  const saving = useSave(
+    (body: SearchProfileIn) => saveSearchProfile(null, body),
+    [PROFILES, LISTS],
+  )
   return (
     <div className="space-y-5">
       <div className="space-y-2">
