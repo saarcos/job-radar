@@ -136,6 +136,8 @@ def test_dismissed_and_applied_postings_are_left_out(status, applied, expected):
         ("semi_senior", []),
         # Most sources publish none: unknown is not a reason to hide it.
         (None, []),
+        # Nor is a new level, which no profile can accept yet.
+        ("principal", []),
     ],
 )
 def test_seniority_hint_must_be_one_the_profile_accepts(hint, expected):

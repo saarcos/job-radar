@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from jobradar.domain import normalize
 from jobradar.domain.language import Language
@@ -13,6 +13,12 @@ Status = Literal["new", "seen", "dismissed"]
 ApplicationStatus = Literal[
     "applied", "screening", "interview", "rejected", "offer", "ghosted"
 ]
+
+
+# Every level Get on Board publishes (its /api/v0/seniorities, on 2026-12-18), from
+# the lowest to the highest. No other source publishes one.
+Seniority = Literal["no_experience", "junior", "semi_senior", "senior", "expert"]
+SENIORITIES: tuple[Seniority, ...] = get_args(Seniority)
 
 
 @dataclass(frozen=True)
@@ -96,8 +102,8 @@ class SearchProfile:
             with the marketing team".
         exclude_seniority: A posting whose title mentions any of them is left
             out.
-        seniority_levels: Accepted values of seniority_hint, in the source's
-            own words ('semi_senior').
+        seniority_levels: Accepted values of seniority_hint. A posting without
+            one, or with one that is not a Seniority, is kept.
         languages: Accepted posting languages.
         max_age_days: A posting without an expiry date published longer ago
             than this is left out.
@@ -109,7 +115,7 @@ class SearchProfile:
     include_keywords: tuple[str, ...]
     exclude_keywords: tuple[str, ...]
     exclude_seniority: tuple[str, ...]
-    seniority_levels: tuple[str, ...]
+    seniority_levels: tuple[Seniority, ...]
     languages: tuple[Language, ...]
     max_age_days: int
     country: str | None

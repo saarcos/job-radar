@@ -21,7 +21,7 @@ from jobradar.application.job_detail import Job, JobDetail
 from jobradar.application.list_jobs import JobPage
 from jobradar.application.resumes import ResumeVersion
 from jobradar.domain.adaptation import AdaptedResume
-from jobradar.domain.entities import ApplicationStatus, Status
+from jobradar.domain.entities import ApplicationStatus, Seniority, Status
 from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
 from jobradar.domain.region import Region
@@ -179,8 +179,8 @@ class SearchProfileIn(BaseModel):
     """A whole search profile: a field left out takes its neutral value.
 
     Strict on purpose. A wrong value here raises nothing when postings are
-    filtered; it just hides or shows the wrong ones. seniority_levels is the
-    exception: they are the sources' own words, with no closed list to check.
+    filtered; it just hides or shows the wrong ones. The country is the
+    exception: any two capital letters pass, and 'UK' is no country's code.
     """
 
     # A misspelled field would otherwise be dropped, and its rule left off.
@@ -190,7 +190,7 @@ class SearchProfileIn(BaseModel):
     include_keywords: list[Word] = []
     exclude_keywords: list[Word] = []
     exclude_seniority: list[Word] = []
-    seniority_levels: list[Word] = []
+    seniority_levels: list[Seniority] = []
     languages: list[Language] | None = None
     max_age_days: Annotated[int, Field(ge=1, le=3650)] = 60
     source_slugs: list[str] | None = None
@@ -204,6 +204,16 @@ class SearchProfileIn(BaseModel):
         if "worldwide" in regions:
             raise ValueError("a user is not in 'worldwide': leave regions empty")
         return regions
+
+
+class SourceOut(BaseModel):
+    """A job board postings come from."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    # What a search profile calls it.
+    slug: str
+    name: str
 
 
 class SearchProfileOut(BaseModel):

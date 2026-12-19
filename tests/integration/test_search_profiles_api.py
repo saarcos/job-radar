@@ -88,6 +88,14 @@ def test_replacing_a_profile_resets_the_fields_left_out(client):
     assert profiles(client)[1] == expected
 
 
+def test_every_level_a_source_publishes_can_be_chosen(client):
+    levels = ["no_experience", "junior", "semi_senior", "senior", "expert"]
+
+    create(client, seniority_levels=levels)
+
+    assert profiles(client)[-1]["seniority_levels"] == levels
+
+
 def test_words_are_stored_without_the_spaces_around_them(client):
     profile = create(client, include_keywords=[" python "])
 
@@ -210,6 +218,7 @@ def test_an_unknown_profile_is_a_404(client):
         {"exclude_keywords": [" "]},
         {"exclude_seniority": [""]},
         {"seniority_levels": [""]},
+        {"seniority_levels": ["semi-senior"]},
         {"languages": ["pt"]},
         {"max_age_days": 0},
         {"max_age_days": 3651},

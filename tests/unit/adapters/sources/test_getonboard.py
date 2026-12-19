@@ -269,6 +269,28 @@ def test_seniority_hint(company, expected, job):
     assert job(company).seniority_hint == expected
 
 
+def test_an_unknown_seniority_is_kept_with_a_warning(source, raw, caplog):
+    principal = {"data": {"attributes": {"locale_key": "principal"}}}
+    changed = with_attributes(raw(IMPROVING), seniority=principal)
+
+    with caplog.at_level(logging.WARNING):
+        posting = source.to_job(changed)
+
+    assert posting.seniority_hint == "principal"
+    assert "unknown seniority 'principal'" in caplog.text
+
+
+@pytest.mark.parametrize("seniority", ["senior", None])
+def test_a_known_seniority_or_none_gives_no_warning(source, raw, caplog, seniority):
+    data = seniority and {"attributes": {"locale_key": seniority}}
+    changed = with_attributes(raw(IMPROVING), seniority={"data": data})
+
+    with caplog.at_level(logging.WARNING):
+        source.to_job(changed)
+
+    assert "unknown seniority" not in caplog.text
+
+
 @pytest.mark.parametrize(
     ("company", "expected"),
     [(TWENTY_THREE, "hybrid"), (IMPROVING, "remote_local"), (MISLABELED, "no_remote")],

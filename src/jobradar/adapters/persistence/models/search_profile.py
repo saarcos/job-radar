@@ -3,6 +3,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jobradar.adapters.persistence.models.base import Base
+from jobradar.domain.entities import Seniority
 from jobradar.domain.language import Language
 from jobradar.domain.region import REGIONS, Region
 
@@ -28,9 +29,8 @@ class SearchProfileRow(Base):
             out.
         exclude_seniority: A posting whose title mentions any of them is left
             out.
-        seniority_levels: Accepted values of job_postings.seniority_hint, in
-            the source's own words ('semi_senior'); a posting without one is
-            kept.
+        seniority_levels: Accepted values of job_postings.seniority_hint, as
+            values of domain.entities.Seniority; a posting without one is kept.
         languages: Accepted posting languages ('es', 'en'); None or empty
             accepts any.
         max_age_days: A posting without an expiry date published longer ago
@@ -60,8 +60,11 @@ class SearchProfileRow(Base):
     include_keywords: Mapped[list[str]]
     exclude_keywords: Mapped[list[str]]
     exclude_seniority: Mapped[list[str]]
-    seniority_levels: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
-    # Language and Region for mypy, text for Postgres: see JobPostingRow.language.
+    # Seniority, Language and Region for mypy, text for Postgres: see
+    # JobPostingRow.language.
+    seniority_levels: Mapped[list[Seniority]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
     languages: Mapped[list[Language] | None] = mapped_column(ARRAY(Text))
     max_age_days: Mapped[int] = mapped_column(server_default=text("60"))
     source_slugs: Mapped[list[str] | None]

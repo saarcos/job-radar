@@ -415,6 +415,32 @@
         }
       }
     },
+    "/api/sources": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Read Sources",
+        "description": "The sources a search profile can choose from.",
+        "operationId": "read_sources_api_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SourceOut"
+                  },
+                  "type": "array",
+                  "title": "Response Read Sources Api Sources Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/facts": {
       "get": {
         "tags": [
@@ -4201,7 +4227,13 @@
           "seniority_levels": {
             "items": {
               "type": "string",
-              "minLength": 1
+              "enum": [
+                "no_experience",
+                "junior",
+                "semi_senior",
+                "senior",
+                "expert"
+              ]
             },
             "type": "array",
             "title": "Seniority Levels",
@@ -4291,7 +4323,7 @@
           "name"
         ],
         "title": "SearchProfileIn",
-        "description": "A whole search profile: a field left out takes its neutral value.\n\nStrict on purpose. A wrong value here raises nothing when postings are\nfiltered; it just hides or shows the wrong ones. seniority_levels is the\nexception: they are the sources' own words, with no closed list to check."
+        "description": "A whole search profile: a field left out takes its neutral value.\n\nStrict on purpose. A wrong value here raises nothing when postings are\nfiltered; it just hides or shows the wrong ones. The country is the\nexception: any two capital letters pass, and 'UK' is no country's code."
       },
       "SearchProfileOut": {
         "properties": {
@@ -4485,6 +4517,25 @@
           "name"
         ],
         "title": "SkillIn"
+      },
+      "SourceOut": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "name"
+        ],
+        "title": "SourceOut",
+        "description": "A job board postings come from."
       },
       "SourceSummary": {
         "properties": {
