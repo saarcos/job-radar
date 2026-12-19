@@ -15,6 +15,13 @@ export type SearchProfile = Schemas['SearchProfileOut']
 export type SyncRun = Schemas['SyncRunOut']
 export type SyncSummary = Schemas['SyncSummary']
 export type Facts = Schemas['FactsBundle']
+/** The first resume of a user, whole. */
+export type FactsIn = Schemas['FactsIn']
+/** What a model read of a user, to be reviewed. */
+export type FactsDraft = Schemas['FactsDraft']
+export type ImportedFacts = Schemas['ImportedFacts']
+/** The model that reads and writes resumes. */
+export type Model = Schemas['ModelOut']
 export type Profile = Schemas['Profile']
 export type ProfileIn = Schemas['ProfileIn']
 export type Skill = Schemas['Skill']
@@ -162,6 +169,23 @@ export const getRuns = () => request<SyncRun[]>('/sync/runs')
 export const postSync = () => request<SyncSummary>('/sync', { method: 'POST' })
 
 export const getFacts = () => request<Facts>('/facts')
+
+export const getModel = () => request<Model>('/model')
+
+/** Read a resume in PDF, to be reviewed. A model does it, which costs money. */
+export function postPdf(file: File): Promise<FactsDraft> {
+  const body = new FormData()
+  body.set('file', file)
+  return request('/facts/import', { method: 'POST', body })
+}
+
+/** Word what the user typed as a resume, to be reviewed. A model does it, which costs money. */
+export const postTyped = (text: string) =>
+  send<FactsDraft>('POST', '/facts/import/text', { text })
+
+/** Store the whole resume of a user who has none. */
+export const postFirstFacts = (body: FactsIn) =>
+  send<Facts>('POST', '/facts/import/confirm', body)
 
 export const putProfile = (body: ProfileIn) => send<Profile>('PUT', '/profile', body)
 

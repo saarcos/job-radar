@@ -219,9 +219,26 @@ under "Los errores" in §8 of `IMPLEMENTATION.md`. Checked on 2026-12-18 under
 uvicorn and in the browser, against a copy of the dev database that was broken
 and then dropped, with no model call.
 
+**B16 · Onboarding with import — done.** Whoever enters with no resume starts at
+`/welcome`, with three ways in: a PDF, free text that the model words, or by
+hand. All three end in the same six-step review, stored in one commit at the end
+(`POST /api/facts/import`, `/import/text` and `/import/confirm`; no migration).
+Each answer is compared with what it came from, and what does not match is
+marked but never blocks. A posting no longer lets the user reach an error: it
+links to what their resume is missing, or says which key to set
+(`GET /api/model`). §7.4 of `IMPLEMENTATION.md` has the rules, and B16 what was
+decided on the way. Checked on 2026-12-18 in the browser, on a copy of the dev
+database, with three real calls on made-up resumes (US$0.141 in all): a
+one-column PDF printed by Chrome, a two-column one with instructions planted in
+it, and a text written in a hurry. The model made up nothing and did not follow
+the instructions. The checks did raise false alarms on the text ("ingles",
+"veinte mil", "postgre"), and fixing them changed how `numbers_in()` reads
+thousands, also for the validator of B18.
+
 ## Next
 
-**B16 · PDF import**.
+**B23 · Search-profile editor**. Then B22 (spend), B24 (redesign) and B21
+(README with screenshots).
 
 ## Pending
 
@@ -245,7 +262,8 @@ Decisions deferred to later blocks, and things worth knowing before them:
   `openapi.json` and `schema.d.ts`; commit both. `openapi-typescript` runs
   through `npx`, with its own TypeScript 5.9: it cannot be installed next to
   TypeScript 7.
-- **Before B21 · Profile editor.** The screen only picks a profile. `PUT
+- **B23 · Profile editor.** The screen only picks a profile, and the welcome does
+  not ask what the user is looking for: B23 adds that step to it. `PUT
   /api/search-profiles/{id}` replaces it whole: send every field, `is_default`
   included, or the ones left out go back to neutral. `seniority_levels` is the
   one field the API does not check, and `semi-senior` instead of `semi_senior`
@@ -350,16 +368,25 @@ Decisions deferred to later blocks, and things worth knowing before them:
   shows as `new`, so the user could apply twice. By 2026-12-18 it had happened
   twice, both in one sync (two postings of WiTi), to none with an application.
   `SyncSummary.orphans_closed` counts how often it happens.
-- **The look of the screens.** It gets a redesign in a block of its own, once
-  everything works (decided in B13). Until then, new screens reuse the styles
-  there are.
+- **The look of the screens.** It gets a redesign in a block of its own, B24,
+  once everything works (decided in B13). Until then, new screens reuse the
+  styles there are.
 - **Months outside Chrome.** `<input type="month">` has a picker only in
   Chromium. Firefox and Safari show a text box, which asks for `2023-07`; it has
   not been tried there.
-- **B16 · An import is not a `FactsBundle` yet.** §7.4 says the draft is one,
-  but its parts have ids and a draft has none: the `...In` classes of
-  `api/schemas.py` have the right shape. Confirming it has to store everything
-  in one commit, and `add_item()` commits by itself.
+- **What the marks of an import do not see.** Contact details, places and dates
+  (decided in B16: the user reads them), a bullet under the wrong job, something
+  left out, and, in what was typed, an exaggeration without a number, a
+  technology or a name ("helped" turned into "led").
+- **Reloading during the review loses the draft**, and the call that wrote it is
+  paid. The page asks before leaving. Keeping it would mean storing a draft;
+  decided against in B16.
+- **Dates away from their job.** A PDF can give its text in another order: one
+  printed by Chrome with the dates floated to the right gives them all first.
+  The model put the four of the test back in their place; nothing checks it.
+- **A degree that was dropped.** No graduation date means still studying, and
+  the resume prints "In progress" (or "En curso"), next to whatever the degree
+  says. Whoever dropped out has no right option but to leave it out.
 - **The first real call to OpenAI** will tell whether its adapter works:
   the request, the strict schema and the shape of the answer come from its
   SDK's types, not from a real response. Its prices come from `genai-prices`;
@@ -382,6 +409,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
   Linux container it fails immediately. Root cause not verified.
 - **No LICENSE.** Without one, nobody may reuse the code. `html2text` is
   GPL-3.0-or-later; MIT, Apache-2.0 and GPL-3.0 are all GPL-3.0-compatible.
+- **Numbers of several words.** `numbers_in()` multiplies ("veinte mil", "two
+  hundred thousand") but does not add: "dos mil quinientos" is 2000 and 500, so
+  a resume that says 2,500 gets a false alarm. Writing it in digits avoids it.
 - **What the validator does not read.** Only numbers, named technologies and
   levels: "Collaborated on" rewritten as "Led" passes, and so does an invented
   concept ("microservices"). A technology missing from `tech_vocabulary.toml`

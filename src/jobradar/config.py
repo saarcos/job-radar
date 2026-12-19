@@ -47,6 +47,18 @@ class Settings(BaseSettings):
     def llm_model_name(self) -> str:
         return self.llm_model.partition(":")[2]
 
+    @property
+    def llm_key(self) -> SecretStr | None:
+        """The key of llm_model's provider; None if it is not set."""
+        if self.llm_provider == "openai":
+            return self.openai_api_key
+        return self.anthropic_api_key
+
+    @property
+    def llm_key_variable(self) -> str:
+        """The line of .env that key goes in."""
+        return f"{self.llm_provider.upper()}_API_KEY"
+
 
 @lru_cache
 def get_settings() -> Settings:

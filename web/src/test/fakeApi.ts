@@ -9,9 +9,13 @@ import type {
   Education,
   Experience,
   Facts,
+  FactsDraft,
+  FactsIn,
+  ImportedFacts,
   JobDetail,
   JobPage,
   JobStatus,
+  Model,
   Profile,
   ProfileIn,
   Project,
@@ -231,6 +235,62 @@ const summaryOf = ({
   edited_at,
 })
 
+type ImportedJob = ImportedFacts['experiences'][number]
+type ImportedProject = ImportedFacts['projects'][number]
+
+/** A job as a model read it, with nothing left to fill in. */
+export function importedJob(fields: Partial<ImportedJob> = {}): ImportedJob {
+  return {
+    role: 'Developer',
+    company: 'Acme',
+    location: '',
+    dates: 'Mar 2021 – Present',
+    start_date: '2021-03',
+    end_date: '',
+    current: fields.start_date === undefined,
+    stack: ['Python'],
+    bullets: ['Built the billing service.'],
+    questions: [],
+    ...fields,
+  }
+}
+
+export function importedProject(fields: Partial<ImportedProject> = {}): ImportedProject {
+  return {
+    name: 'Radar',
+    kind: '',
+    repo_url: '',
+    live_url: '',
+    stack: [],
+    bullets: [],
+    questions: [],
+    ...fields,
+  }
+}
+
+/** What a model read of a user with one job. */
+export function importedFacts(fields: Partial<ImportedFacts> = {}): ImportedFacts {
+  return {
+    profile: { ...aboutUser(), phone: '', summary: '' },
+    experiences: [importedJob()],
+    projects: [],
+    education: [],
+    skills: [{ category: 'Languages', name: 'Python' }],
+    certifications: [],
+    ...fields,
+  }
+}
+
+/** The facts of a user who has not written any. */
+export const noFacts = (): Facts => ({
+  profile: null,
+  experiences: [],
+  projects: [],
+  education: [],
+  skills: [],
+  certifications: [],
+})
+
 /** How the API says that a field is wrong. */
 export function refusal(...problems: { loc: (string | number)[]; type: string; msg: string }[]) {
   return { status: 422, body: { detail: problems } }
@@ -256,14 +316,13 @@ export class FakeApi {
   sync: () => Promise<Answer> | Answer = () => ({ body: this.summary() })
   /** Runs before a PATCH is stored: wait in it to delay one, throw to refuse it. */
   beforeMarking: (id: number, status: JobStatus) => Promise<void> | void = () => {}
-  facts: Facts = {
-    profile: null,
-    experiences: [],
-    projects: [],
-    education: [],
-    skills: [],
-    certifications: [],
-  }
+  /** By default, the least that can be adapted to a posting. */
+  facts: Facts = { ...noFacts(), profile: aboutUser(), experiences: [job(1)] }
+  model: Model = { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true }
+  /** What a model answers when it reads a PDF or what the user typed. */
+  draft: () => Promise<Answer> | Answer = () => ({
+    body: { facts: importedFacts(), doubts: [] } satisfies FactsDraft,
+  })
   /** Runs before a fact is stored: wait in it to delay it, return an answer to refuse it. */
   beforeSaving: () => Promise<Answer | void> | Answer | void = () => {}
   /** What was sent to change the facts, in order. */
@@ -367,6 +426,35 @@ export class FakeApi {
         return this.sync()
       case 'GET /api/facts':
         return { body: this.facts }
+      case 'GET /api/model':
+        return { body: this.model }
+      case 'POST /api/facts/import': {
+        // A form with a file, and not JSON.
+        const form = init?.body as FormData
+        const { name } = form.get('file') as File
+        this.saves.push({ request: `${method} ${url.pathname}`, body: name })
+        return this.draft()
+      }
+      case 'POST /api/facts/import/text':
+        this.saves.push({
+          request: `${method} ${url.pathname}`,
+          body: JSON.parse(String(init?.body)),
+        })
+        return this.draft()
+      case 'POST /api/facts/import/confirm':
+        return this.save(method, url, init, (body: FactsIn) => {
+          const stored = (items: object[]) =>
+            items.map((item, index) => this.stored(index + 1, item))
+          this.facts = {
+            profile: body.profile,
+            experiences: stored(body.experiences),
+            projects: stored(body.projects),
+            education: stored(body.education),
+            skills: stored(body.skills),
+            certifications: stored(body.certifications),
+          } as Facts
+          return { status: 201, body: this.facts }
+        })
       case 'PUT /api/profile':
         return this.save(method, url, init, (body: ProfileIn) => {
           this.facts = { ...this.facts, profile: body }

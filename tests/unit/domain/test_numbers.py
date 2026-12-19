@@ -29,6 +29,7 @@ def test_a_sentence_comma_ends_the_number() -> None:
 
 def test_digits_stuck_to_a_letter_are_names() -> None:
     assert numbers_in("S3, EC2, K8s and B2B", "en") == set()
+    assert numbers_in("5 K8s clusters", "en") == {5}
 
 
 def test_one_is_never_counted() -> None:
@@ -53,6 +54,13 @@ def test_one_is_never_counted() -> None:
         ("noventa", {90}),
         ("cien", {100}),
         ("ciento", {100}),
+        ("quinientas ventas", {500}),
+        ("veinte mil pagos", {20_000}),
+        ("treinta y dos mil", {32_000}),
+        ("cien mil", {100_000}),
+        ("dos millones", {2_000_000}),
+        ("mil usuarios", {1_000}),
+        ("un millón", {1_000_000}),
     ],
 )
 def test_spanish_words(text: str, expected: set[int]) -> None:
@@ -68,10 +76,36 @@ def test_spanish_words(text: str, expected: set[int]) -> None:
         ("twenty five", {25}),
         ("thirty-one", {31}),
         ("a hundred", {100}),
+        ("two hundred", {200}),
+        ("twenty-five thousand", {25_000}),
+        ("two hundred thousand", {200_000}),
+        ("three million", {3_000_000}),
+        ("one thousand", {1_000}),
     ],
 )
 def test_english_words(text: str, expected: set[int]) -> None:
     assert numbers_in(text, "en") == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "expected"),
+    [
+        ("20 mil pagos", "es", {20_000}),
+        ("2 millones de filas y 3 APIs", "es", {2_000_000, 3}),
+        ("20k payments", "en", {20_000}),
+        ("20 thousand payments", "en", {20_000}),
+        ("1 million rows", "en", {1_000_000}),
+    ],
+)
+def test_digits_before_a_word_that_multiplies_them(
+    text: str, language: Language, expected: set[int]
+) -> None:
+    assert numbers_in(text, language) == expected
+
+
+def test_how_many_is_not_said_by_the_word_alone() -> None:
+    assert numbers_in("miles de usuarios y millones de filas", "es") == set()
+    assert numbers_in("thousands of users", "en") == set()
 
 
 def test_words_are_read_in_the_language_of_the_text() -> None:
@@ -83,4 +117,4 @@ def test_words_are_read_in_the_language_of_the_text() -> None:
 
 def test_a_number_word_inside_another_word_is_not_a_number() -> None:
     assert numbers_in("someone often trains", "en") == set()
-    assert numbers_in("los doscientos", "es") == set()
+    assert numbers_in("los sietemesinos hacen milagros", "es") == set()

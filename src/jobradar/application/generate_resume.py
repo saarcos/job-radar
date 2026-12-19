@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import ResumeVersionRow
 from jobradar.adapters.persistence.repositories.facts import load_facts
-from jobradar.adapters.persistence.repositories.llm_calls import add_calls
 from jobradar.adapters.persistence.repositories.posting_queries import get_posting
 from jobradar.adapters.persistence.repositories.resume_versions import latest_version
+from jobradar.application.ask_model import ask_model
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.application.resume_prompt import PROMPT_VERSION, SYSTEM, user_message
 from jobradar.application.resumes import stored_content, stored_facts, stored_report
@@ -16,7 +16,7 @@ from jobradar.domain.adaptation import AdaptedResume, printed
 from jobradar.domain.language import Language
 from jobradar.domain.tech_vocabulary import default_vocabulary
 from jobradar.domain.validation import ValidationReport, validate
-from jobradar.ports.llm import LLMClient, LLMError
+from jobradar.ports.llm import LLMClient
 
 
 @dataclass(frozen=True)
@@ -58,7 +58,8 @@ def generate_resume(
 
     Raises:
         NotFoundError: No posting has this id.
-        ConflictError: There is no profile, or the posting has no description.
+        ConflictError: There is no profile, neither a job nor a project, or the
+            posting has no description.
         LLMError: The model gave no usable answer.
     """
     posting = get_posting(session, posting_id)
@@ -67,6 +68,10 @@ def generate_resume(
     facts = load_facts(session)
     if facts.profile is None:
         raise ConflictError("save your profile before generating a resume")
+    if not facts.experiences and not facts.projects:
+        raise ConflictError(
+            "add a job or a project to your resume before generating one"
+        )
     language = language or posting.language or facts.profile.facts_language
     latest = latest_version(session, posting_id, language)
     if not regenerate and latest is not None:
@@ -87,19 +92,15 @@ def generate_resume(
         current=current,
         note=note,
     )
-    # A call takes some 20 seconds: like a sync, which fetches before it writes,
-    # it is made with no transaction open. Nothing was written yet.
-    session.rollback()
-    try:
-        result = llm.complete_structured(
-            system=SYSTEM, user=message, schema=AdaptedResume
-        )
-    except LLMError as error:
-        add_calls(session, posting_id, error.usage, error=str(error))
-        session.commit()
-        raise
-    add_calls(session, posting_id, result.usage)
-    session.commit()
+    # Nothing was written yet, so there is nothing for it to lose.
+    result = ask_model(
+        session,
+        llm,
+        system=SYSTEM,
+        user=message,
+        schema=AdaptedResume,
+        job_posting_id=posting_id,
+    )
 
     report = validate(result.value, facts, language, default_vocabulary())
     version = ResumeVersionRow(

@@ -7,16 +7,20 @@ Jobs, projects, education and certifications have the same four routes. Each
 /order goes before /{id}, or "order" would be read as an id.
 """
 
-from fastapi import APIRouter, status
+from typing import Any
 
-from jobradar.api.dependencies import DbSession
+from fastapi import APIRouter, UploadFile, status
+
+from jobradar.api.dependencies import DbSession, Model
 from jobradar.api.schemas import (
     CertificationIn,
     EducationIn,
     ExperienceIn,
+    FactsIn,
     ProfileIn,
     ProjectIn,
     SkillIn,
+    TypedIn,
 )
 from jobradar.application.facts import (
     CERTIFICATIONS,
@@ -28,8 +32,14 @@ from jobradar.application.facts import (
     get_facts,
     reorder,
     replace_item,
+    save_first_facts,
     save_profile,
     save_skills,
+)
+from jobradar.application.import_facts import (
+    FactsDraft,
+    draft_from_pdf,
+    draft_from_text,
 )
 from jobradar.domain.facts import (
     Certification,
@@ -43,6 +53,11 @@ from jobradar.domain.facts import (
 
 router = APIRouter(tags=["facts"])
 
+_REFUSALS: dict[int | str, dict[str, Any]] = {
+    status.HTTP_409_CONFLICT: {"description": "There are facts already"},
+    status.HTTP_502_BAD_GATEWAY: {"description": "The model gave no answer"},
+}
+
 
 @router.get("/facts")
 def read_facts(session: DbSession) -> FactsBundle:
@@ -51,6 +66,38 @@ def read_facts(session: DbSession) -> FactsBundle:
     `profile` is null until it is saved for the first time.
     """
     return get_facts(session)
+
+
+@router.post("/facts/import", responses=_REFUSALS)
+def import_pdf(session: DbSession, model: Model, file: UploadFile) -> FactsDraft:
+    """Read the user's resume from a PDF, for them to review.
+
+    Asks the model, which costs money and takes a while. Nothing is stored.
+    `doubts` has what the PDF does not say as the draft does.
+    """
+    return draft_from_pdf(session, model, file.file.read())
+
+
+@router.post("/facts/import/text", responses=_REFUSALS)
+def import_text(session: DbSession, model: Model, body: TypedIn) -> FactsDraft:
+    """Write the user's resume from what they tell, for them to review.
+
+    Asks the model, which costs money and takes a while. Nothing is stored.
+    `doubts` has the names and numbers that the user did not write.
+    """
+    return draft_from_text(session, model, body.text)
+
+
+@router.post(
+    "/facts/import/confirm",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_409_CONFLICT: {"description": "There are facts already"},
+    },
+)
+def confirm_import(session: DbSession, body: FactsIn) -> FactsBundle:
+    """Store the user's first resume whole, once they reviewed it."""
+    return save_first_facts(session, body.model_dump())
 
 
 @router.put("/profile")

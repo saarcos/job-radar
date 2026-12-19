@@ -5,22 +5,21 @@ which may be in the other language: 'dos años' and '2 years' state the same 2.
 """
 
 import re
-import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from jobradar.domain.language import Language
+from jobradar.domain.normalize import fold
 
-# Digits not stuck to a letter: S3, EC2, K8s and B2B are names. Separators
-# inside are dropped, so 1,200, 1.200 and 1200 are the same; a decimal comes
-# out as digits only (3.5 is 35), which still matches itself in the other
-# language.
-_DIGITS = re.compile(r"(?<!\w)\d+(?:[.,]\d+)*")
-_WORD = re.compile(r"[^\W\d_]+")
+# Digits, '20k' included, or a word. Digits after a letter are part of a name:
+# S3, EC2, K8s. Separators inside are dropped, so 1,200, 1.200 and 1200 are the
+# same; a decimal comes out as digits only (3.5 is 35), which still matches
+# itself in the other language.
+_TOKEN = re.compile(r"(?<!\w)\d+(?:[.,]\d+)*(?:k(?!\w))?|[^\W\d_]+")
 
-# Written without accents: words are compared that way. One is left out, here
-# and as digits: 'un sistema', 'one of', 'a team' are no quantity. It is
-# counted only after a ten, as in 'treinta y uno'.
+# Folded: words are compared that way. One is left out, here and as digits: 'un
+# sistema', 'one of', 'a team' are no quantity. It is counted only after a ten,
+# as in 'treinta y uno'.
 _SPANISH_UNITS = {
     "dos": 2,
     "tres": 3,
@@ -64,11 +63,34 @@ _SPANISH = {
     "noventa": 90,
     "cien": 100,
     "ciento": 100,
+    "doscientos": 200,
+    "doscientas": 200,
+    "trescientos": 300,
+    "trescientas": 300,
+    "cuatrocientos": 400,
+    "cuatrocientas": 400,
+    "quinientos": 500,
+    "quinientas": 500,
+    "seiscientos": 600,
+    "seiscientas": 600,
+    "setecientos": 700,
+    "setecientas": 700,
+    "ochocientos": 800,
+    "ochocientas": 800,
+    "novecientos": 900,
+    "novecientas": 900,
+    "mil": 1_000,
+    "millon": 1_000_000,
 }
 _SPANISH_TENS = frozenset(
     {"treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"}
 )
 _SPANISH_AFTER_TEN = {**_SPANISH_UNITS, "un": 1, "uno": 1, "una": 1}
+_SPANISH_MULTIPLIERS = {
+    "mil": 1_000,
+    "millon": 1_000_000,
+    "millones": 1_000_000,
+}
 
 _ENGLISH_UNITS = {
     "two": 2,
@@ -101,11 +123,18 @@ _ENGLISH = {
     "eighty": 80,
     "ninety": 90,
     "hundred": 100,
+    "thousand": 1_000,
+    "million": 1_000_000,
 }
 _ENGLISH_TENS = frozenset(
     {"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"}
 )
 _ENGLISH_AFTER_TEN = {**_ENGLISH_UNITS, "one": 1}
+_ENGLISH_MULTIPLIERS = {
+    "hundred": 100,
+    "thousand": 1_000,
+    "million": 1_000_000,
+}
 
 
 @dataclass(frozen=True)
@@ -118,55 +147,62 @@ class _Words:
         after_ten: The units that may follow a ten.
         joiner: The word between a ten and its unit ('treinta y dos'); '' for
             none.
+        multipliers: What multiplies the number before it ('20 mil').
     """
 
     values: Mapping[str, int]
     tens: frozenset[str]
     after_ten: Mapping[str, int]
     joiner: str
+    multipliers: Mapping[str, int]
 
 
 _WORDS: dict[Language, _Words] = {
-    "es": _Words(_SPANISH, _SPANISH_TENS, _SPANISH_AFTER_TEN, "y"),
-    "en": _Words(_ENGLISH, _ENGLISH_TENS, _ENGLISH_AFTER_TEN, ""),
+    "es": _Words(
+        _SPANISH, _SPANISH_TENS, _SPANISH_AFTER_TEN, "y", _SPANISH_MULTIPLIERS
+    ),
+    "en": _Words(_ENGLISH, _ENGLISH_TENS, _ENGLISH_AFTER_TEN, "", _ENGLISH_MULTIPLIERS),
 }
 
 
 def numbers_in(text: str, language: Language) -> set[int]:
     """The numbers the text states, but 1.
 
+    Hundreds and thousands are not added to what follows them: 'dos mil
+    quinientos' is 2000 and 500.
+
     Args:
         language: The language of the text, which says what its words mean:
             'once' is 11 in Spanish and 'one time' in English.
     """
-    found = {int(re.sub(r"[.,]", "", digits)) for digits in _DIGITS.findall(text)}
-    found |= _words(text, _WORDS[language])
+    words = _WORDS[language]
+    tokens = _TOKEN.findall(fold(text))
+    found: set[int] = set()
+    i = 0
+    while i < len(tokens):
+        number, i = _number_at(tokens, i, words)
+        if number is None:
+            continue
+        while i < len(tokens) and tokens[i] in words.multipliers:
+            number *= words.multipliers[tokens[i]]
+            i += 1
+        found.add(number)
     found.discard(1)
     return found
 
 
-def _words(text: str, numbers: _Words) -> set[int]:
-    words = _WORD.findall(_without_accents(text.casefold()))
-    found: set[int] = set()
-    i = 0
-    while i < len(words):
-        word = words[i]
-        if word in numbers.tens:
-            # 'treinta y dos', 'twenty-five' or 'twenty five'.
-            unit_at = i + 1
-            if numbers.joiner and words[unit_at : unit_at + 1] == [numbers.joiner]:
-                unit_at += 1
-            unit = words[unit_at] if unit_at < len(words) else ""
-            if unit in numbers.after_ten:
-                found.add(numbers.values[word] + numbers.after_ten[unit])
-                i = unit_at + 1
-                continue
-        if word in numbers.values:
-            found.add(numbers.values[word])
-        i += 1
-    return found
-
-
-def _without_accents(text: str) -> str:
-    decomposed = unicodedata.normalize("NFD", text)
-    return "".join(char for char in decomposed if not unicodedata.combining(char))
+def _number_at(tokens: list[str], i: int, words: _Words) -> tuple[int | None, int]:
+    """The number that starts at i, None if there is none, and where it ends."""
+    token = tokens[i]
+    if token[0].isdecimal():
+        value = int(re.sub(r"\D", "", token))
+        return value * (1_000 if token.endswith("k") else 1), i + 1
+    if token in words.tens:
+        # 'treinta y dos', 'twenty-five' or 'twenty five'.
+        unit_at = i + 1
+        if words.joiner and tokens[unit_at : unit_at + 1] == [words.joiner]:
+            unit_at += 1
+        unit = tokens[unit_at] if unit_at < len(tokens) else ""
+        if unit in words.after_ten:
+            return words.values[token] + words.after_ten[unit], unit_at + 1
+    return words.values.get(token), i + 1

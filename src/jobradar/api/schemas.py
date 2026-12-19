@@ -404,6 +404,42 @@ class CertificationIn(_WholeIn):
     url: Url | None
 
 
+class FactsIn(_WholeIn):
+    """The first resume of the user, as they reviewed it."""
+
+    profile: ProfileIn
+    experiences: list[ExperienceIn]
+    projects: list[ProjectIn]
+    education: list[EducationIn]
+    skills: list[SkillIn]
+    certifications: list[CertificationIn]
+
+    # Without either there is nothing to adapt to a posting.
+    @model_validator(mode="after")
+    def _has_something_done(self) -> Self:
+        if not self.experiences and not self.projects:
+            raise ValueError("add a job or a project")
+        return self
+
+
+class TypedIn(BaseModel):
+    """What the user tells about themselves, in their own words."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+
+
+class ModelOut(BaseModel):
+    """The model that reads and writes resumes."""
+
+    name: str
+    # The line of .env its key goes in.
+    key: str
+    # The key is set. It may still be refused.
+    ready: bool
+
+
 class AdaptedBulletIn(_WholeIn):
     source_id: str
     text: Word

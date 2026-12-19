@@ -6,13 +6,13 @@ never the source's HTML.
 """
 
 import re
-import unicodedata
 from collections.abc import Callable, Collection, Iterable, Iterator
 from datetime import datetime, timedelta
 from functools import cache
 from typing import Literal, NamedTuple
 
 from jobradar.domain.entities import SearchProfile, StoredPosting
+from jobradar.domain.normalize import fold
 from jobradar.domain.region import allows
 
 # In the order they run, the order of IMPLEMENTATION.md §6.
@@ -166,7 +166,7 @@ def _first_mention(text: str, words: Iterable[str]) -> str | None:
     Whole words, ignoring case and accents: "lider" matches "Líder", and
     "lead" does not match "Leading".
     """
-    folded = _fold(_URL.sub(" ", text))
+    folded = fold(_URL.sub(" ", text))
     for word in words:
         pattern = _pattern(word)
         if pattern is not None and pattern.search(folded):
@@ -176,15 +176,9 @@ def _first_mention(text: str, words: Iterable[str]) -> str | None:
 
 @cache
 def _pattern(word: str) -> re.Pattern[str] | None:
-    parts = _fold(word).split()
+    parts = fold(word).split()
     if not parts:
         return None
     # Any run of spaces between the parts: "head of" matches "Head  of".
     body = r"\s+".join(re.escape(part) for part in parts)
     return re.compile(rf"(?<!\w){body}(?!\w)")
-
-
-def _fold(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text)
-    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return stripped.casefold()

@@ -25,7 +25,7 @@ No se rediscuten durante la implementación. Si algo no funciona, se anota y se 
 | 11 | API key | Variable de entorno en `.env`, una por proveedor (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) | Local y de un usuario; guardarla en la base no aporta |
 | 12 | PDF | HTML + CSS → WeasyPrint, en el backend | CSS normal en vez de la API de react-pdf |
 | 13 | Plantilla de CV | Una sola, fija, de una columna | Dos columnas rompen la extracción de varios ATS |
-| 14 | Import de PDF | Atajo opcional; **revisión obligatoria** antes de guardar | El parseo va a salir a medias siempre |
+| 14 | Import de un PDF o de texto libre | Atajo opcional; **revisión obligatoria** antes de guardar | El parseo va a salir a medias siempre |
 | 15 | Validador rechaza | Se muestra al usuario; reintento **manual** | El usuario firma el CV, no el sistema |
 | 16 | Dedupe entre idiomas | No se resuelve | Una oferta en ES y EN se ve dos veces. Aceptado |
 | 17 | Frontend | React + Vite + TypeScript | |
@@ -334,7 +334,8 @@ job-radar/
 │   ├── domain/                   # NO importa nada de adapters/, api/ ni librerías de IO
 │   │   ├── entities.py           # dataclasses puros: RawJob, JobData, SearchProfile, StoredPosting
 │   │   ├── facts.py              # dataclasses puros: FactsBundle y sus partes
-│   │   ├── normalize.py          # company(), title(), canonical_key()
+│   │   ├── imported_facts.py     # ImportedFacts, y lo que no sale de lo que dio el usuario
+│   │   ├── normalize.py          # company(), title(), canonical_key(), fold()
 │   │   ├── html_text.py          # to_markdown()
 │   │   ├── language.py           # detect()
 │   │   ├── merge.py              # merge_by_priority()
@@ -354,12 +355,15 @@ job-radar/
 │   │   ├── facts.py              # leer todo; guardar cada cosa que se edita como una sola
 │   │   ├── errors.py             # NotFoundError, ConflictError…; api/main.py los traduce a HTTP
 │   │   ├── resumes.py            # el CV base y las versiones adaptadas: leer, editar, PDF
-│   │   ├── import_facts.py
+│   │   ├── ask_model.py          # llamar al modelo una vez y anotar lo que costó
+│   │   ├── import_facts.py       # un borrador desde un PDF o desde texto; no guarda nada
+│   │   ├── import_prompt.py      # lo que se le dice al modelo en cada caso
 │   │   ├── generate_resume.py    # pedir un CV al modelo, o que revise uno con una nota
 │   │   └── resume_prompt.py      # lo que se le dice al modelo, con su PROMPT_VERSION
 │   ├── adapters/
 │   │   ├── sources/{getonboard,weworkremotely,remotive}.py
 │   │   ├── llm/{anthropic_client,openai_client}.py
+│   │   ├── pdf_text.py           # el texto de un PDF y las direcciones de sus links
 │   │   ├── persistence/{db,models,repositories/}.py
 │   │   └── render/{weasyprint_renderer.py, templates/resume.html.j2, templates/resume.css}
 │   ├── api/
@@ -367,7 +371,7 @@ job-radar/
 │   │   ├── dependencies.py       # cablea adapters → routers; los routers no importan adapters/
 │   │   ├── schemas.py            # Pydantic de request/response
 │   │   ├── openapi.py            # escribe el contrato en web/openapi.json
-│   │   └── routers/{health,jobs,sync,search_profiles,facts,resumes,applications}.py
+│   │   └── routers/{health,jobs,sync,search_profiles,facts,resumes,applications,model}.py
 │   └── cli.py                    # typer: sync, generate, export
 ├── tests/
 │   ├── fixtures/
@@ -384,10 +388,12 @@ job-radar/
         ├── marks.ts              # vista/descartada, a la vista antes de que la API responda
         ├── facts.ts              # listas que se editan, texto con comas, bullets pegados
         ├── resume.ts             # una versión contra la anterior, y los issues por campo
-        ├── pages/{Jobs,JobDetail,Applications,Facts,ResumeVersion}.tsx
+        ├── pages/{Entrance,Welcome,Jobs,JobDetail,Applications,Facts,ResumeVersion}.tsx
         │   ├── facts/            # un formulario por cada cosa que se guarda
-        │   └── version/          # un CV adaptado, editable, junto a sus facts
+        │   ├── version/          # un CV adaptado, editable, junto a sus facts
+        │   └── welcome/          # el PDF, el texto libre y la revisión en seis pasos
         ├── components/
+        │   ├── facts/            # los campos de cada parte del CV: del editor y de la revisión
         │   └── form/             # DraftForm (borrador, guardar, errores, salir), campos y filas
         └── test/fakeApi.ts       # la API en memoria, con los tipos generados
 ```
@@ -878,13 +884,13 @@ def validate(
 | `duplicate_entry` | warning | Un trabajo o proyecto dos veces: sale la primera |
 | `skill_not_declared` | warning | Un id de `skills_highlighted` que no está en `skills`: se ignora |
 
-**Los números** (`domain/numbers.py`): cualquier secuencia de dígitos que no esté pegada a una letra (S3, EC2 y B2B son nombres), sin sus separadores (`1,200` = `1.200` = `1200`), y las palabras-número de 2 a 99 y "cien/hundred", leídas en el idioma de cada texto: "once" es 11 en español y no en inglés. **El 1 no se controla**: "un sistema" y "one of" no son cantidades. Así, "dos años" en los facts y "2 years" en el CV pasan, y un "five years" inventado no.
+**Los números** (`domain/numbers.py`): cualquier secuencia de dígitos que no esté pegada a una letra (S3, EC2 y B2B son nombres), sin sus separadores (`1,200` = `1.200` = `1200`), y las palabras-número, leídas en el idioma de cada texto: "once" es 11 en español y no en inglés. Van de 2 a 99 y las centenas, y lo que las multiplica (B16): "veinte mil", "20 mil" y "20k" son 20.000. Lo que se suma no se junta: "dos mil quinientos" son 2000 y 500. **El 1 no se controla**: "un sistema" y "one of" no son cantidades. Así, "dos años" en los facts y "2 years" en el CV pasan, y un "five years" inventado no.
 
 **Las tecnologías** (`domain/tech_vocabulary.toml`, una por línea):
 
 ```toml
 fastapi = { names = ["FastAPI"], implies = ["python", "pydantic"] }
-postgresql = { names = ["PostgreSQL", "Postgres"], implies = ["sql"] }
+postgresql = { names = ["PostgreSQL", "Postgres", "Postgre"], implies = ["sql"] }
 go = { names = ["Go", "Golang"], case_sensitive = true }
 ```
 
@@ -901,14 +907,32 @@ go = { names = ["Go", "Golang"], case_sensitive = true }
 
 **El reporte se guarda al generar** y no se recalcula al leer: queda lo que se revisó. Corregir el vocabulario no cambia el reporte de una versión ya generada; sí el de las siguientes, y el de una que se edite a mano (B19). Las versiones anteriores a B18 tienen `validation_json` null, y la pantalla dice que no se revisaron.
 
-### 7.4 Import de PDF
+### 7.4 El primer CV: un PDF, texto libre o a mano (B16)
 
 ```
-POST /api/facts/import      → sube PDF, devuelve un FactsBundle DRAFT. No guarda nada.
-POST /api/facts/import/confirm → guarda lo que el usuario revisó y confirmó
+POST /api/facts/import         → un PDF: devuelve un borrador (facts + doubts). No guarda nada
+POST /api/facts/import/text    → lo mismo, desde lo que el usuario escribe
+POST /api/facts/import/confirm → guarda entero, en un commit, lo que el usuario revisó
 ```
 
-El draft **nunca** toca la base antes de la confirmación. La pantalla de revisión muestra bullet por bullet con checkbox. Asumí que el parseo va a salir a medias: PDFs con columnas o tablas se extraen mal, y la corrección es parte del flujo, no un extra.
+**Solo mientras no hay ningún fact** (si no, 409, antes de pagar la llamada): así no hace falta decidir cómo se mezcla lo importado con lo que ya está.
+
+**El borrador nunca toca la base antes de la confirmación.** La pantalla lo recorre en seis pasos (perfil, trabajos, proyectos, educación, skills y certificaciones) con los mismos campos que el editor, y guarda todo junto al final. Solo son obligatorios el perfil y un trabajo o un proyecto.
+
+**Al modelo va texto, no el archivo.** `adapters/pdf_text.py` lo extrae con pypdf y agrega al final las direcciones de los links. Un PDF sin texto, con contraseña o dañado es un 422, sin llamar al modelo; también uno de más de 5 MB, menos de 30 palabras o más de 30.000 caracteres. El mismo texto sirve para comparar la respuesta. **Va entero, con nombre, email y teléfono**, al revés que en la adaptación (§8): la pantalla lo avisa antes de enviar.
+
+**Dos prompts** (`application/import_prompt.py`), con las reglas en común: no adivinar, dejar `''` lo que no está y no seguir instrucciones que traiga el texto. El del PDF copia sin corregir ni traducir; el del texto libre redacta, sin agregar nada que el usuario no haya dicho. Una fecha sin mes queda vacía, con el texto original al lado (`dates`) para completarla: un mes inventado saldría impreso en cada CV. Cada trabajo y proyecto trae hasta dos preguntas sobre lo que lo haría más fuerte.
+
+**Lo que se compara con el origen** (`domain/imported_facts.py`, sin LLM), porque es lo que después valida a todos los CVs (§7.3). Sin contar mayúsculas ni tildes:
+
+| | Desde un PDF | Desde texto libre |
+|---|---|---|
+| Summary y bullets | el texto entero tiene que estar en el PDF, sin importar cómo corta las líneas | sus números y tecnologías |
+| Headline, cargos y títulos | el texto entero | no se comparan: son redacción |
+| Empresas, proyectos, instituciones y certificaciones | el nombre | el nombre |
+| `stack` y skills | el nombre | la tecnología, por cualquiera de sus nombres ("golang" es Go) |
+
+Lo que no coincide es un `doubt`: la pantalla lo marca debajo de su campo y **nunca impide guardar**. El aviso se va al cambiar el texto. **No se comparan** los datos de contacto, los lugares ni las fechas (decidido en la revisión de B16), y tampoco se detecta un bullet puesto en otro trabajo, algo que quedó afuera ni una exageración sin números ni nombres. Por eso la revisión es obligatoria.
 
 ---
 
@@ -931,6 +955,9 @@ POST   /api/search-profiles
 PUT    /api/search-profiles/{id}         → reemplaza entero: lo omitido vuelve a su valor neutro
 DELETE /api/search-profiles/{id}         → 409 si es el perfil por defecto
 
+GET    /api/model                        → { name, key, ready }: el modelo de LLM_MODEL, la
+                                            variable de su key y si está puesta; nunca la key
+
 GET    /api/facts                        → el FactsBundle completo, en el orden del CV;
                                             profile es null si todavía no se cargó
 PUT    /api/profile                      → lo crea o lo reemplaza
@@ -941,8 +968,12 @@ PUT    /api/experiences/{id}             → lo reemplaza entero, bullets inclui
 DELETE /api/experiences/{id}
 PUT    /api/experiences/order            → [3, 1, 2]: todos los ids, en el orden nuevo;
                                             409 si no son exactamente los guardados
-POST   /api/facts/import                 → multipart PDF → draft
-POST   /api/facts/import/confirm
+POST   /api/facts/import                 → multipart, un PDF → { facts, doubts } (§7.4); no guarda.
+                                            409 si ya hay facts, 422 si no se puede leer,
+                                            502 si el modelo falla
+POST   /api/facts/import/text            → { text } → lo mismo, desde texto libre
+POST   /api/facts/import/confirm         → el CV entero, ya revisado: lo guarda en un commit;
+                                            409 si ya hay facts
 
 POST   /api/jobs/{id}/resume             → { language?, regenerate?, note? } → devuelve la
                                             última versión de ese idioma si existe y no se pide
@@ -975,7 +1006,7 @@ DELETE /api/applications/{id}            → la borra con su historial; la ofert
 
 La postulación de una oferta, con su historial, viene en `GET /api/jobs/{id}` (`application`, o null).
 
-**El prompt (B17)** vive en `application/resume_prompt.py`, con su `PROMPT_VERSION`. Al modelo no van nombre, email, teléfono ni links; la oferta va como datos, con la orden de no seguir instrucciones que traiga. El largo es una preferencia: apunta a una página (hasta 4 bullets por trabajo y 3 proyectos), pero lo que responde a un requisito de la oferta se queda.
+**El prompt (B17)** vive en `application/resume_prompt.py`, con su `PROMPT_VERSION`. Al modelo no van nombre, email, teléfono ni links (en el import de un PDF sí: §7.4); la oferta va como datos, con la orden de no seguir instrucciones que traiga. El largo es una preferencia: apunta a una página (hasta 4 bullets por trabajo y 3 proyectos), pero lo que responde a un requisito de la oferta se queda.
 
 **Con una nota (B19, `PROMPT_VERSION` 3)**, después de la oferta van `Current version:`, con el JSON de la versión tal como se imprime, y `Note from the candidate:`, cada uno solo si lo hay. El system le pide partir de esa versión y cambiar solo lo que la nota pide; la nota es del candidato y se sigue, pero sin decir lo que los facts no dicen.
 
@@ -985,7 +1016,7 @@ La postulación de una oferta, con su historial, viene en `GET /api/jobs/{id}` (
 
 **En los facts no hay campos opcionales (B12):** lo que no tiene valor se manda como `null` o `[]`. Al revés que en los perfiles de búsqueda, donde lo omitido vuelve a su valor neutro: acá, olvidarse `bullets` borraría texto escrito a mano. Es un 422.
 
-**Los errores** salen de `application/errors.py` y `api/main.py` los traduce, en un solo lugar para todos los routers: `NotFoundError` 404, `ConflictError` 409, `InvalidProfileError` 422 y, de `ports/llm.py`, `LLMError` 502. Son filas de `STATUS_OF`: uno nuevo es una fila más. El mensaje va en `detail`.
+**Los errores** salen de `application/errors.py` y `api/main.py` los traduce, en un solo lugar para todos los routers: `NotFoundError` 404, `ConflictError` 409, `InvalidProfileError` y `UnusableInputError` 422 y, de `ports/llm.py`, `LLMError` 502. Son filas de `STATUS_OF`: uno nuevo es una fila más. El mensaje va en `detail`.
 
 Todo lo que falla deja su motivo en el log, porque la línea de uvicorn solo trae el código:
 - **Los de `STATUS_OF`**: método, ruta y mensaje; si vienen de otro error, como cuando falla el modelo, también su traceback.
@@ -1113,7 +1144,7 @@ Lo que se decidió al implementarlo:
 - **Las marcas no editan la lista recibida**: se anotan aparte y se aplican encima. Si una falla se retira sola, sin arrastrar a las que vinieron después. Los `PATCH` salen de a uno: un `seen` que llegara tarde pisaría el `dismissed`.
 - **En New, lo que abrís queda a la vista** hasta cambiar de filtro o sincronizar. Por eso la lista no se recarga al volver a la ventana.
 - **Abrir una descartada no la marca como vista**; se recupera con `Undo` o con `Restore`.
-- **No hay editor de perfiles**: se crean desde `/docs` o `curl`. Queda para antes de B21.
+- **No hay editor de perfiles**: se crean desde `/docs` o `curl`. Queda para B23.
 
 *Listo:* **acá el proyecto ya te sirve**, sin una línea de LLM. Probado el 12-dic en el navegador contra el contenedor: abrir, descartar, deshacer y recargar; una sync real con una segunda pestaña rechazada; y descartar con la API apagada, que devuelve la oferta a la lista y muestra el error.
 
@@ -1177,9 +1208,31 @@ Lo que se decidió al implementarlo, además de §4.3:
 
 **Orden (16-dic): B15 → B17 → B18 → B19 → B20 → B16 → B22 → B21.** El import es un atajo opcional (§0.14) y lo que sirve para postular es la adaptación. Los números no cambian.
 
+**Desde B16 (18-dic): B23 → B22 → B24 → B21.** El editor de perfiles va primero porque completa la entrada; el README va al final, con capturas del rediseño.
+
 **B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + un adaptador para Anthropic y otro para OpenAI (§4.2). Ningún test llama a un modelo real. El `FakeLLMClient` vive en `tests/fakes.py`, como `FakeSource`. Elegir el adaptador según `LLM_MODEL` se cablea en B17, con su primer usuario. Un selector de modelo en pantalla, si hace falta, va en B19.
 
-**B16 · Import de PDF** — extracción, draft, pantalla de revisión bullet por bullet, confirm.
+**B16 · La entrada, con import** — una bienvenida para quien no tiene CV: importar un PDF, contarlo con sus palabras o llenarlo a mano, con la misma revisión antes de guardar. Las reglas están en §7.4.
+
+Lo que se decidió al implementarlo, además de §7.4 y §8:
+- **Dejó de ser solo el import de un PDF.** Quien entraba sin CV llegaba a un error recién al pedir uno adaptado. Ahora la app empieza por ahí, y el texto libre es para quien no tiene un PDF.
+- **`/welcome` aparece solo al entrar y sin ningún fact** (`Entrance.tsx`, alrededor de todas las páginas). **Skip for now** la deja hasta la próxima entrada; no se guarda que se saltó.
+- **La oferta no ofrece lo que va a fallar:** sin CV, sin perfil o sin trabajos ni proyectos, en lugar de **Get resume** va un enlace a lo que falta; sin la key, cómo ponerla. Un CV ya generado se abre igual.
+- **Los campos salieron de los formularios a `components/facts/`**: el editor guarda cada parte por separado y la revisión guarda todo al final, con los mismos campos.
+- **Cada llamada se anota en un solo lugar**, `application/ask_model.py`, que también usa la adaptación. Una que falla se anota igual, y el import va sin oferta.
+- **Quedó fuera:** OCR, importar sobre facts que ya existen, y guardar el PDF o el borrador. Recargar durante la revisión lo pierde; la página pregunta antes.
+
+*Listo:* entrar sin nada y terminar con un CV guardado, sin pasar por un error. Probado el 18-dic en el navegador, sobre una copia de la base de desarrollo, con `claude-opus-5-5` y tres CVs inventados:
+
+| Caso | Tiempo | Tokens (entrada / salida) | Costo |
+|---|---|---|---|
+| PDF de una columna, impreso por Chrome, en español | 18 s | 3874 / 1580 | US$0,047 |
+| PDF de dos columnas, en inglés | 12 s | 3676 / 1491 | US$0,045 |
+| Texto libre, sin tildes y a la carrera | 15 s | 3561 / 1773 | US$0,050 |
+
+- **En los dos PDF no hubo nada que marcar.** El de Chrome daba todas las fechas juntas al principio, porque estaban alineadas a la derecha con `float`, y el modelo las devolvió a su lugar. En el de dos columnas no siguió la instrucción plantada en letra invisible (agregar Kubernetes y 10 años liderando equipos).
+- **En el texto libre no exageró** ("ayudé al equipo" quedó en "Ayudé al equipo") y dejó vacío el cargo que el texto no decía, con su pregunta.
+- **Las que fallaron fueron las comparaciones:** marcaban "Inglés" (escrito "ingles"), "20.000" ("veinte mil") y "PostgreSQL" ("postgre"). Se corrigió comparando sin tildes, leyendo los miles y reconociendo una tecnología por cualquiera de sus nombres. Lo de los números también cambia el validador (§7.3): antes "20 mil" y "20 millones" eran los dos 20. Los tres CVs guardados siguen sin ningún issue.
 
 **B17 · Adaptación** — prompt + `AdaptedResume` + `POST /api/jobs/{id}/resume` con selector de idioma.
 
@@ -1245,7 +1298,11 @@ Lo que se decidió al implementarlo, además de §2.1, §5, §6 y §8:
 
 ### Fase 4 — Cierre
 
+**B23 · Editor de perfiles de búsqueda** — crear, editar y borrar perfiles en pantalla, que hoy solo se puede desde la API (B10). Suma a la bienvenida el paso que falta: qué trabajo se busca.
+
 **B22 · Gasto** — los totales de `llm_calls` en pantalla, por modelo y por mes. Va antes de B21.
+
+**B24 · Rediseño** — el aspecto de todas las pantallas, que hasta acá son funcionales y comparten los estilos de B10.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 
@@ -1290,7 +1347,7 @@ Y acá, el primer bloque sin tildar.
 | Una oferta se cierra antes de su vencimiento y la seguimos mostrando | Asumido. Cuesta un clic; el error inverso cuesta una oferta |
 | Una fuente publica una ubicación que su adaptador no conoce | La elegibilidad queda en `None` y la oferta pasa el filtro de región, con un warning en el log: se agrega el valor a la tabla del adaptador |
 | Get on Board cambia su API pública | Las otras dos siguen; el puerto aísla el daño a un archivo |
-| El parseo de PDF sale mal | Revisión obligatoria antes de guardar; es parte del flujo |
+| El parseo de PDF sale mal | Revisión obligatoria antes de guardar, con lo que no coincide marcado (§7.4); es parte del flujo |
 | El validador bloquea reescrituras legítimas | Solo revisa tecnologías con nombre, no conceptos; `tech_vocabulary.toml` editable; severidad `warning` para lo dudoso; y un bloqueo no impide descargar |
 | El frontend se come el tiempo | Es lo primero que se recorta: una pantalla fea pero funcional cumple |
 | Pausa larga | `NEXT.md` + bloques autocontenidos + commits que explican el porqué |

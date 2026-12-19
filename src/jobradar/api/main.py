@@ -13,6 +13,7 @@ from jobradar.api.routers import (
     facts,
     health,
     jobs,
+    model,
     resumes,
     search_profiles,
     sync,
@@ -21,6 +22,7 @@ from jobradar.application.errors import (
     ConflictError,
     InvalidProfileError,
     NotFoundError,
+    UnusableInputError,
 )
 from jobradar.ports.llm import LLMError
 
@@ -36,6 +38,7 @@ app.include_router(search_profiles.router, prefix="/api")
 app.include_router(facts.router, prefix="/api")
 app.include_router(resumes.router, prefix="/api")
 app.include_router(applications.router, prefix="/api")
+app.include_router(model.router, prefix="/api")
 
 
 # Here and not in each router: use cases raise these and know nothing of HTTP.
@@ -44,6 +47,7 @@ STATUS_OF: dict[type[Exception], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
     InvalidProfileError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    UnusableInputError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     LLMError: status.HTTP_502_BAD_GATEWAY,
 }
 

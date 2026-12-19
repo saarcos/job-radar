@@ -179,6 +179,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/facts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Pdf
+         * @description Read the user's resume from a PDF, for them to review.
+         *
+         *     Asks the model, which costs money and takes a while. Nothing is stored.
+         *     `doubts` has what the PDF does not say as the draft does.
+         */
+        post: operations["import_pdf_api_facts_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/facts/import/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Text
+         * @description Write the user's resume from what they tell, for them to review.
+         *
+         *     Asks the model, which costs money and takes a while. Nothing is stored.
+         *     `doubts` has the names and numbers that the user did not write.
+         */
+        post: operations["import_text_api_facts_import_text_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/facts/import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Import
+         * @description Store the user's first resume whole, once they reviewed it.
+         */
+        post: operations["confirm_import_api_facts_import_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile": {
         parameters: {
             query?: never;
@@ -654,6 +720,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Model
+         * @description Which model it is, and whether its key is set. The key is never sent.
+         */
+        get: operations["read_model_api_model_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -779,6 +865,11 @@ export interface components {
             /** Is Open */
             is_open: boolean;
         };
+        /** Body_import_pdf_api_facts_import_post */
+        Body_import_pdf_api_facts_import_post: {
+            /** File */
+            file: string;
+        };
         /**
          * Bullet
          * @description One thing the user did, in a job or in a project.
@@ -827,6 +918,20 @@ export interface components {
             issued_date: string | null;
             /** Url */
             url: string | null;
+        };
+        /**
+         * Doubt
+         * @description Something in the draft that may not come from the user.
+         *
+         *     Attributes:
+         *         text: The text in doubt, as the draft has it.
+         *         message: What is wrong with it.
+         */
+        Doubt: {
+            /** Text */
+            text: string;
+            /** Message */
+            message: string;
         };
         /**
          * Education
@@ -937,10 +1042,168 @@ export interface components {
             /** Certifications */
             certifications: components["schemas"]["Certification"][];
         };
+        /**
+         * FactsDraft
+         * @description Facts for the user to review.
+         *
+         *     Attributes:
+         *         facts: What the model read.
+         *         doubts: What in it may not come from the user.
+         */
+        FactsDraft: {
+            facts: components["schemas"]["ImportedFacts"];
+            /** Doubts */
+            doubts: components["schemas"]["Doubt"][];
+        };
+        /**
+         * FactsIn
+         * @description The first resume of the user, as they reviewed it.
+         */
+        FactsIn: {
+            profile: components["schemas"]["ProfileIn"];
+            /** Experiences */
+            experiences: components["schemas"]["ExperienceIn"][];
+            /** Projects */
+            projects: components["schemas"]["ProjectIn"][];
+            /** Education */
+            education: components["schemas"]["EducationIn"][];
+            /** Skills */
+            skills: components["schemas"]["SkillIn"][];
+            /** Certifications */
+            certifications: components["schemas"]["CertificationIn"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** ImportedCertification */
+        ImportedCertification: {
+            /** Name */
+            name: string;
+            /** Issuer */
+            issuer: string;
+            /** Dates */
+            dates: string;
+            /** Issued Date */
+            issued_date: string;
+            /** Url */
+            url: string;
+        };
+        /** ImportedEducation */
+        ImportedEducation: {
+            /** Degree */
+            degree: string;
+            /** Institution */
+            institution: string;
+            /** Location */
+            location: string;
+            /** Dates */
+            dates: string;
+            /** Graduation Date */
+            graduation_date: string;
+        };
+        /**
+         * ImportedExperience
+         * @description A job.
+         *
+         *     Its dates come also as they were written, such as '2019 - 2021'. The
+         *     questions are for the user: what would make its bullets stronger.
+         */
+        ImportedExperience: {
+            /** Role */
+            role: string;
+            /** Company */
+            company: string;
+            /** Location */
+            location: string;
+            /** Dates */
+            dates: string;
+            /** Start Date */
+            start_date: string;
+            /** End Date */
+            end_date: string;
+            /** Current */
+            current: boolean;
+            /** Stack */
+            stack: string[];
+            /** Bullets */
+            bullets: string[];
+            /** Questions */
+            questions: string[];
+        };
+        /**
+         * ImportedFacts
+         * @description What a model answers when it reads who the user is.
+         */
+        ImportedFacts: {
+            profile: components["schemas"]["ImportedProfile"];
+            /** Experiences */
+            experiences: components["schemas"]["ImportedExperience"][];
+            /** Projects */
+            projects: components["schemas"]["ImportedProject"][];
+            /** Education */
+            education: components["schemas"]["ImportedEducation"][];
+            /** Skills */
+            skills: components["schemas"]["ImportedSkill"][];
+            /** Certifications */
+            certifications: components["schemas"]["ImportedCertification"][];
+        };
+        /** ImportedLink */
+        ImportedLink: {
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * ImportedProfile
+         * @description Who the user is, as far as it was stated.
+         */
+        ImportedProfile: {
+            /** Full Name */
+            full_name: string;
+            /** Headline */
+            headline: string;
+            /** Location */
+            location: string;
+            /** Email */
+            email: string;
+            /** Phone */
+            phone: string;
+            /** Links */
+            links: components["schemas"]["ImportedLink"][];
+            /**
+             * Facts Language
+             * @enum {string}
+             */
+            facts_language: "es" | "en";
+            /** Summary */
+            summary: string;
+        };
+        /** ImportedProject */
+        ImportedProject: {
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Repo Url */
+            repo_url: string;
+            /** Live Url */
+            live_url: string;
+            /** Stack */
+            stack: string[];
+            /** Bullets */
+            bullets: string[];
+            /** Questions */
+            questions: string[];
+        };
+        /** ImportedSkill */
+        ImportedSkill: {
+            /** Category */
+            category: string;
+            /** Name */
+            name: string;
         };
         /**
          * Issue
@@ -1113,6 +1376,18 @@ export interface components {
             label: string;
             /** Url */
             url: string;
+        };
+        /**
+         * ModelOut
+         * @description The model that reads and writes resumes.
+         */
+        ModelOut: {
+            /** Name */
+            name: string;
+            /** Key */
+            key: string;
+            /** Ready */
+            ready: boolean;
         };
         /**
          * Profile
@@ -1580,6 +1855,14 @@ export interface components {
             /** Translation */
             translation: string;
         };
+        /**
+         * TypedIn
+         * @description What the user tells about themselves, in their own words.
+         */
+        TypedIn: {
+            /** Text */
+            text: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1907,6 +2190,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FactsBundle"];
+                };
+            };
+        };
+    };
+    import_pdf_api_facts_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_pdf_api_facts_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactsDraft"];
+                };
+            };
+            /** @description There are facts already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The model gave no answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_text_api_facts_import_text_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TypedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactsDraft"];
+                };
+            };
+            /** @description There are facts already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The model gave no answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_import_api_facts_import_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactsBundle"];
+                };
+            };
+            /** @description There are facts already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2520,7 +2937,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description There is no profile, or the posting has no description */
+            /** @description There is no profile, neither a job nor a project, or the posting has no description */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2871,6 +3288,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_model_api_model_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"];
                 };
             };
         };

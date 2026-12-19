@@ -8,11 +8,13 @@ import {
 
 import {
   type ContentIn,
+  type FactsDraft,
   type Filters,
   getApplications,
   getFacts,
   getJob,
   getJobs,
+  getModel,
   getProfiles,
   getRuns,
   getVersion,
@@ -64,9 +66,13 @@ export function useSync() {
   })
 }
 
-/** The user's facts; not read at all while `enabled` is false. */
-export const useFacts = (enabled = true) =>
-  useQuery({ queryKey: ['facts'], queryFn: getFacts, enabled })
+export const useFacts = () => useQuery({ queryKey: ['facts'], queryFn: getFacts })
+
+/** The model the app is set up to ask, and whether it can. */
+export const useModel = () => useQuery({ queryKey: ['model'], queryFn: getModel })
+
+/** Ask a model for a draft of the user's resume. It stores nothing. */
+export const useDraftFacts = (ask: () => Promise<FactsDraft>) => useMutation({ mutationFn: ask })
 
 /** Change the facts. It is done once they are read again: the screen shows what is stored. */
 export function useSaveFacts<Body, Saved>(save: (body: Body) => Promise<Saved>) {

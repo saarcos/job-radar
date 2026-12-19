@@ -437,6 +437,147 @@
         }
       }
     },
+    "/api/facts/import": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "summary": "Import Pdf",
+        "description": "Read the user's resume from a PDF, for them to review.\n\nAsks the model, which costs money and takes a while. Nothing is stored.\n`doubts` has what the PDF does not say as the draft does.",
+        "operationId": "import_pdf_api_facts_import_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_pdf_api_facts_import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactsDraft"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There are facts already"
+          },
+          "502": {
+            "description": "The model gave no answer"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/facts/import/text": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "summary": "Import Text",
+        "description": "Write the user's resume from what they tell, for them to review.\n\nAsks the model, which costs money and takes a while. Nothing is stored.\n`doubts` has the names and numbers that the user did not write.",
+        "operationId": "import_text_api_facts_import_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactsDraft"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There are facts already"
+          },
+          "502": {
+            "description": "The model gave no answer"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/facts/import/confirm": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "summary": "Confirm Import",
+        "description": "Store the user's first resume whole, once they reviewed it.",
+        "operationId": "confirm_import_api_facts_import_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactsBundle"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There are facts already"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/profile": {
       "put": {
         "tags": [
@@ -1245,7 +1386,7 @@
             "description": "No such posting"
           },
           "409": {
-            "description": "There is no profile, or the posting has no description"
+            "description": "There is no profile, neither a job nor a project, or the posting has no description"
           },
           "502": {
             "description": "The model gave no answer"
@@ -1661,6 +1802,28 @@
           }
         }
       }
+    },
+    "/api/model": {
+      "get": {
+        "tags": [
+          "model"
+        ],
+        "summary": "Read Model",
+        "description": "Which model it is, and whether its key is set. The key is never sent.",
+        "operationId": "read_model_api_model_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1982,6 +2145,20 @@
         "title": "ApplicationSummaryOut",
         "description": "An application in the list, with what identifies its posting."
       },
+      "Body_import_pdf_api_facts_import_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_pdf_api_facts_import_post"
+      },
       "Bullet": {
         "properties": {
           "id": {
@@ -2095,6 +2272,25 @@
           "url"
         ],
         "title": "CertificationIn"
+      },
+      "Doubt": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "message"
+        ],
+        "title": "Doubt",
+        "description": "Something in the draft that may not come from the user.\n\nAttributes:\n    text: The text in doubt, as the draft has it.\n    message: What is wrong with it."
       },
       "Education": {
         "properties": {
@@ -2391,6 +2587,81 @@
         "title": "FactsBundle",
         "description": "All the facts, as they are stored.\n\nAttributes:\n    profile: None if the user has not written it yet.\n    experiences: The user's jobs.\n    projects: Their projects.\n    education: Their degrees.\n    skills: Their skills.\n    certifications: Their certifications."
       },
+      "FactsDraft": {
+        "properties": {
+          "facts": {
+            "$ref": "#/components/schemas/ImportedFacts"
+          },
+          "doubts": {
+            "items": {
+              "$ref": "#/components/schemas/Doubt"
+            },
+            "type": "array",
+            "title": "Doubts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "facts",
+          "doubts"
+        ],
+        "title": "FactsDraft",
+        "description": "Facts for the user to review.\n\nAttributes:\n    facts: What the model read.\n    doubts: What in it may not come from the user."
+      },
+      "FactsIn": {
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/ProfileIn"
+          },
+          "experiences": {
+            "items": {
+              "$ref": "#/components/schemas/ExperienceIn"
+            },
+            "type": "array",
+            "title": "Experiences"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectIn"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/EducationIn"
+            },
+            "type": "array",
+            "title": "Education"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillIn"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "certifications": {
+            "items": {
+              "$ref": "#/components/schemas/CertificationIn"
+            },
+            "type": "array",
+            "title": "Certifications"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile",
+          "experiences",
+          "projects",
+          "education",
+          "skills",
+          "certifications"
+        ],
+        "title": "FactsIn",
+        "description": "The first resume of the user, as they reviewed it."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2403,6 +2674,337 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImportedCertification": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "issuer": {
+            "type": "string",
+            "title": "Issuer"
+          },
+          "dates": {
+            "type": "string",
+            "title": "Dates"
+          },
+          "issued_date": {
+            "type": "string",
+            "title": "Issued Date"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "issuer",
+          "dates",
+          "issued_date",
+          "url"
+        ],
+        "title": "ImportedCertification"
+      },
+      "ImportedEducation": {
+        "properties": {
+          "degree": {
+            "type": "string",
+            "title": "Degree"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "dates": {
+            "type": "string",
+            "title": "Dates"
+          },
+          "graduation_date": {
+            "type": "string",
+            "title": "Graduation Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "degree",
+          "institution",
+          "location",
+          "dates",
+          "graduation_date"
+        ],
+        "title": "ImportedEducation"
+      },
+      "ImportedExperience": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "dates": {
+            "type": "string",
+            "title": "Dates"
+          },
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "title": "End Date"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          },
+          "stack": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stack"
+          },
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bullets"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "company",
+          "location",
+          "dates",
+          "start_date",
+          "end_date",
+          "current",
+          "stack",
+          "bullets",
+          "questions"
+        ],
+        "title": "ImportedExperience",
+        "description": "A job.\n\nIts dates come also as they were written, such as '2019 - 2021'. The\nquestions are for the user: what would make its bullets stronger."
+      },
+      "ImportedFacts": {
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/ImportedProfile"
+          },
+          "experiences": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedExperience"
+            },
+            "type": "array",
+            "title": "Experiences"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedProject"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedEducation"
+            },
+            "type": "array",
+            "title": "Education"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedSkill"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "certifications": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedCertification"
+            },
+            "type": "array",
+            "title": "Certifications"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile",
+          "experiences",
+          "projects",
+          "education",
+          "skills",
+          "certifications"
+        ],
+        "title": "ImportedFacts",
+        "description": "What a model answers when it reads who the user is."
+      },
+      "ImportedLink": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "url"
+        ],
+        "title": "ImportedLink"
+      },
+      "ImportedProfile": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedLink"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "facts_language": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en"
+            ],
+            "title": "Facts Language"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "full_name",
+          "headline",
+          "location",
+          "email",
+          "phone",
+          "links",
+          "facts_language",
+          "summary"
+        ],
+        "title": "ImportedProfile",
+        "description": "Who the user is, as far as it was stated."
+      },
+      "ImportedProject": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "repo_url": {
+            "type": "string",
+            "title": "Repo Url"
+          },
+          "live_url": {
+            "type": "string",
+            "title": "Live Url"
+          },
+          "stack": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stack"
+          },
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bullets"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "repo_url",
+          "live_url",
+          "stack",
+          "bullets",
+          "questions"
+        ],
+        "title": "ImportedProject"
+      },
+      "ImportedSkill": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "name"
+        ],
+        "title": "ImportedSkill"
       },
       "Issue": {
         "properties": {
@@ -2897,6 +3499,30 @@
           "url"
         ],
         "title": "LinkIn"
+      },
+      "ModelOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "key",
+          "ready"
+        ],
+        "title": "ModelOut",
+        "description": "The model that reads and writes resumes."
       },
       "Profile": {
         "properties": {
@@ -4082,6 +4708,21 @@
           "translation"
         ],
         "title": "TranslationIn"
+      },
+      "TypedIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "TypedIn",
+        "description": "What the user tells about themselves, in their own words."
       },
       "ValidationError": {
         "properties": {
