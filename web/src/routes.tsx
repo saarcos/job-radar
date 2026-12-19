@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router'
 
 import { Applications } from './pages/Applications'
+import { Entrance } from './pages/Entrance'
 import { Facts, NotFound, NothingOpen } from './pages/Facts'
 import { CertificationForm } from './pages/facts/CertificationForm'
 import { EducationForm } from './pages/facts/EducationForm'
@@ -19,29 +20,34 @@ import { Welcome } from './pages/Welcome'
 // whole width, next to the posting.
 export const routes: RouteObject[] = [
   {
-    path: '/',
-    Component: Jobs,
+    Component: Entrance,
     children: [
-      { index: true, Component: NoJobOpen },
-      { path: 'jobs/:id', Component: JobDetail },
-    ],
-  },
-  { path: '/applications', Component: Applications },
-  { path: '/resume-versions/:id', Component: ResumeVersion },
-  { path: '/welcome', Component: Welcome },
-  {
-    path: '/resume',
-    Component: Facts,
-    children: [
-      { index: true, Component: NothingOpen },
-      { path: 'profile', Component: ProfileForm },
-      { path: 'skills', Component: SkillsForm },
-      // The id of an item, or 'new'.
-      { path: 'experiences/:id', Component: ExperienceForm },
-      { path: 'projects/:id', Component: ProjectForm },
-      { path: 'education/:id', Component: EducationForm },
-      { path: 'certifications/:id', Component: CertificationForm },
-      { path: '*', Component: NotFound },
+      {
+        path: '/',
+        Component: Jobs,
+        children: [
+          { index: true, Component: NoJobOpen },
+          { path: 'jobs/:id', Component: JobDetail },
+        ],
+      },
+      { path: '/applications', Component: Applications },
+      { path: '/resume-versions/:id', Component: ResumeVersion },
+      { path: '/welcome', Component: Welcome },
+      {
+        path: '/resume',
+        Component: Facts,
+        children: [
+          { index: true, Component: NothingOpen },
+          { path: 'profile', Component: ProfileForm },
+          { path: 'skills', Component: SkillsForm },
+          // The id of an item, or 'new'.
+          { path: 'experiences/:id', Component: ExperienceForm },
+          { path: 'projects/:id', Component: ProjectForm },
+          { path: 'education/:id', Component: EducationForm },
+          { path: 'certifications/:id', Component: CertificationForm },
+          { path: '*', Component: NotFound },
+        ],
+      },
     ],
   },
 ]

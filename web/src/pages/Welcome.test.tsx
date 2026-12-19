@@ -1,8 +1,17 @@
-import { fireEvent, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { FactsDraft } from '../api/client'
-import { FakeApi, importedFacts, importedJob, importedProject, refusal } from '../test/fakeApi'
+import {
+  FakeApi,
+  importedFacts,
+  importedJob,
+  importedProject,
+  noFacts,
+  project,
+  refusal,
+  skills,
+} from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 import { Review } from './welcome/Review'
 
@@ -10,6 +19,7 @@ let api: FakeApi
 
 beforeEach(() => {
   api = new FakeApi()
+  api.facts = noFacts()
 })
 
 const field = (name: string | RegExp) => screen.getByRole<HTMLInputElement>('textbox', { name })
@@ -19,6 +29,9 @@ const month = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const pick = (label: string, value: string) =>
   fireEvent.change(month(label), { target: { value } })
 const step = () => screen.getByRole('heading', { level: 2 }).textContent
+
+const welcome = () => screen.findByRole('heading', { level: 2, name: 'Start with your resume' })
+const postings = () => screen.getByRole('link', { name: 'Postings' })
 
 /** The review of something a model read. */
 function review(draft: Partial<FactsDraft> = {}) {
@@ -32,9 +45,244 @@ function review(draft: Partial<FactsDraft> = {}) {
   return { user, next, ...screen }
 }
 
+describe('a user without a resume', () => {
+  test.each(['/', '/applications', '/resume', '/jobs/1'])(
+    'starts at the welcome, whatever they open: %s',
+    async (address) => {
+      const { currentAddress } = renderScreen(address)
+
+      await welcome()
+
+      expect(currentAddress()).toBe('/welcome')
+    },
+  )
+
+  test('can skip it, and it does not come back until they enter again', async () => {
+    const { user, currentAddress } = renderScreen('/')
+    await welcome()
+
+    await user.click(screen.getByRole('link', { name: 'Skip for now' }))
+    expect(currentAddress()).toBe('/')
+    await user.click(screen.getByRole('link', { name: 'Resume' }))
+    expect(await screen.findByText('Choose what to edit.')).toBeDefined()
+    expect(currentAddress()).toBe('/resume')
+
+    cleanup()
+    renderScreen('/resume')
+    await welcome()
+  })
+
+  test('is not sent there with something written, even without a profile', async () => {
+    api.facts = { ...noFacts(), skills: skills({ Languages: ['Python'] }) }
+    const { currentAddress } = renderScreen('/resume')
+
+    await screen.findByText('Choose what to edit.')
+
+    expect(currentAddress()).toBe('/resume')
+  })
+
+  test('is not sent there by deleting the last thing in it', async () => {
+    api.facts = { ...noFacts(), projects: [project(1)] }
+    const { user, currentAddress } = renderScreen('/resume/projects/1')
+
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete it' }))
+
+    await waitFor(() => expect(currentAddress()).toBe('/resume'))
+    expect(await screen.findByText('Choose what to edit.')).toBeDefined()
+    expect(api.facts).toEqual(noFacts())
+  })
+
+  test('is not sent there if the API does not answer', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+    const { currentAddress } = renderScreen('/resume')
+
+    await screen.findByRole('alert')
+
+    expect(currentAddress()).toBe('/resume')
+  })
+
+  test('changes the one they have, instead of starting again', async () => {
+    api.facts = new FakeApi().facts
+    const { currentAddress } = renderScreen('/welcome')
+
+    await waitFor(() => expect(currentAddress()).toBe('/resume'))
+  })
+})
+
+describe('without the key of the model', () => {
+  beforeEach(() => {
+    api.model = { name: 'gpt-example', key: 'OPENAI_API_KEY', ready: false }
+  })
+
+  test('it says how to set it, and what can be done without it', async () => {
+    const { user } = renderScreen('/welcome')
+
+    expect(await screen.findByText(/OPENAI_API_KEY/)).toBeDefined()
+    expect(screen.getByText('docker compose up -d')).toBeDefined()
+    expect(button('Import a PDF').disabled).toBe(true)
+    expect(button('Tell it in your own words').disabled).toBe(true)
+    await user.click(button('Fill it in by hand'))
+
+    expect(step()).toBe('Profile')
+  })
+})
+
+describe('a resume in PDF', () => {
+  const pdf = () => new File(['%PDF'], 'resume.pdf', { type: 'application/pdf' })
+
+  async function open() {
+    const { user, ...screens } = renderScreen('/welcome')
+    await user.click(button('Import a PDF'))
+    // Not with a click: for jsdom, a required file is missing even with one chosen.
+    const send = () => fireEvent.submit(button('Read my resume').form!)
+    return { user, send, ...screens }
+  }
+
+  test('says where it goes before it is sent', async () => {
+    await open()
+
+    expect(await screen.findByText(/sent to claude-opus-5-5/)).toBeDefined()
+    expect(screen.getByText(/your name, email and phone/)).toBeDefined()
+    expect(api.saves).toEqual([])
+  })
+
+  test('is read by the model, and then reviewed', async () => {
+    const { user, send } = await open()
+
+    await user.upload(screen.getByLabelText('Your resume'), pdf())
+    send()
+
+    await waitFor(() => expect(step()).toBe('Profile'))
+    expect(field('Full name').value).toBe('Ada Example')
+    expect(api.saves).toEqual([{ request: 'POST /api/facts/import', body: 'resume.pdf' }])
+  })
+
+  test('cannot be read without choosing one', async () => {
+    const { user } = await open()
+
+    await user.click(button('Read my resume'))
+
+    expect(api.saves).toEqual([])
+  })
+
+  test('that cannot be read says why, and another one can be tried', async () => {
+    const detail = 'the PDF cannot be read: it has no text, so it is probably a scan'
+    const answer = api.draft
+    api.draft = () => ({ status: 422, body: { detail } })
+    const { user, send } = await open()
+    await user.upload(screen.getByLabelText('Your resume'), pdf())
+    send()
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The PDF cannot be read: it has no text, so it is probably a scan',
+    )
+    api.draft = answer
+    send()
+
+    await waitFor(() => expect(step()).toBe('Profile'))
+  })
+
+  test('takes a while: it cannot be asked twice, and leaving asks first', async () => {
+    let finish: () => void = () => {}
+    const answer = api.draft
+    api.draft = () =>
+      new Promise((resolve) => {
+        finish = () => resolve(answer())
+      })
+    const { user, send } = await open()
+    await user.upload(screen.getByLabelText('Your resume'), pdf())
+    send()
+
+    expect(await screen.findByText(/can take a minute/)).toBeDefined()
+    expect(button('Reading').disabled).toBe(true)
+    expect(button('Back').disabled).toBe(true)
+    await user.click(postings())
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    await user.click(button('Keep editing'))
+    act(() => finish())
+
+    await waitFor(() => expect(step()).toBe('Profile'))
+  })
+})
+
+describe('a resume told in their own words', () => {
+  const TOLD = 'I fix the billing at Acme with Python.'
+
+  async function open() {
+    const { user, ...screens } = renderScreen('/welcome')
+    await user.click(button('Tell it in your own words'))
+    return { user, ...screens }
+  }
+
+  test('says what to tell, with an example, and where it goes', async () => {
+    await open()
+
+    const guide = within(screen.getByRole('list', { name: 'For each job or project, say:' }))
+    expect(guide.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'what you did',
+      'with which technologies',
+      'what changed: a number, a time, how many people use it',
+      'from when to when, with the months',
+    ])
+    expect(screen.getByText(/I work at Acme/)).toBeDefined()
+    expect(screen.getByText(/30 words/)).toBeDefined()
+    expect(await screen.findByText(/sent to claude-opus-5-5/)).toBeDefined()
+  })
+
+  test('is worded by the model, and then reviewed', async () => {
+    const { user } = await open()
+
+    await user.type(field('What you have done'), TOLD)
+    await user.click(button('Write my resume'))
+
+    await waitFor(() => expect(step()).toBe('Profile'))
+    expect(api.saves).toEqual([
+      { request: 'POST /api/facts/import/text', body: { text: TOLD } },
+    ])
+  })
+
+  test('stays there if the model cannot use it, or if they look at the other ways', async () => {
+    const detail = 'that is too little to write a resume from: 30 words or more'
+    api.draft = () => ({ status: 422, body: { detail } })
+    const { user } = await open()
+    await user.type(field('What you have done'), TOLD)
+    await user.click(button('Write my resume'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'That is too little to write a resume from: 30 words or more',
+    )
+    expect(field('What you have done').value).toBe(TOLD)
+    await user.click(button('Back'))
+    expect(await welcome()).toBeDefined()
+    await user.click(button('Tell it in your own words'))
+
+    expect(field('What you have done').value).toBe(TOLD)
+  })
+
+  test('is not lost by leaving, from any step', async () => {
+    const { user } = await open()
+    await user.type(field('What you have done'), TOLD)
+
+    await user.click(postings())
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    await user.click(button('Keep editing'))
+    await user.click(button('Back'))
+    await user.click(postings())
+
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+  })
+})
+
 describe('a resume written by hand', () => {
+  function byHand() {
+    const { user, ...screens } = renderScreen('/welcome')
+    return { user, start: () => user.click(button('Fill it in by hand')), ...screens }
+  }
+
   test('is written in steps, and stored whole at the end', async () => {
-    const { user, currentAddress } = renderScreen('/welcome')
+    const { user, start, currentAddress } = byHand()
+    await start()
 
     expect(step()).toBe('Profile')
     await user.type(field('Full name'), 'Ada Example')
@@ -107,7 +355,8 @@ describe('a resume written by hand', () => {
   })
 
   test('does not go on without what a step needs', async () => {
-    const { user } = renderScreen('/welcome')
+    const { user, start } = byHand()
+    await start()
 
     await user.click(button('Next'))
 
@@ -115,8 +364,8 @@ describe('a resume written by hand', () => {
   })
 
   test('asks before leaving only once something is written', async () => {
-    const { user, currentAddress } = renderScreen('/welcome')
-    const postings = () => screen.getByRole('link', { name: 'Postings' })
+    const { user, start, currentAddress } = byHand()
+    await start()
 
     await user.type(field('Full name'), 'Ada')
     await user.click(postings())

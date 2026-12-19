@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { ApiError, type FactsDraft, postFirstFacts, sentence } from '../../api/client'
@@ -15,6 +15,7 @@ import { Rows } from '../../components/form/Rows'
 import { Header } from '../../components/Header'
 import { formAt, type Row } from '../../facts'
 import { blank, type Entry, entry, imported, type ResumeDraft, toBody } from './draft'
+import { StepTitle } from './StepTitle'
 
 const STEPS: { part: keyof ResumeDraft; title: string; about: string }[] = [
   { part: 'profile', title: 'Profile', about: 'Who you are: the top of your resume.' },
@@ -49,9 +50,6 @@ export function Review({
   const { mutate, reset, isPending, error } = useSaveFacts(postFirstFacts)
   const navigate = useNavigate()
   const form = formAt(useLocation())
-
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus(), [step])
 
   const { part, title, about } = STEPS[step]!
   const problems = error instanceof ApiError ? error.problems : []
@@ -88,9 +86,7 @@ export function Review({
             <p className="text-sm text-muted">
               Step {step + 1} of {STEPS.length}
             </p>
-            <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">
-              {title}
-            </h2>
+            <StepTitle key={part}>{title}</StepTitle>
             <p className="text-muted">{about}</p>
           </div>
           <Problems value={problems}>

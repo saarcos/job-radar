@@ -7,7 +7,10 @@ import {
   application,
   FakeApi,
   hoursAgo,
+  job,
+  noFacts,
   posting,
+  project,
   resume,
   version,
 } from '../test/fakeApi'
@@ -364,6 +367,59 @@ describe('the resume for a posting', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Set ANTHROPIC_API_KEY in .env and restart',
     )
+  })
+
+  test.each([
+    {
+      without: 'a profile',
+      facts: { ...noFacts(), experiences: [job(1)] },
+      link: 'Fill in your profile',
+      to: '/resume/profile',
+    },
+    {
+      without: 'a job or a project',
+      facts: { ...noFacts(), profile: aboutUser() },
+      link: 'Add a job',
+      to: '/resume/experiences/new',
+    },
+  ])('without $without leads to it instead', async ({ facts, link, to }) => {
+    api.facts = facts
+    renderScreen('/jobs/1')
+
+    expect((await screen.findByRole('link', { name: link })).getAttribute('href')).toBe(to)
+    expect(screen.queryByRole('button', { name: 'Get resume' })).toBeNull()
+  })
+
+  test('needs only a project, without a job', async () => {
+    api.facts = { ...noFacts(), profile: aboutUser(), projects: [project(1)] }
+    renderScreen('/jobs/1')
+
+    expect(await button('Get resume')).toBeDefined()
+  })
+
+  test('for whoever skipped the welcome, leads back to it', async () => {
+    api.facts = noFacts()
+    const { user } = renderScreen('/')
+    await user.click(await screen.findByRole('link', { name: 'Skip for now' }))
+    await user.click(await screen.findByRole('link', { name: /First/ }))
+
+    const link = await screen.findByRole('link', { name: 'Create your resume' })
+
+    expect(link.getAttribute('href')).toBe('/welcome')
+    expect(screen.queryByRole('button', { name: 'Get resume' })).toBeNull()
+  })
+
+  test('without the key of the model says how to set it, but opens one that is there', async () => {
+    api.model = { ...api.model, ready: false }
+    api.versions = [version({ id: 7, language: 'es' })]
+    const { user } = renderScreen('/jobs/1')
+
+    expect(await screen.findByText(/ANTHROPIC_API_KEY/)).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Get resume' })).toBeNull()
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'es')
+
+    expect(await open()).toBeDefined()
+    expect(screen.queryByText(/ANTHROPIC_API_KEY/)).toBeNull()
   })
 })
 

@@ -126,6 +126,7 @@ describe('the resume', () => {
 
 describe('the profile', () => {
   test('is stored whole the first time, with null for what is left empty', async () => {
+    api.facts.profile = null
     const { user } = renderScreen('/resume')
     expect((await parts()).textContent).toContain('Not filled in yet')
 
@@ -329,6 +330,10 @@ describe('changes not saved yet', () => {
 })
 
 describe('a new job', () => {
+  beforeEach(() => {
+    api.facts.experiences = []
+  })
+
   test('is stored whole, and saving it again edits it', async () => {
     const { user, currentAddress } = renderScreen('/resume')
     await user.click(within(await parts()).getByRole('link', { name: 'Add a job' }))

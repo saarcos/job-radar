@@ -1,6 +1,6 @@
 import type { Location } from 'react-router'
 
-import type { SkillIn } from './api/client'
+import type { Facts, SkillIn } from './api/client'
 
 /**
  * Something in a list being edited. The key is the screen's own: what is new
@@ -58,6 +58,10 @@ export function bulletsFrom(text: string): string[] {
   }
   return bullets
 }
+
+/** Whether the user has written nothing about themselves. */
+export const isEmpty = ({ profile, ...lists }: Facts): boolean =>
+  profile === null && Object.values(lists).every((items) => items.length === 0)
 
 /**
  * Which form there is at an address. Going to another one loses its draft.

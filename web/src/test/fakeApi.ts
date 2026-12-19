@@ -9,11 +9,13 @@ import type {
   Education,
   Experience,
   Facts,
+  FactsDraft,
   FactsIn,
   ImportedFacts,
   JobDetail,
   JobPage,
   JobStatus,
+  Model,
   Profile,
   ProfileIn,
   Project,
@@ -279,6 +281,16 @@ export function importedFacts(fields: Partial<ImportedFacts> = {}): ImportedFact
   }
 }
 
+/** The facts of a user who has not written any. */
+export const noFacts = (): Facts => ({
+  profile: null,
+  experiences: [],
+  projects: [],
+  education: [],
+  skills: [],
+  certifications: [],
+})
+
 /** How the API says that a field is wrong. */
 export function refusal(...problems: { loc: (string | number)[]; type: string; msg: string }[]) {
   return { status: 422, body: { detail: problems } }
@@ -304,14 +316,13 @@ export class FakeApi {
   sync: () => Promise<Answer> | Answer = () => ({ body: this.summary() })
   /** Runs before a PATCH is stored: wait in it to delay one, throw to refuse it. */
   beforeMarking: (id: number, status: JobStatus) => Promise<void> | void = () => {}
-  facts: Facts = {
-    profile: null,
-    experiences: [],
-    projects: [],
-    education: [],
-    skills: [],
-    certifications: [],
-  }
+  /** By default, the least that can be adapted to a posting. */
+  facts: Facts = { ...noFacts(), profile: aboutUser(), experiences: [job(1)] }
+  model: Model = { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true }
+  /** What a model answers when it reads a PDF or what the user typed. */
+  draft: () => Promise<Answer> | Answer = () => ({
+    body: { facts: importedFacts(), doubts: [] } satisfies FactsDraft,
+  })
   /** Runs before a fact is stored: wait in it to delay it, return an answer to refuse it. */
   beforeSaving: () => Promise<Answer | void> | Answer | void = () => {}
   /** What was sent to change the facts, in order. */
@@ -415,6 +426,21 @@ export class FakeApi {
         return this.sync()
       case 'GET /api/facts':
         return { body: this.facts }
+      case 'GET /api/model':
+        return { body: this.model }
+      case 'POST /api/facts/import': {
+        // A form with a file, and not JSON.
+        const form = init?.body as FormData
+        const { name } = form.get('file') as File
+        this.saves.push({ request: `${method} ${url.pathname}`, body: name })
+        return this.draft()
+      }
+      case 'POST /api/facts/import/text':
+        this.saves.push({
+          request: `${method} ${url.pathname}`,
+          body: JSON.parse(String(init?.body)),
+        })
+        return this.draft()
       case 'POST /api/facts/import/confirm':
         return this.save(method, url, init, (body: FactsIn) => {
           const stored = (items: object[]) =>
