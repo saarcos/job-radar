@@ -24,6 +24,15 @@ export const words = (value: string) => value.replaceAll('_', ' ')
 export const day = (date: string) =>
   new Date(date).toLocaleDateString('en', { dateStyle: 'medium' })
 
+const USD = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' })
+
+/** An amount as the API sends it. With US: a '$' alone is a peso in many countries. */
+export function dollars(amount: string): string {
+  const value = Number(amount)
+  // Rounded, it would look free.
+  return value > 0 && value < 0.01 ? 'Less than US$0.01' : `US${USD.format(value)}`
+}
+
 /** With its id: two of the same day and language are told apart. */
 export const versionName = ({ id, language, created_at }: ResumeVersion) =>
   `Version ${id}, ${LANGUAGES[language]}, ${day(created_at)}`

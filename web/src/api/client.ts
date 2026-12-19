@@ -16,6 +16,7 @@ export type SearchProfile = Schemas['SearchProfileOut']
 export type SearchProfileIn = Required<Schemas['SearchProfileIn']>
 /** A job board that postings come from. */
 export type Source = Schemas['SourceOut']
+export type Spend = Schemas['Spend']
 export type SyncRun = Schemas['SyncRunOut']
 export type SyncSummary = Schemas['SyncSummary']
 export type Facts = Schemas['FactsBundle']
@@ -187,6 +188,9 @@ export const postSync = () => request<SyncSummary>('/sync', { method: 'POST' })
 export const getFacts = () => request<Facts>('/facts')
 
 export const getModel = () => request<Model>('/model')
+
+/** What the models have cost, as an estimate. */
+export const getSpend = () => request<Spend>('/spend')
 
 /** Read a resume in PDF, to be reviewed. A model does it, which costs money. */
 export function postPdf(file: File): Promise<FactsDraft> {

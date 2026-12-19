@@ -353,6 +353,7 @@ job-radar/
 │   │   ├── job_detail.py         # get_job(), set_status()
 │   │   ├── search_profiles.py    # CRUD; siempre hay exactamente un perfil por defecto
 │   │   ├── sources.py            # las fuentes habilitadas, para elegirlas en un perfil
+│   │   ├── spend.py              # lo que suman las llamadas al modelo
 │   │   ├── facts.py              # leer todo; guardar cada cosa que se edita como una sola
 │   │   ├── errors.py             # NotFoundError, ConflictError…; api/main.py los traduce a HTTP
 │   │   ├── resumes.py            # el CV base y las versiones adaptadas: leer, editar, PDF
@@ -372,7 +373,7 @@ job-radar/
 │   │   ├── dependencies.py       # cablea adapters → routers; los routers no importan adapters/
 │   │   ├── schemas.py            # Pydantic de request/response
 │   │   ├── openapi.py            # escribe el contrato en web/openapi.json
-│   │   └── routers/{health,jobs,sync,search_profiles,sources,facts,resumes,applications,model}.py
+│   │   └── routers/{health,jobs,sync,search_profiles,sources,facts,resumes,applications,model,spend}.py
 │   └── cli.py                    # typer: sync, generate, export
 ├── tests/
 │   ├── fixtures/
@@ -390,7 +391,7 @@ job-radar/
         ├── marks.ts              # vista/descartada, a la vista antes de que la API responda
         ├── facts.ts              # listas que se editan, texto con comas, bullets pegados
         ├── resume.ts             # una versión contra la anterior, y los issues por campo
-        ├── pages/{Entrance,Welcome,Jobs,JobDetail,Applications,Facts,ResumeVersion}.tsx
+        ├── pages/{Entrance,Welcome,Jobs,JobDetail,Applications,Facts,ResumeVersion,Investment}.tsx
         │   ├── facts/            # un formulario por cada cosa que se guarda
         │   ├── search/           # el editor de un perfil de búsqueda, al lado de la lista
         │   ├── version/          # un CV adaptado, editable, junto a sus facts
@@ -969,6 +970,10 @@ GET    /api/sources                      → [{ slug, name }]: las habilitadas, 
 
 GET    /api/model                        → { name, key, ready }: el modelo de LLM_MODEL, la
                                             variable de su key y si está puesta; nunca la key
+GET    /api/spend                        → lo que suman las llamadas: { cost_usd, calls,
+                                            unpriced_calls, generations, average_cost_usd,
+                                            by_model }. Los montos van como texto, sin perder
+                                            decimales; es una estimación, la factura es del proveedor
 
 GET    /api/facts                        → el FactsBundle completo, en el orden del CV;
                                             profile es null si todavía no se cargó
@@ -1322,9 +1327,19 @@ Lo que se decidió al implementarlo, además de §6, §7.4 y §8:
 
 *Listo:* decir qué trabajo se busca sin salir de la pantalla. Probado el 18-dic en el navegador, sobre una copia de la base de desarrollo y sin la key del modelo: un perfil creado, editado (la lista pasó de 970 a 193 y a 26 ofertas), puesto por defecto y borrado; salir con cambios desde el selector; guardar con la API apagada y otra vez al volver; y la bienvenida a mano dos veces, una guardando la búsqueda y otra saltándola. Ahí apareció que borrar un perfil volvía a pedir su lista, que ya no existía: en pantalla no se veía, pero dejaba un 404 en el log. Se corrigió con un test.
 
-**B22 · Gasto** — los totales de `llm_calls` en pantalla, por modelo y por mes. Va antes de B21.
+**B22 · Gasto** — cuánto suma `llm_calls`, en una página propia, `/investment`.
+
+Lo que se decidió al implementarlo, además de §8:
+- **En pantalla va un solo total**, y no uno por modelo y por mes como decía el plan: alcanza para saber cuánto se lleva gastado. El desglose por modelo, con sus tokens, viene en la respuesta. Por mes no se calcula; la fecha está en cada fila, así que agregarlo no pide migración.
+- **Una generación es una llamada que dio una respuesta útil**, también la del import. Una que falló cuenta en el total y en el promedio, pero no es una generación: el promedio es lo que costó conseguir cada una. Si otro modelo tuvo que reintentarla, son dos llamadas y una generación.
+- **Una llamada sin precio conocido no cuenta como gratis**: la pantalla dice cuántas faltan en el total, y no hay promedio.
+- **El resumen de postulaciones se cuenta en la pantalla**, con `GET /api/applications`, por el estado de hoy: `applied` espera, `ghosted` fue ignorada y el resto tuvo respuesta. Una que pasó por una entrevista y quedó en `ghosted` cuenta como ignorada.
+
+*Listo:* saber cuánto se lleva gastado sin consultar la base. Probado el 19-dic en el navegador, sobre una copia de la base de desarrollo y sin la key del modelo: las 3 llamadas reales (US$0,21, US$0,07 cada una); con una fallida, un modelo sin precio y 7 postulaciones inventadas; sin ninguna llamada; y con la API apagada, que repetía el mismo aviso dos veces sin decir qué faltaba, y se corrigió.
 
 **B24 · Rediseño** — el aspecto de todas las pantallas, que hasta acá son funcionales y comparten los estilos de B10.
+
+Ya definido para `Investment` (19-dic), sobre un diseño del autor: un recibo impreso, con humor seco y sellos. A lo que ya muestra B22 le suma una tarjeta de cliente: cada generación es un sello `PAID`, cada 10 se sube de nivel, y dice cuántas faltan para el siguiente. Sale de `generations`, sin tocar la API: 117 son el nivel 12 con 7 sellos. Faltan los nombres de los niveles.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

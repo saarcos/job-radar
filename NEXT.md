@@ -246,10 +246,17 @@ enabled sources. No migration. §6 and §7.4 of `IMPLEMENTATION.md` have the rul
 and B23 what was decided on the way. Checked on 2026-12-18 in the browser, on a
 copy of the dev database and with no model key.
 
+**B22 · Spend — done.** `GET /api/spend` adds up `llm_calls`, in all and by model,
+and `/investment` shows the total, the generations, what each one took and how
+the applications are going. Amounts travel as text. A failed call is part of the
+cost but is not a generation, and one with no known price is counted apart: then
+there is no average. No migration. Checked on 2026-12-19 in the browser, on a
+copy of the dev database and with no model key.
+
 ## Next
 
-**B22 · Spend**: the totals of `llm_calls` on screen, by model and by month. Then
-B24 (redesign) and B21 (README with screenshots).
+**B24 · Redesign**: the look of every screen. `Investment` already has a design,
+described under B24 in `IMPLEMENTATION.md`. Then B21 (README with screenshots).
 
 ## Pending
 
@@ -383,6 +390,13 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **The look of the screens.** It gets a redesign in a block of its own, B24,
   once everything works (decided in B13). Until then, new screens reuse the
   styles there are.
+- **The header of Postings takes two lines at 1280 px** since B22 added a fourth
+  page to the menu; at 1366 px it still fits in one. Left for B24.
+- **The names of the levels** of the customer card of B24 are not written. With a
+  level every 10 generations there is no last one: decide what shows after the
+  last name.
+- **An application is ignored only if the user says so.** Nothing marks it as
+  `ghosted` after some time, so `Waiting` grows with the ones nobody updates.
 - **Months outside Chrome.** `<input type="month">` has a picker only in
   Chromium. Firefox and Safari show a text box, which asks for `2023-07`; it has
   not been tried there.

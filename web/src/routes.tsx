@@ -10,6 +10,7 @@ import { ExperienceForm } from './pages/facts/ExperienceForm'
 import { ProfileForm } from './pages/facts/ProfileForm'
 import { ProjectForm } from './pages/facts/ProjectForm'
 import { SkillsForm } from './pages/facts/SkillsForm'
+import { Investment } from './pages/Investment'
 import { JobDetail, NoJobOpen } from './pages/JobDetail'
 import { Jobs } from './pages/Jobs'
 import { ResumeVersion } from './pages/ResumeVersion'
@@ -36,6 +37,7 @@ export const routes: RouteObject[] = [
         ],
       },
       { path: '/applications', Component: Applications },
+      { path: '/investment', Component: Investment },
       { path: '/resume-versions/:id', Component: ResumeVersion },
       { path: '/welcome', Component: Welcome },
       {
