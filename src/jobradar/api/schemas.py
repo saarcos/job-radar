@@ -5,6 +5,7 @@ classes.
 """
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -24,6 +25,7 @@ from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.entities import ApplicationStatus, Seniority, Status
 from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
+from jobradar.domain.match import Match
 from jobradar.domain.region import Region
 from jobradar.domain.validation import Issue, ValidationReport
 
@@ -132,6 +134,10 @@ class JobDetailOut(_PostingDetailOut):
     sightings: list[SightingOut]
     # None if the user has not applied.
     application: ApplicationOut | None
+    # None if it names no technology, or if there are no facts.
+    match: Match | None
+    # None if a call has no known price.
+    spent_usd: Decimal | None
 
     @classmethod
     def of(cls, job: JobDetail) -> Self:
@@ -147,6 +153,8 @@ class JobDetailOut(_PostingDetailOut):
             sources=_sources(job),
             sightings=sightings,
             application=application,
+            match=job.match,
+            spent_usd=job.spent_usd,
         )
 
 

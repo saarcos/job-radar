@@ -1,12 +1,14 @@
-# The technologies the resume validator recognizes (domain/validation.py).
+# The technologies recognized in a resume (domain/validation.py) and in a posting
+# (domain/match.py).
 #
 # One line per technology:
-#   key = { names = [...], implies = [...], case_sensitive = true }
+#   key = { names = [...], implies = [...], case_sensitive = true, not_in = [...] }
 #
 # - names: every way of writing it. The first is the one the validator prints.
 #   A name is found only as a whole word, in any case unless case_sensitive.
 # - implies: keys of what it entails. A bullet that says FastAPI may say Python.
 # - case_sensitive: for names that are also common words (Go, Spring, Express).
+# - not_in: phrases, in any case, where the name is not the technology (C-level).
 #
 # Only named technologies go here, not concepts (REST, microservices): a
 # rewrite in the posting's words is what the model is asked for.
@@ -22,9 +24,9 @@ typescript = { names = ["TypeScript", "TS"], implies = ["javascript"] }
 java = { names = ["Java"] }
 kotlin = { names = ["Kotlin"] }
 scala = { names = ["Scala"] }
-go = { names = ["Go", "Golang"], case_sensitive = true }
+go = { names = ["Go", "Golang"], case_sensitive = true, not_in = ["Go-to-market", "Go to market"] }
 rust = { names = ["Rust"], case_sensitive = true }
-c = { names = ["C"], case_sensitive = true }
+c = { names = ["C"], case_sensitive = true, not_in = ["C-level", "C level", "C-suite", "C suite", "Series C"] }
 cpp = { names = ["C++"] }
 csharp = { names = ["C#"] }
 ruby = { names = ["Ruby"] }
@@ -36,7 +38,7 @@ elixir = { names = ["Elixir"] }
 erlang = { names = ["Erlang"] }
 haskell = { names = ["Haskell"] }
 clojure = { names = ["Clojure"] }
-r = { names = ["R"], case_sensitive = true }
+r = { names = ["R"], case_sensitive = true, not_in = ["R & D"] }
 perl = { names = ["Perl"] }
 lua = { names = ["Lua"] }
 bash = { names = ["Bash"] }
@@ -55,7 +57,7 @@ pydantic = { names = ["Pydantic"], implies = ["python"] }
 sqlalchemy = { names = ["SQLAlchemy"], implies = ["python", "sql"] }
 celery = { names = ["Celery"], implies = ["python"], case_sensitive = true }
 nodejs = { names = ["Node.js", "NodeJS", "Node"], implies = ["javascript"], case_sensitive = true }
-express = { names = ["Express", "Express.js"], implies = ["nodejs"], case_sensitive = true }
+express = { names = ["Express", "Express.js"], implies = ["nodejs"], case_sensitive = true, not_in = ["Adobe Express"] }
 nestjs = { names = ["NestJS"], implies = ["nodejs", "typescript"] }
 spring = { names = ["Spring", "Spring Boot"], implies = ["java"], case_sensitive = true }
 rails = { names = ["Ruby on Rails", "Rails"], implies = ["ruby"], case_sensitive = true }

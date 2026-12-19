@@ -21,7 +21,14 @@ from jobradar.domain.adaptation import (
     AdaptedResume,
     translatable,
 )
-from jobradar.domain.facts import Experience, FactsBundle, Profile, Project
+from jobradar.domain.facts import (
+    Experience,
+    FactsBundle,
+    Profile,
+    Project,
+    stacks,
+    texts_of,
+)
 from jobradar.domain.language import Language
 from jobradar.domain.numbers import numbers_in
 from jobradar.domain.tech_vocabulary import TechVocabulary
@@ -144,21 +151,15 @@ class _Checker:
         language: Language,
         vocabulary: TechVocabulary,
     ) -> None:
-        entries: tuple[Experience | Project, ...] = (
-            *facts.experiences,
-            *facts.projects,
-        )
-        self._vocabulary = vocabulary.with_names(
-            name for entry in entries for name in entry.stack
-        )
+        self._vocabulary = vocabulary.with_names(stacks(facts))
         self._language = language
         self._facts_language = profile.facts_language
-        texts = _texts(facts, profile)
+        texts = texts_of(facts)
         self._numbers = _union(
             numbers_in(text, profile.facts_language) for text in texts
         )
-        self._technologies = self._declared(texts)
-        self._skills = self._declared(skill.name for skill in facts.skills)
+        self._technologies = self._vocabulary.declared(texts)
+        self._skills = self._vocabulary.declared(s.name for s in facts.skills)
         self._levels = set(
             _levels(profile.headline, *(job.role for job in facts.experiences))
         )
@@ -245,7 +246,8 @@ class _Checker:
                 _blocking("invented_number", field, f'{n} is not in "{original}".')
                 for n in sorted(new_numbers)
             ]
-            new_technologies = self._vocabulary.find(text) - self._declared([original])
+            new_technologies = self._vocabulary.find(text)
+            new_technologies -= self._vocabulary.declared([original])
             issues += [
                 _blocking("undeclared_tech", field, f'{name} is not in "{original}".')
                 for name in self._names(new_technologies)
@@ -259,7 +261,7 @@ class _Checker:
         chosen: Iterable[AdaptedBullet],
     ) -> list[Issue]:
         own = {f"{kind.prefix}:{bullet.id}": bullet.text for bullet in entry.bullets}
-        stack = self._declared(entry.stack)
+        stack = self._vocabulary.declared(entry.stack)
         seen: set[str] = set()
         issues: list[Issue] = []
         for bullet in chosen:
@@ -286,7 +288,7 @@ class _Checker:
                 )
                 for n in sorted(new_numbers)
             ]
-            declared = stack | self._declared([original])
+            declared = stack | self._vocabulary.declared([original])
             for key in self._sorted(self._vocabulary.find(bullet.text) - declared):
                 name = self._vocabulary.name(key)
                 if key in self._skills:
@@ -325,11 +327,6 @@ class _Checker:
             f"This bullet belongs to {where}; it is not printed.",
         )
 
-    def _declared(self, texts: Iterable[str]) -> set[str]:
-        """The technologies the texts name, and all they imply."""
-        found = _union(self._vocabulary.named_by(text) for text in texts)
-        return self._vocabulary.implied(found)
-
     def _sorted(self, keys: Iterable[str]) -> list[str]:
         return sorted(keys, key=self._vocabulary.name)
 
@@ -350,31 +347,6 @@ def _skills(facts: FactsBundle, highlighted: Iterable[int]) -> list[Issue]:
         )
         for skill_id in unknown
     ]
-
-
-def _texts(facts: FactsBundle, profile: Profile) -> list[str]:
-    """Every text of the facts a headline or a summary may draw on.
-
-    Name, email, phone and links are left out: none of them is something the
-    user did, and the phone's digits are no number to state.
-    """
-    texts = [profile.headline, profile.summary or "", profile.location]
-    for job in facts.experiences:
-        texts += [job.role, job.company, job.location or "", job.start_date]
-        texts += [job.end_date or "", *job.stack]
-        texts += [bullet.text for bullet in job.bullets]
-    for project in facts.projects:
-        texts += [project.name, project.kind or "", *project.stack]
-        texts += [bullet.text for bullet in project.bullets]
-    for degree in facts.education:
-        texts += [degree.degree, degree.institution, degree.location or ""]
-        texts += [degree.graduation_date or ""]
-    for skill in facts.skills:
-        texts += [skill.category, skill.name]
-    for certification in facts.certifications:
-        texts += [certification.name, certification.issuer]
-        texts += [certification.issued_date or ""]
-    return texts
 
 
 def _levels(*texts: str) -> dict[str, str]:
