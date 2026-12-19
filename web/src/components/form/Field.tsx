@@ -27,6 +27,7 @@ const SHAPES = {
   email: 'It is not an email address',
   url: 'Start it with http:// or https://',
   month: 'A year and a month, such as 2023-07',
+  number: undefined,
 }
 type Kind = keyof typeof SHAPES
 
@@ -42,13 +43,22 @@ type Props = {
   hint?: React.ReactNode
 }
 
-export function TextField({ kind = 'text', ...props }: Props & { kind?: Kind }) {
+type TextProps = Props & {
+  kind?: Kind
+  /** The lowest and the highest, for a number. */
+  min?: number
+  max?: number
+}
+
+export function TextField({ kind = 'text', min, max, ...props }: TextProps) {
   return (
     <Field {...props} kind={kind}>
       {(control) => (
         <input
           {...control}
           type={kind}
+          min={min}
+          max={max}
           // For browsers that show a month as any other text.
           {...(kind === 'month' && { placeholder: '2023-07', pattern: '[0-9]{4}-[0-9]{2}' })}
           value={props.value}
@@ -147,6 +157,43 @@ export function Checkbox({
   )
 }
 
+type CheckboxesProps = {
+  label: string
+  /** As in a text field: its errors are found by it. */
+  name: string
+  /** The value and the text of each one, in order. */
+  options: [value: string, text: string][]
+  /** The values marked. */
+  values: string[]
+  onChange: (values: string[]) => void
+  hint?: React.ReactNode
+}
+
+/** Any number of options, all in sight. */
+export function Checkboxes({ label, name, options, values, onChange, hint }: CheckboxesProps) {
+  const id = useId()
+  const problem = useProblem(name)
+  const about = [hint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean)
+  return (
+    <fieldset aria-describedby={about.join(' ') || undefined}>
+      <legend className="text-sm font-medium">{label}</legend>
+      <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
+        {options.map(([value, text]) => (
+          <Checkbox
+            key={value}
+            label={text}
+            checked={values.includes(value)}
+            onChange={(checked) =>
+              onChange(checked ? [...values, value] : values.filter((one) => one !== value))
+            }
+          />
+        ))}
+      </div>
+      <About id={id} hint={hint} problem={problem} />
+    </fieldset>
+  )
+}
+
 type Control = {
   id: string
   required: boolean
@@ -172,10 +219,7 @@ function Field({
   children: (control: Control) => React.ReactNode
 }) {
   const id = useId()
-  // An error in one item of a list is shown in the field of the whole list.
-  const problem = useContext(Problems).find(
-    ({ field }) => field === name || field.startsWith(`${name}.`),
-  )
+  const problem = useProblem(name)
   const doubts = useContext(Doubts)
   const doubt = (list ? splitList(value) : [value])
     .flatMap((text) => doubts.get(text) ?? [])
@@ -199,20 +243,41 @@ function Field({
         'aria-invalid': problem ? true : undefined,
         'aria-describedby': about.join(' ') || undefined,
       })}
-      {hint && (
-        <div id={`${id}-hint`} className="mt-1 text-sm text-muted">
-          {hint}
-        </div>
-      )}
-      {doubt && <Doubt id={`${id}-doubt`}>{doubt}</Doubt>}
-      {problem && (
-        <p id={`${id}-problem`} className="mt-1 text-sm text-danger">
-          {explain(problem, kind)}
-        </p>
-      )}
+      <About id={id} hint={hint} problem={problem} kind={kind}>
+        {doubt && <Doubt id={`${id}-doubt`}>{doubt}</Doubt>}
+      </About>
     </div>
   )
 }
+
+/** An error in one item of a list is shown in the field of the whole list. */
+const useProblem = (name: string | undefined) =>
+  useContext(Problems).find(({ field }) => field === name || field.startsWith(`${name}.`))
+
+type AboutProps = {
+  id: string
+  hint: React.ReactNode
+  problem: Problem | undefined
+  kind?: Kind
+  children?: React.ReactNode
+}
+
+/** What there is to say below a field. */
+const About = ({ id, hint, problem, kind = 'text', children }: AboutProps) => (
+  <>
+    {hint && (
+      <div id={`${id}-hint`} className="mt-1 text-sm text-muted">
+        {hint}
+      </div>
+    )}
+    {children}
+    {problem && (
+      <p id={`${id}-problem`} className="mt-1 text-sm text-danger">
+        {explain(problem, kind)}
+      </p>
+    )}
+  </>
+)
 
 export const Doubt = ({ id, children }: { id: string; children: React.ReactNode }) => (
   <p id={id} className="mt-1 text-sm text-danger">

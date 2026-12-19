@@ -24,8 +24,10 @@ import type {
   ResumeVersion,
   ResumeVersionDetail,
   SearchProfile,
+  SearchProfileIn,
   Section,
   SkillIn,
+  Source,
   SyncRun,
   SyncSummary,
   Validation,
@@ -74,7 +76,12 @@ export function application(fields: Partial<Application> = {}): Application {
   }
 }
 
-export function profile(id: number, name: string, is_default = false): SearchProfile {
+export function profile(
+  id: number,
+  name: string,
+  is_default = false,
+  fields: Partial<SearchProfile> = {},
+): SearchProfile {
   return {
     id,
     name,
@@ -88,6 +95,7 @@ export function profile(id: number, name: string, is_default = false): SearchPro
     country: null,
     regions: [],
     is_default,
+    ...fields,
   }
 }
 
@@ -311,6 +319,10 @@ export class FakeApi {
   shownBy: Record<number, number[]> = {}
   total: number | null = null
   profiles: SearchProfile[] = [profile(1, 'All postings', true)]
+  sources: Source[] = [
+    { slug: 'getonboard', name: 'Get on Board' },
+    { slug: 'weworkremotely', name: 'We Work Remotely' },
+  ]
   runs: SyncRun[] = [run('getonboard'), run('weworkremotely')]
   /** What POST /api/sync does. */
   sync: () => Promise<Answer> | Answer = () => ({ body: this.summary() })
@@ -323,9 +335,9 @@ export class FakeApi {
   draft: () => Promise<Answer> | Answer = () => ({
     body: { facts: importedFacts(), doubts: [] } satisfies FactsDraft,
   })
-  /** Runs before a fact is stored: wait in it to delay it, return an answer to refuse it. */
+  /** Runs before a save is stored: wait in it to delay it, return an answer to refuse it. */
   beforeSaving: () => Promise<Answer | void> | Answer | void = () => {}
-  /** What was sent to change the facts, in order. */
+  /** What was sent to be stored, in order. */
   saves: { request: string; body?: unknown }[] = []
   requests: string[] = []
   /** The resumes generated, in any order: the API lists them newest first. */
@@ -405,6 +417,12 @@ export class FakeApi {
         this.edit(Number(versionId), content),
       )
     }
+    const search = /^\/api\/search-profiles(?:\/(\d+))?$/.exec(url.pathname)
+    if (search && method !== 'GET') {
+      return this.save(method, url, init, (body: SearchProfileIn | undefined) =>
+        this.changeProfiles(Number(search[1]), body),
+      )
+    }
     const item = /^\/api\/(experiences|projects|education|certifications)(?:\/(\d+))?$/.exec(
       url.pathname,
     )
@@ -420,6 +438,8 @@ export class FakeApi {
         return { body: this.versionsOf(Number(url.searchParams.get('job_posting_id'))) }
       case 'GET /api/search-profiles':
         return { body: this.profiles }
+      case 'GET /api/sources':
+        return { body: this.sources }
       case 'GET /api/sync/runs':
         return { body: this.runs }
       case 'POST /api/sync':
@@ -533,6 +553,34 @@ export class FakeApi {
     const request = `${method} ${url.pathname}`
     this.saves.push(body === undefined ? { request } : { request, body })
     return (await this.beforeSaving()) ?? store(body)
+  }
+
+  /** POST, with no id, PUT and DELETE, with no body. There is always one default. */
+  private changeProfiles(id: number, body: SearchProfileIn | undefined): Answer {
+    const before = this.profiles.find((one) => one.id === id)
+    if (id && !before) {
+      return { status: 404, body: { detail: `search profile ${id} not found` } }
+    }
+    if (before?.is_default && !body?.is_default) {
+      const action = body ? 'unset' : 'deleted'
+      const detail = `the default search profile cannot be ${action}; make another one the default first`
+      return { status: 409, body: { detail } }
+    }
+    if (!body) {
+      this.profiles = this.profiles.filter((one) => one.id !== id)
+      return { status: 204, body: null }
+    }
+    const stored = {
+      ...profile(id || Math.max(...this.profiles.map((one) => one.id)) + 1, body.name),
+      ...body,
+    }
+    const others = this.profiles.map((one) =>
+      body.is_default ? { ...one, is_default: false } : one,
+    )
+    this.profiles = before
+      ? others.map((one) => (one.id === id ? stored : one))
+      : [...others, stored]
+    return { status: before ? 200 : 201, body: stored }
   }
 
   private list(params: URLSearchParams): Answer {

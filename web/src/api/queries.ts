@@ -1,5 +1,6 @@
 import {
   QueryClient,
+  type QueryKey,
   skipToken,
   useMutation,
   useQuery,
@@ -17,6 +18,7 @@ import {
   getModel,
   getProfiles,
   getRuns,
+  getSources,
   getVersion,
   getVersions,
   postResume,
@@ -48,6 +50,8 @@ export const useJob = (id: number) =>
 
 export const useProfiles = () => useQuery({ queryKey: ['profiles'], queryFn: getProfiles })
 
+export const useSources = () => useQuery({ queryKey: ['sources'], queryFn: getSources })
+
 export const useRuns = () =>
   // Every minute, so that "Synced 5 min ago" keeps up.
   useQuery({ queryKey: ['runs'], queryFn: getRuns, refetchInterval: 60_000 })
@@ -74,14 +78,27 @@ export const useModel = () => useQuery({ queryKey: ['model'], queryFn: getModel 
 /** Ask a model for a draft of the user's resume. It stores nothing. */
 export const useDraftFacts = (ask: () => Promise<FactsDraft>) => useMutation({ mutationFn: ask })
 
-/** Change the facts. It is done once they are read again: the screen shows what is stored. */
-export function useSaveFacts<Body, Saved>(save: (body: Body) => Promise<Saved>) {
+/** What changes with the facts. */
+export const FACTS: QueryKey[] = [['facts']]
+/** What changes with the search profiles: also the postings each one shows. */
+export const SEARCH_PROFILES: QueryKey[] = [['profiles'], ['jobs']]
+
+/**
+ * Store, change or delete something. It is done once what changes with it is
+ * read again: the screen shows what is stored.
+ */
+export function useSave<Body, Saved>(save: (body: Body) => Promise<Saved>, changes: QueryKey[]) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: save,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['facts'] }),
+    // Failed or not: if it was refused, what is on screen may be old.
+    onSettled: () =>
+      Promise.all(changes.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
+
+export const useSaveFacts = <Body, Saved>(save: (body: Body) => Promise<Saved>) =>
+  useSave(save, FACTS)
 
 /**
  * Save a resume edited by hand. What the API answers is the version as it is
@@ -112,25 +129,14 @@ export const useApplications = () =>
   useQuery({ queryKey: ['applications'], queryFn: getApplications })
 
 /**
- * Record, change or delete the application to a posting. It is done once what
- * is on screen is read again: the posting, and the list, which leaves out those
- * with one. The rest, such as the resume sent, is read when it is opened.
+ * Record, change or delete the application to a posting. What is on screen
+ * changes: the posting, and the list, which leaves out those with one. The
+ * rest, such as the resume sent, is read when it is opened.
  */
-export function useSaveApplication<Body, Saved>(
+export const useSaveApplication = <Body, Saved>(
   jobId: number,
   save: (body: Body) => Promise<Saved>,
-) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: save,
-    // Failed or not: if it was refused, what is on screen may be old.
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['job', jobId] }),
-        queryClient.invalidateQueries({ queryKey: ['jobs'] }),
-      ]),
-  })
-}
+) => useSave(save, [['job', jobId], ['jobs']])
 
 export const useVersions = (jobId: number) =>
   useQuery({ queryKey: ['resume-versions', jobId], queryFn: () => getVersions(jobId) })

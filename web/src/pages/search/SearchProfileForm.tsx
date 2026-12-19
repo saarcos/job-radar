@@ -1,0 +1,54 @@
+import { deleteSearchProfile, messageOf, saveSearchProfile } from '../../api/client'
+import { SEARCH_PROFILES, useProfiles } from '../../api/queries'
+import { ItemForm } from '../../components/form/ItemForm'
+import {
+  MoreSearchFields,
+  searchBody,
+  searchDraft,
+  SearchFields,
+} from '../../components/search/SearchFields'
+import { formOfProfile, searchFor, useFilters } from '../../filters'
+
+/** A search profile being edited, next to the postings it shows. */
+export function SearchProfileForm() {
+  const { data: profiles, error } = useProfiles()
+  const filters = useFilters()
+
+  if (!profiles) {
+    return (
+      <p
+        role={error ? 'alert' : undefined}
+        className={`p-8 ${error ? 'text-danger' : 'text-muted'}`}
+      >
+        {error ? messageOf(error) : 'Loading'}
+      </p>
+    )
+  }
+  return (
+    <ItemForm
+      name="search profile"
+      items={profiles}
+      addressOf={(id) => formOfProfile(id, filters)}
+      back={`/${searchFor(filters)}`}
+      // The list of the one that was deleted is gone with it.
+      afterDeleting={`/${searchFor({ status: filters.status })}`}
+      toDraft={searchDraft}
+      toBody={searchBody}
+      save={saveSearchProfile}
+      remove={deleteSearchProfile}
+      whatIsLost={({ is_default }) => (is_default ? null : 'this search profile')}
+      changes={SEARCH_PROFILES}
+    >
+      {(draft, change, stored) => (
+        <>
+          <SearchFields draft={draft} onChange={change} />
+          <MoreSearchFields
+            draft={draft}
+            onChange={change}
+            opensWithIt={stored?.is_default ?? false}
+          />
+        </>
+      )}
+    </ItemForm>
+  )
+}

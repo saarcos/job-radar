@@ -16,6 +16,10 @@ export function useFilters(): Filters {
   }
 }
 
+/** The address of the form of a profile, next to the postings it shows. */
+export const formOfProfile = (id: number, filters: Filters): string =>
+  `/searches/${id}${searchFor({ ...filters, profile: id })}`
+
 /** The end of an address that keeps these filters. */
 export function searchFor({ profile, status }: Filters): string {
   const params = new URLSearchParams()

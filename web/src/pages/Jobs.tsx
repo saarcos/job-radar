@@ -24,8 +24,8 @@ export type JobsContext = {
 }
 
 /**
- * The postings on the left and the open one on the right, each with its own
- * scroll. On a narrow window, one at a time.
+ * The postings on the left and, on the right, the open one or the search profile
+ * being edited, each with its own scroll. On a narrow window, one at a time.
  */
 export function Jobs() {
   const filters = useFilters()
@@ -35,7 +35,7 @@ export function Jobs() {
   const jobs = useJobs(filters)
   const { mark, statusOf, failure, clearFailure } = useMarks()
   const [dismissed, setDismissed] = useState<{ job: Job; search: string } | null>(null)
-  const open = useMatch('/jobs/:id') !== null
+  const open = useMatch('/') === null
 
   const page = jobs.data && applyMarks(jobs.data, statusOf, filters.status)
 
