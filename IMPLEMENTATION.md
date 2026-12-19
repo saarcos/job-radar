@@ -1339,6 +1339,30 @@ Lo que se decidió al implementarlo, además de §8:
 
 **B24 · Rediseño** — el aspecto de todas las pantallas, que hasta acá son funcionales y comparten los estilos de B10.
 
+**Primero, una prueba solo en Postings (19-dic)**, con el diseño G del autor: una oficina de noche donde una máquina postula y otra rechaza. Si convence, siguen las demás pantallas en el mismo tono; si no, se descarta la rama.
+
+Lo que se decidió al implementarla:
+- **Es un tema, no una copia.** La raíz de `Jobs.tsx` lleva `data-theme="relay"`, que da otros valores a los tokens de `index.css`. Los componentes compartidos lo siguen solos. La variante `relay:` queda para lo que no es un valor, y solo la usan `Header` y `Radar`.
+- **La página no hace scroll; lo hace cada columna.** La ficha y la derecha suben sobre la escena al leer. `Columns.tsx` arma esas dos, también para el editor de perfiles.
+- **Postular y descartar van en una barra fija**, con el enlace a la mejor fuente; las demás fuentes van en la ficha. El CV enviado se elige en la otra columna, así que los dos comparten `useApplying`. Al postular, la columna baja hasta lo que quedó registrado.
+- **Los personajes pueden mentir; los números no.** Las únicas cifras de broma son Chance of reply, Sentences written by you, el avance del ducto y los 0.4 segundos del evaluador. Los errores, las confirmaciones y lo que falta para seguir van sin chiste.
+- **El evaluador habla en bucle, pero un lector de pantalla solo oye sus respuestas** a lo que hace el usuario. Con movimiento reducido queda fija la primera frase.
+- **No reply muestra lo que está en `applied` o `ghosted`.** Cada papel se desenfoca con los días, y se aclara con el mouse o con el teclado. Los sellos decoran: no dicen el estado.
+- **`Get resume` pasó a ser `Disguise resume`**, con la misma regla: solo si no hay CV en ese idioma. El costo por intento es el promedio de `/api/spend`, y sin promedio no se dice.
+- **Cuatro datos son falsos mientras dure la prueba**, porque la API no los trae: Match, On your file, Not on file y Spent on this posting. Están en `placeholders.ts` y no pueden llegar a `main`.
+
+Medido el 19-dic en Chrome, sobre una copia de la base de desarrollo, sin la key del modelo y con postulaciones inventadas:
+
+| Ventana | Filas completas | Sin hacer scroll se ve |
+|---|---|---|
+| 1366x650 | 5 | el título, Mark as applied y Dismiss |
+| 1920x945 | 11 | además, el comienzo de la descripción |
+| 1280x650 | 5 | el título y los botones, sin scroll lateral |
+
+- **Con los casos más largos** (un título de 111 caracteres y una descripción de 21.027) se lee todo. A 1366x650 ese título ocupa tres líneas, y la barra tapa parte de las cifras hasta hacer scroll. Esa descripción trae una dirección más ancha que la ficha, que ahora se parte.
+- **Las otras pantallas no cambiaron:** ocho direcciones, a dos anchos, idénticas píxel a píxel a las de `main`.
+- **La modalidad y la región van en una misma frase**, y en 198 ofertas la región es solo `Remote`: ahí se omite, para no decir "Fully remote, Remote".
+
 Ya definido para `Investment` (19-dic), sobre un diseño del autor: un recibo impreso, con humor seco y sellos. A lo que ya muestra B22 le suma una tarjeta de cliente: cada generación es un sello `PAID`, cada 10 se sube de nivel, y dice cuántas faltan para el siguiente. Sale de `generations`, sin tocar la API: 117 son el nivel 12 con 7 sellos. Faltan los nombres de los niveles.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.

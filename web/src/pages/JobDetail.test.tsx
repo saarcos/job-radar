@@ -491,20 +491,24 @@ describe('the resume for a posting', () => {
     {
       without: 'a profile',
       facts: { ...noFacts(), experiences: [job(1)] },
+      says: 'Your resume has no name yet.',
       link: 'Fill in your profile',
       to: '/resume/profile',
     },
     {
       without: 'a job or a project',
       facts: { ...noFacts(), profile: aboutUser() },
+      says: 'Your resume has no job or project yet.',
       link: 'Add a job',
       to: '/resume/experiences/new',
     },
-  ])('without $without leads to it instead', async ({ facts, link, to }) => {
+  ])('without $without says so, and leads to it', async ({ facts, says, link, to }) => {
     api.facts = facts
     renderScreen('/jobs/1')
 
-    expect((await screen.findByRole('link', { name: link })).getAttribute('href')).toBe(to)
+    const there = await screen.findByRole('link', { name: link })
+    expect(there.getAttribute('href')).toBe(to)
+    expect(there.parentElement?.textContent).toBe(`${says} ${link}`)
     expect(screen.queryByRole('button', { name: 'Disguise resume' })).toBeNull()
   })
 

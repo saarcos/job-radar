@@ -59,7 +59,7 @@ function Paper({ application, days }: { application: ApplicationSummary; days: n
   return (
     <Link
       to={`/jobs/${job_posting_id}${search}`}
-      className="group grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2"
+      className="group grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2 focus-visible:-outline-offset-2"
     >
       <span>Day {days}</span>
       <span

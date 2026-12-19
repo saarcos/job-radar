@@ -137,11 +137,15 @@ function missingIn(facts: Facts): { text: string; link: string; to: string } | n
     return { text: 'You have no resume yet.', link: 'Create your resume', to: '/welcome' }
   }
   if (facts.profile === null) {
-    return { text: 'Yours has no name yet.', link: 'Fill in your profile', to: '/resume/profile' }
+    return {
+      text: 'Your resume has no name yet.',
+      link: 'Fill in your profile',
+      to: '/resume/profile',
+    }
   }
   if (facts.experiences.length + facts.projects.length === 0) {
     return {
-      text: 'Yours has no job or project yet.',
+      text: 'Your resume has no job or project yet.',
       link: 'Add a job',
       to: '/resume/experiences/new',
     }

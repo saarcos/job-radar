@@ -48,15 +48,15 @@ the model took some 15 seconds, and it cost about US$0.05 with Claude Opus 5.5.
 
 With your resume saved, it asks what you are looking for: words, levels, your
 country and regions, and languages. That is a search profile, the filter of the
-list. At the top of the page, **Edit profile** changes all it filters by and
+list. Above the list, **Edit profile** changes all it filters by and
 **Add a profile** makes another one. Mark every region you belong to: they are
 not deduced from your country.
 
-Press **Sync** to fetch the postings. Your resume is under **Resume**, where you
-can change it whenever you want. **Download PDF** there gives it to you on A4,
-with all of it, in the language you wrote it in.
+Press **Check sources** to fetch the postings. Your resume is under **Resume**,
+where you can change it whenever you want. **Download PDF** there gives it to you
+on A4, with all of it, in the language you wrote it in.
 
-Open a posting and press **Get resume** to have that resume adapted to it: a
+Open a posting and press **Disguise resume** to have that resume adapted to it: a
 language model chooses, reorders, rewrites and translates your facts, in the
 language you pick. It takes some 20 seconds, and on 2026-12-16 it cost about
 US$0.07 with Claude Opus 5.5. Asking again for the same posting and language

@@ -253,10 +253,20 @@ cost but is not a generation, and one with no known price is counted apart: then
 there is no average. No migration. Checked on 2026-12-19 in the browser, on a
 copy of the dev database and with no model key.
 
+**B24 · Redesign — on trial, only in Postings.** Design G: a night office where one
+machine writes the application and another rejects it. The root of `Jobs.tsx`
+carries `data-theme="relay"`, which gives the tokens of `index.css` other values,
+so shared components follow it and the other screens look the same as before. The
+API was not touched: `web/src/placeholders.ts` has the figures it does not send.
+B24 in `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-19 in the
+browser, on a copy of the dev database and with no model key.
+
 ## Next
 
-**B24 · Redesign**: the look of every screen. `Investment` already has a design,
-described under B24 in `IMPLEMENTATION.md`. Then B21 (README with screenshots).
+**Decide on the trial of B24.** If it stays: real figures instead of
+`placeholders.ts`, and the other screens in the same tone. `Investment` already has
+a design, described under B24 in `IMPLEMENTATION.md`. If not, the branch is
+discarded. Then B21 (README with screenshots).
 
 ## Pending
 
@@ -387,11 +397,16 @@ Decisions deferred to later blocks, and things worth knowing before them:
   shows as `new`, so the user could apply twice. By 2026-12-18 it had happened
   twice, both in one sync (two postings of WiTi), to none with an application.
   `SyncSummary.orphans_closed` counts how often it happens.
-- **The look of the screens.** It gets a redesign in a block of its own, B24,
-  once everything works (decided in B13). Until then, new screens reuse the
-  styles there are.
-- **The header of Postings takes two lines at 1280 px** since B22 added a fourth
-  page to the menu; at 1366 px it still fits in one. Left for B24.
+- **`placeholders.ts` cannot reach `main`.** Match, On your file, Not on file and
+  Spent on this posting are the same in every posting, so they are not true. The
+  spend can come from `llm_calls`, which stores the posting of each call; a match
+  has to be defined first.
+- **The look of the other screens.** It waits for the trial of B24. Until then, new
+  screens reuse the styles there are, and not the `relay` theme.
+- **If the `relay` theme stays**, its values go up to `@theme`, and the `relay:`
+  variant, used only in `Header` and `Radar`, goes away with the logo it hides.
+- **Postings is made for 1280 px and up.** Its three columns do not stack on a
+  narrower window (decided in B24: mobile does not matter).
 - **The names of the levels** of the customer card of B24 are not written. With a
   level every 10 generations there is no last one: decide what shows after the
   last name.
