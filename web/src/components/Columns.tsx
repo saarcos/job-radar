@@ -1,0 +1,35 @@
+/** The three columns of the relay, the same for the scene and for what is over it. */
+export const COLUMNS =
+  'mx-auto grid w-full max-w-[1920px] grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] gap-4 px-4'
+
+/** Dim, as its track goes up over the scene, until the column is in use. */
+const SCROLLS =
+  'overflow-y-auto overscroll-contain [scrollbar-color:var(--color-line)_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin] focus-within:[scrollbar-color:var(--color-metal)_transparent] hover:[scrollbar-color:var(--color-metal)_transparent]'
+
+type Props = {
+  /** What is on the sheet in the middle: a posting, or a form. */
+  children: React.ReactNode
+  /** What goes with it, at its side. */
+  side?: React.ReactNode
+}
+
+/**
+ * The columns next to the list. Each one scrolls by itself, and starts below
+ * the window of the evaluator: what is read goes up over the scene.
+ */
+export function Columns({ children, side }: Props) {
+  return (
+    <>
+      <main
+        // To scroll it with the keyboard.
+        tabIndex={0}
+        aria-label="Open posting"
+        className={`pt-[304px] focus-visible:-outline-offset-2 ${SCROLLS}`}
+      >
+        {/* Some descriptions have addresses wider than the sheet. */}
+        <div className="paper min-h-full bg-sheet wrap-break-word">{children}</div>
+      </main>
+      <div className={`pt-[326px] ${SCROLLS}`}>{side}</div>
+    </>
+  )
+}

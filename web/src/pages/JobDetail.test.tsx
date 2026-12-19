@@ -150,6 +150,39 @@ describe('opening a posting', () => {
   })
 })
 
+describe('the assistant', () => {
+  const says = () => screen.getByTestId('assistant-line').textContent
+
+  test('offers itself while no posting is open', async () => {
+    renderScreen('/')
+    await screen.findByText('Open a posting to read it here.')
+
+    expect(says()).toBe('Choose one. I will do the talking.')
+  })
+
+  test.each([
+    { of: 'one with no draft', line: 'No draft yet. Shall I write one?' },
+    { of: 'one with a draft', versions: [7], line: 'Draft ready. It sounds human now.' },
+    {
+      of: 'a dismissed one',
+      fields: { status: 'dismissed' as const },
+      line: 'Fine. I will write for the next one.',
+    },
+    {
+      of: 'one with an application, whatever was drafted',
+      versions: [7],
+      fields: { application: application({ status: 'interview' }) },
+      line: 'This time you will have to speak.',
+    },
+  ])('speaks of $of', async ({ versions = [], fields, line }) => {
+    api.jobs = [posting({ id: 1, title: 'First', ...fields })]
+    api.versions = versions.map((id) => version({ id }))
+    renderScreen('/jobs/1?status=dismissed')
+
+    await waitFor(() => expect(says()).toBe(line))
+  })
+})
+
 describe('dismissing', () => {
   test('takes it out of the list and opens the next one', async () => {
     const { user } = renderScreen('/jobs/2')
@@ -159,7 +192,7 @@ describe('dismissing', () => {
 
     await open('Third')
     expect(titles()).toEqual(['First*', 'Third'])
-    expect(screen.getByText('2 postings')).toBeDefined()
+    expect(screen.getByText('2, all evaluated')).toBeDefined()
     await waitFor(() => expect(api.statusOf(2)).toBe('dismissed'))
   })
 
@@ -174,6 +207,21 @@ describe('dismissing', () => {
 
     expect(await screen.findByText('No postings match this profile.')).toBeDefined()
     expect(currentAddress()).toBe('/')
+  })
+
+  test('gets a reply from the evaluator, which then has the next one open', async () => {
+    const { user } = renderScreen('/jobs/2')
+    await open('Second')
+    expect(screen.getByText('system://window-07/jr-2')).toBeDefined()
+
+    await user.click(await button('Dismiss'))
+
+    const evaluator = within(screen.getByRole('region', { name: 'Evaluator' }))
+    expect(evaluator.getByRole('status').textContent).toBe(
+      'Dismissal recorded. The outcome is the same.',
+    )
+    await open('Third')
+    expect(screen.getByText('system://window-07/jr-3')).toBeDefined()
   })
 
   test('can be undone: it goes back to its place, as seen', async () => {

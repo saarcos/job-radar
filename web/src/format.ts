@@ -24,6 +24,10 @@ export const words = (value: string) => value.replaceAll('_', ' ')
 export const day = (date: string) =>
   new Date(date).toLocaleDateString('en', { dateStyle: 'medium' })
 
+/** The time of day, such as '00:41'. */
+export const clock = (time: number) =>
+  new Date(time).toLocaleTimeString('en-GB', { timeStyle: 'short' })
+
 const USD = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' })
 
 /** An amount as the API sends it. With US: a '$' alone is a peso in many countries. */

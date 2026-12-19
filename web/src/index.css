@@ -1,4 +1,7 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/big-shoulders-stencil/opsz.css';
+@import '@fontsource-variable/martian-mono/wdth.css';
+@import '@fontsource/vt323/index.css';
 @plugin '@tailwindcss/typography';
 
 /* A radar scope: deep teal around, the postings on pale glass, and amber only
@@ -15,7 +18,26 @@
   --color-muted: #50676c;
   --color-danger: #a3291d;
   --color-failure: #ffb4a8;
+  --radius: 0.25rem;
+
+  /* What only the relay theme has. */
+  --color-line: #4d5446;
+  --color-metal: #6b7365;
+  --color-sheet: #c5c5ae;
+  --color-sheet-ink: #1b1d17;
+  --color-rejected: #7a3246;
+  --font-display: 'Big Shoulders Stencil Variable', Impact, sans-serif;
+  --font-office: 'Martian Mono Variable', Consolas, monospace;
+  --font-screen: 'VT323', Consolas, monospace;
 }
+
+/* The relay: an office at night where one machine applies and another rejects.
+   On trial in Postings, whose root has data-theme="relay".
+
+   It is this same theme with other values, so the components that other screens
+   share follow it by themselves. relay: is for what is not a value, as dark:
+   would be. If it stays, the values go up to @theme and relay: goes away. */
+@custom-variant relay (&:where([data-theme='relay'], [data-theme='relay'] *));
 
 @layer base {
   body {
@@ -23,5 +45,76 @@
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-sweep;
+  }
+
+  [data-theme='relay'] {
+    --color-white: #dfe0c6;
+    --color-scope: #151811;
+    --color-scope-light: #1f2219;
+    --color-sweep: #dfe0c6;
+    --color-blip: #cf93a2;
+    --color-pane: #1f2219;
+    --color-hover: #26291f;
+    --color-ink: #c9cab0;
+    --color-muted: #a7a991;
+    --color-danger: #e0a3b1;
+    --color-failure: #e0a3b1;
+    --radius: 0;
+
+    background: #11130e url('./assets/relay/carpet.webp');
+    color: var(--color-ink);
+    font-family: var(--font-office);
+    font-size: 14px;
+    font-stretch: 75%;
+    line-height: 1.45;
+    scrollbar-color: var(--color-metal) transparent;
+
+    /* Not those of a posting's own text, which is to be read. */
+    :is(h1, h2, h3):not(.prose *) {
+      font-family: var(--font-display);
+      font-weight: 800;
+      line-height: 1;
+    }
+  }
+}
+
+/* What lies on the desks of the relay: dark ink on a pale sheet. Its color is
+   set apart, as there are several kinds. */
+@utility paper {
+  --color-white: #e2e2cf;
+  --color-scope: #3b4136;
+  --color-scope-light: #4d5446;
+  --color-sweep: #1b1d17;
+  --color-pane: #b4b59c;
+  --color-hover: #8f907a;
+  --color-ink: #1b1d17;
+  --color-muted: #44473b;
+  --color-danger: #6f2a3d;
+
+  background-image: url('./assets/relay/paper.png');
+  color: var(--color-ink);
+}
+
+/* A key of the machines of the relay. */
+@utility metal {
+  background: #6b7365;
+  box-shadow:
+    inset 0 3px 0 #98a190,
+    inset 0 -4px 0 #454c40;
+  color: #0f110c;
+  font-weight: 700;
+
+  &:hover {
+    background: #78816f;
+  }
+  &:active {
+    box-shadow:
+      inset 0 4px 0 #454c40,
+      inset 0 -3px 0 #98a190;
+  }
+  &:disabled {
+    background: #8f947f;
+    box-shadow: inset 0 0 0 2px #6b7365;
+    color: #33362b;
   }
 }

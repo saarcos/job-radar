@@ -21,9 +21,19 @@ export function Filters() {
 
   return (
     <>
+      <div className="mt-1 flex justify-between gap-3">
+        {shown && (
+          <Link to={formOfProfile(shown.id, filters)} className="py-1 underline">
+            Edit profile
+          </Link>
+        )}
+        <Link to={`/searches/new${searchFor(filters)}`} className="ml-auto py-1 underline">
+          Add a profile
+        </Link>
+      </div>
       <select
         aria-label="Profile"
-        className="max-w-56 rounded bg-scope-light px-2 py-1.5 text-white"
+        className="mt-0.5 h-8.5 w-full border-2 border-[#7f856f] bg-scope-light px-2"
         value={selected ?? ''}
         onChange={(event) =>
           navigate(`/${searchFor({ ...filters, profile: Number(event.target.value) })}`)
@@ -37,27 +47,13 @@ export function Filters() {
           </option>
         ))}
       </select>
-      {shown && (
-        <Link
-          to={formOfProfile(shown.id, filters)}
-          className="text-white/75 underline hover:text-white"
-        >
-          Edit profile
-        </Link>
-      )}
-      <Link
-        to={`/searches/new${searchFor(filters)}`}
-        className="text-white/75 underline hover:text-white"
-      >
-        Add a profile
-      </Link>
-      <nav aria-label="Status" className="flex gap-1">
+      <nav aria-label="Status" className="mt-0.5 flex justify-between gap-2">
         {TABS.map(({ label, status }) => (
           <Link
             key={label}
             to={`/${searchFor({ ...filters, status })}`}
             aria-current={filters.status === status ? 'page' : undefined}
-            className="rounded px-3 py-1.5 text-white/75 hover:text-white aria-[current]:bg-white aria-[current]:font-medium aria-[current]:text-scope"
+            className="flex min-h-8 items-center decoration-[3px] underline-offset-[6px] hover:underline aria-[current]:underline"
           >
             {label}
           </Link>
