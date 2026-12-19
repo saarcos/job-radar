@@ -13,6 +13,7 @@ from jobradar.domain.imported_facts import (
     not_as_in_the_pdf,
     not_in_what_was_typed,
 )
+from jobradar.domain.language import Language
 from jobradar.domain.tech_vocabulary import Technology, TechVocabulary
 
 VOCABULARY = TechVocabulary(
@@ -22,6 +23,7 @@ VOCABULARY = TechVocabulary(
         Technology("postgresql", ("PostgreSQL", "Postgres")),
         Technology("kubernetes", ("Kubernetes", "K8s")),
         Technology("go", ("Go", "Golang"), case_sensitive=True),
+        Technology("nodejs", ("Node.js", "Node"), case_sensitive=True),
     ]
 )
 
@@ -34,6 +36,7 @@ def draft(
     project: tuple[str, ...] = (),
     name: str = "",
     role: str = "",
+    language: Language = "en",
 ) -> ImportedFacts:
     """A draft that says only this: what is left out is not stated."""
     return ImportedFacts(
@@ -44,7 +47,7 @@ def draft(
             email="",
             phone="",
             links=[],
-            facts_language="en",
+            facts_language=language,
             summary=summary,
         ),
         experiences=[
@@ -179,6 +182,12 @@ def test_an_accent_kept_apart_from_its_letter_is_no_difference():
     assert in_pdf(facts, "Disen\u0303e\u0301 la facturacio\u0301n. Gestio\u0301n") == []
 
 
+def test_an_accent_the_pdf_draws_before_its_letter_is_no_difference():
+    facts = draft("Diseñé la facturación.")
+
+    assert in_pdf(facts, "Dise\u02dcn\u00b4e la facturaci\u00b4on.") == []
+
+
 def test_a_bullet_that_was_rewritten_is_in_doubt():
     facts = draft(
         "Led the billing team.", "Wrote tests.", project=("Used by 500 people.",)
@@ -272,6 +281,24 @@ def test_a_name_that_is_also_a_word_can_be_typed_in_lowercase():
     facts = draft("Wrote a service in Go.", stack=("Go",))
 
     assert typed(facts, "wrote a service in go") == []
+
+
+def test_a_technology_can_be_typed_by_any_of_its_names():
+    facts = draft("Wrote APIs in Go and Node.js.", stack=("Go", "Node.js"))
+
+    assert typed(facts, "wrote apis in golang and node") == []
+
+
+def test_what_was_typed_without_accents_is_not_in_doubt():
+    facts = draft(name="Telefónica", skills=("Inglés",), language="es")
+
+    assert typed(facts, "trabaje en telefonica, hablo ingles") == []
+
+
+def test_a_number_can_be_typed_in_words():
+    facts = draft("Mantuve un sistema de 20.000 pagos al día.", language="es")
+
+    assert typed(facts, "un sistema que hace veinte mil pagos al dia") == []
 
 
 def test_a_company_that_was_not_typed_is_in_doubt_but_a_role_is_worded():

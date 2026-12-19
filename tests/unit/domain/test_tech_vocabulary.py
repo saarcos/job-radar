@@ -149,6 +149,7 @@ def test_the_shipped_vocabulary_finds_each_technology_by_each_name() -> None:
         ("Next.js", {"nextjs", "react", "javascript"}),
         ("Supabase", {"supabase", "postgresql", "sql"}),
         ("AWS Lambda", {"aws_lambda", "aws"}),
+        ("postgre", {"postgresql", "sql"}),
     ],
 )
 def test_the_shipped_vocabulary_implies(text: str, expected: set[str]) -> None:

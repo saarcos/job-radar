@@ -6,7 +6,6 @@ later: here is where the draft is compared with what it came from.
 """
 
 import re
-import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Annotated
@@ -14,6 +13,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel
 
 from jobradar.domain.language import Language
+from jobradar.domain.normalize import fold
 from jobradar.domain.numbers import numbers_in
 from jobradar.domain.tech_vocabulary import TechVocabulary
 
@@ -126,8 +126,8 @@ class Doubt:
 def not_as_in_the_pdf(facts: ImportedFacts, pdf_text: str) -> list[Doubt]:
     """What the model did not copy as the PDF has it.
 
-    How the PDF cuts its lines, its capitals and the shape of its quotes and
-    dashes make no difference.
+    How the PDF cuts its lines, its capitals and accents and the shape of its
+    quotes and dashes make no difference.
     """
     whole = _squeezed(pdf_text)
 
@@ -156,10 +156,13 @@ def not_in_what_was_typed(
     language = facts.profile.facts_language
     numbers = numbers_in(text, language)
     technologies = vocabulary.find(text)
-    for name in _stacks_and_skills(facts):
-        # Whoever types 'go' in a hurry means Go if the model took it as one.
-        if _names(text, name):
-            technologies |= vocabulary.named_by(name)
+    # Whoever types 'go' or 'golang' in a hurry means Go if the model took it so.
+    for entry in _stacks_and_skills(facts):
+        technologies |= {
+            key
+            for key in vocabulary.named_by(entry)
+            if any(_names(text, name) for name in vocabulary.names(key))
+        }
     technologies = vocabulary.implied(technologies)
 
     def about_statement(statement: str) -> str | None:
@@ -236,10 +239,10 @@ def _entries(
 _QUOTES = str.maketrans("‘’“”", "''\"\"")
 
 
-# What a PDF draws in another way: NFKC joins an accent kept apart from its
-# letter, and casefold() splits two letters kept as one ('fi').
+# Accents do not count: who types in a hurry leaves them out, and a PDF can draw
+# them apart from their letter. fold() also splits two letters drawn as one ('fi').
 def _plain(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).translate(_QUOTES).casefold()
+    return fold(text).translate(_QUOTES)
 
 
 def _squeezed(text: str) -> str:

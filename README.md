@@ -29,10 +29,26 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Open http://localhost:8000 and press **Sync** to fetch the postings. Under
-**Resume** you write yours: jobs, projects, education, skills and
-certifications. **Download PDF** there gives you that resume on A4, with all of
-it, in the language you wrote it in.
+Open http://localhost:8000. While you have no resume, it starts by asking for
+one, in any of three ways:
+
+- **Import a PDF**: a language model copies what your resume says. A scan or a
+  photo cannot be read.
+- **Tell it in your own words**: write what you have done as it comes, in 30
+  words or more, and the model words it as a resume.
+- **Fill it in by hand**, with no model.
+
+Either way you review it in six steps before anything is stored. What the model
+may not have taken from you is marked, and a job or a project comes with
+questions that would make it stronger. The marks cover texts, names,
+technologies and numbers, not your contact details, the places or the dates, so
+**read it all**: every adapted resume is written from this one. On 2026-12-18
+the model took some 15 seconds, and it cost about US$0.05 with Claude Opus 5.5.
+**Skip for now** takes you to the postings.
+
+Press **Sync** to fetch the postings. Your resume is under **Resume**, where you
+can change it whenever you want. **Download PDF** there gives it to you on A4,
+with all of it, in the language you wrote it in.
 
 Open a posting and press **Get resume** to have that resume adapted to it: a
 language model chooses, reorders, rewrites and translates your facts, in the
@@ -57,11 +73,19 @@ else is checked, so **read each resume before sending it**. If a technology you
 did use is flagged because you wrote it under another name, add that name to
 `src/jobradar/domain/tech_vocabulary.toml` and run `docker compose up -d --build`.
 
-Adapting a resume needs the key of one provider in `.env`, `ANTHROPIC_API_KEY` or
-`OPENAI_API_KEY`, and the model in `LLM_MODEL` as `provider:model`; the default
-is `anthropic:claude-opus-5-5`. Both providers bill for what you use, and your
-facts, without your name or contact details, are sent to them. Everything else
-works without a key.
+Adapting a resume and the two ways of writing the first one with a model need the
+key of one provider in `.env`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and the
+model in `LLM_MODEL` as `provider:model`; the default is
+`anthropic:claude-opus-5-5`. After setting the key, run `docker compose up -d`
+again. Both providers bill for what you use. Everything else works without a key.
+
+What is sent to them:
+
+- To adapt a resume: the posting and your facts, without your name or contact
+  details.
+- To import a PDF: **all its text, with your name, email and phone**. The screen
+  says so before you send it.
+- To write it from your own words: what you type there, as you type it.
 
 When you apply to a posting, press **Mark as applied** in it, with the version of
 the resume you sent. The posting leaves the list and shows under
@@ -101,6 +125,10 @@ curl -X POST localhost:8000/api/search-profiles \
   -H "Content-Type: application/json" \
   -d '{"name": "Mine", "country": "EC", "regions": ["latam", "south_america", "americas"], "include_keywords": ["python"]}'
 curl "localhost:8000/api/jobs?profile_id=2"
+
+# A draft of your resume from a PDF, to review. Calls the model; stores nothing.
+# Only while you have no resume.
+curl -X POST localhost:8000/api/facts/import -F "file=@resume.pdf"
 
 # Your resume as a PDF. Needs a saved profile.
 curl -o cv.pdf localhost:8000/api/resume-versions/base.pdf

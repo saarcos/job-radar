@@ -46,6 +46,13 @@ _DOT_OR_COMMA = re.compile(r"[.,]")
 _DASH = re.compile(r"[-–—]")
 
 
+def fold(text: str) -> str:
+    """The text without accents nor capitals, to compare it with another."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return stripped.casefold()
+
+
 # Accents removed, lowercased, trimmed. A name in a non-Latin script folds to
 # "", and every such name would then share one key, so it is kept as written.
 def _basic(text: str) -> str:

@@ -100,7 +100,7 @@ dbt = { names = ["dbt"], implies = ["sql"] }
 jupyter = { names = ["Jupyter"], implies = ["python"] }
 
 # Databases
-postgresql = { names = ["PostgreSQL", "Postgres"], implies = ["sql"] }
+postgresql = { names = ["PostgreSQL", "Postgres", "Postgre"], implies = ["sql"] }
 mysql = { names = ["MySQL"], implies = ["sql"] }
 mariadb = { names = ["MariaDB"], implies = ["sql"] }
 sqlite = { names = ["SQLite"], implies = ["sql"] }
