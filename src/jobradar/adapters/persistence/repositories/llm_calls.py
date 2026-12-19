@@ -1,9 +1,54 @@
 from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import LLMCallRow
 from jobradar.ports.llm import LLMUsage
+
+
+@dataclass(frozen=True)
+class ModelSpend:
+    """What one model has cost, over all its recorded calls.
+
+    Attributes:
+        model: The model, as the API names it.
+        calls: Its attempts to answer, also those that failed.
+        unpriced_calls: How many of them had no known price.
+        generations: How many of them gave a usable answer.
+        tokens_in: Tokens read.
+        tokens_out: Tokens written, reasoning included.
+        cost_usd: What the calls with a price add up to.
+    """
+
+    model: str
+    calls: int
+    unpriced_calls: int
+    generations: int
+    tokens_in: int
+    tokens_out: int
+    cost_usd: Decimal
+
+
+def spend_by_model(session: Session) -> list[ModelSpend]:
+    """Each model that was ever called, by name."""
+    row = LLMCallRow
+    query = (
+        select(
+            row.model,
+            func.count(),
+            func.count().filter(row.cost_usd.is_(None)),
+            func.count().filter(row.error.is_(None)),
+            func.sum(row.tokens_in),
+            func.sum(row.tokens_out),
+            func.sum(func.coalesce(row.cost_usd, 0)),
+        )
+        .group_by(row.model)
+        .order_by(row.model)
+    )
+    return [ModelSpend(*line) for line in session.execute(query)]
 
 
 def add_calls(

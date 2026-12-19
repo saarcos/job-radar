@@ -760,6 +760,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/spend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Spend
+         * @description An estimate, at public prices. Amounts are text, to lose no decimals.
+         */
+        get: operations["read_spend_api_spend_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1410,6 +1430,35 @@ export interface components {
             ready: boolean;
         };
         /**
+         * ModelSpend
+         * @description What one model has cost, over all its recorded calls.
+         *
+         *     Attributes:
+         *         model: The model, as the API names it.
+         *         calls: Its attempts to answer, also those that failed.
+         *         unpriced_calls: How many of them had no known price.
+         *         generations: How many of them gave a usable answer.
+         *         tokens_in: Tokens read.
+         *         tokens_out: Tokens written, reasoning included.
+         *         cost_usd: What the calls with a price add up to.
+         */
+        ModelSpend: {
+            /** Model */
+            model: string;
+            /** Calls */
+            calls: number;
+            /** Unpriced Calls */
+            unpriced_calls: number;
+            /** Generations */
+            generations: number;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+            /** Cost Usd */
+            cost_usd: string;
+        };
+        /**
          * Profile
          * @description Who the user is: the top of the resume.
          *
@@ -1803,6 +1852,35 @@ export interface components {
             open_sightings: number;
             /** Missing */
             missing: number;
+        };
+        /**
+         * Spend
+         * @description What every recorded call adds up to, at the price of its day.
+         *
+         *     An estimate: the bill is the provider's.
+         *
+         *     Attributes:
+         *         cost_usd: What the calls with a known price add up to.
+         *         calls: The attempts of a model to answer, also those that failed.
+         *         unpriced_calls: How many of them cost_usd leaves out.
+         *         generations: How many of them gave a usable answer.
+         *         average_cost_usd: The whole cost over the generations, so a failed call
+         *             raises it. None with no generation, or if a price is missing.
+         *         by_model: The same, for each model.
+         */
+        Spend: {
+            /** Cost Usd */
+            cost_usd: string;
+            /** Calls */
+            calls: number;
+            /** Unpriced Calls */
+            unpriced_calls: number;
+            /** Generations */
+            generations: number;
+            /** Average Cost Usd */
+            average_cost_usd: string | null;
+            /** By Model */
+            by_model: components["schemas"]["ModelSpend"][];
         };
         /** StatusChangeOut */
         StatusChangeOut: {
@@ -3358,6 +3436,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+        };
+    };
+    read_spend_api_spend_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spend"];
                 };
             };
         };

@@ -1850,6 +1850,28 @@
           }
         }
       }
+    },
+    "/api/spend": {
+      "get": {
+        "tags": [
+          "spend"
+        ],
+        "summary": "Read Spend",
+        "description": "An estimate, at public prices. Amounts are text, to lose no decimals.",
+        "operationId": "read_spend_api_spend_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spend"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3550,6 +3572,50 @@
         "title": "ModelOut",
         "description": "The model that reads and writes resumes."
       },
+      "ModelSpend": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "unpriced_calls": {
+            "type": "integer",
+            "title": "Unpriced Calls"
+          },
+          "generations": {
+            "type": "integer",
+            "title": "Generations"
+          },
+          "tokens_in": {
+            "type": "integer",
+            "title": "Tokens In"
+          },
+          "tokens_out": {
+            "type": "integer",
+            "title": "Tokens Out"
+          },
+          "cost_usd": {
+            "type": "string",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "calls",
+          "unpriced_calls",
+          "generations",
+          "tokens_in",
+          "tokens_out",
+          "cost_usd"
+        ],
+        "title": "ModelSpend",
+        "description": "What one model has cost, over all its recorded calls.\n\nAttributes:\n    model: The model, as the API names it.\n    calls: Its attempts to answer, also those that failed.\n    unpriced_calls: How many of them had no known price.\n    generations: How many of them gave a usable answer.\n    tokens_in: Tokens read.\n    tokens_out: Tokens written, reasoning included.\n    cost_usd: What the calls with a price add up to."
+      },
       "Profile": {
         "properties": {
           "full_name": {
@@ -4596,6 +4662,55 @@
         ],
         "title": "SourceSummary",
         "description": "What one source's run did, and whether its absences could close postings.\n\nAttributes:\n    slug: The source.\n    run_status: 'ok' or 'failed'.\n    postings_seen: How many postings the source returned; 0 if it failed.\n    error: Why the run failed; None if it did not.\n    closing: 'evaluated' if its absences counted for closing;\n        'never_succeeded' if it never had an 'ok' run, so absence from it\n        means nothing; 'too_many_missing' if over MAX_MISSING_SHARE of its\n        open sightings were missing at once.\n    open_sightings: Its sightings of open postings, before closing; 0 if\n        it never succeeded.\n    missing: How many of those its latest 'ok' run did not list."
+      },
+      "Spend": {
+        "properties": {
+          "cost_usd": {
+            "type": "string",
+            "title": "Cost Usd"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "unpriced_calls": {
+            "type": "integer",
+            "title": "Unpriced Calls"
+          },
+          "generations": {
+            "type": "integer",
+            "title": "Generations"
+          },
+          "average_cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Cost Usd"
+          },
+          "by_model": {
+            "items": {
+              "$ref": "#/components/schemas/ModelSpend"
+            },
+            "type": "array",
+            "title": "By Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cost_usd",
+          "calls",
+          "unpriced_calls",
+          "generations",
+          "average_cost_usd",
+          "by_model"
+        ],
+        "title": "Spend",
+        "description": "What every recorded call adds up to, at the price of its day.\n\nAn estimate: the bill is the provider's.\n\nAttributes:\n    cost_usd: What the calls with a known price add up to.\n    calls: The attempts of a model to answer, also those that failed.\n    unpriced_calls: How many of them cost_usd leaves out.\n    generations: How many of them gave a usable answer.\n    average_cost_usd: The whole cost over the generations, so a failed call\n        raises it. None with no generation, or if a price is missing.\n    by_model: The same, for each model."
       },
       "StatusChangeOut": {
         "properties": {

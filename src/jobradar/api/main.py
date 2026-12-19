@@ -17,6 +17,7 @@ from jobradar.api.routers import (
     resumes,
     search_profiles,
     sources,
+    spend,
     sync,
 )
 from jobradar.application.errors import (
@@ -41,6 +42,7 @@ app.include_router(facts.router, prefix="/api")
 app.include_router(resumes.router, prefix="/api")
 app.include_router(applications.router, prefix="/api")
 app.include_router(model.router, prefix="/api")
+app.include_router(spend.router, prefix="/api")
 
 
 # Here and not in each router: use cases raise these and know nothing of HTTP.
