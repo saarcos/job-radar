@@ -26,6 +26,7 @@
   --color-sheet: #c5c5ae;
   --color-sheet-ink: #1b1d17;
   --color-rejected: #7a3246;
+  --color-stamp: #3a5064;
   --font-display: 'Big Shoulders Stencil Variable', Impact, sans-serif;
   --font-office: 'Martian Mono Variable', Consolas, monospace;
   --font-screen: 'VT323', Consolas, monospace;
@@ -61,7 +62,7 @@
     --color-failure: #e0a3b1;
     --radius: 0;
 
-    background: #11130e url('./assets/relay/carpet.webp');
+    @apply carpet;
     color: var(--color-ink);
     font-family: var(--font-office);
     font-size: 14px;
@@ -76,6 +77,21 @@
       line-height: 1;
     }
   }
+}
+
+/* The floor of the relay. */
+@utility carpet {
+  background: #11130e url('./assets/relay/carpet.webp');
+}
+
+/* A description in the ink of the paper it is on: prose brings its own grays. */
+@utility prose-paper {
+  --tw-prose-body: var(--color-ink);
+  --tw-prose-bold: var(--color-ink);
+  --tw-prose-links: var(--color-ink);
+  --tw-prose-code: var(--color-ink);
+  --tw-prose-bullets: var(--color-muted);
+  --tw-prose-counters: var(--color-muted);
 }
 
 /* What lies on the desks of the relay: dark ink on a pale sheet. Its color is

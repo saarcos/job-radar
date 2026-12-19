@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 import {
   type Application,
@@ -6,68 +6,54 @@ import {
   type ApplicationStatus,
   deleteApplication,
   type JobDetail,
-  messageOf,
-  postApplication,
   putApplication,
   type ResumeVersion,
 } from '../api/client'
 import { useSaveApplication, useVersions } from '../api/queries'
+import { type Applying, toId } from '../applying'
 import { orNull } from '../facts'
 import { APPLICATION_STATUSES, day, versionName } from '../format'
+import { SideSheet } from './Columns'
 import { DeleteButton } from './form/DeleteButton'
 import { DraftForm } from './form/DraftForm'
 import { Select, TextArea } from './form/Field'
 
-/** The user's application to the posting, or the way to record one. */
-export function JobApplication({ job }: { job: JobDetail }) {
+type Props = {
+  job: JobDetail
+  applying: Applying
+  /** Have the evaluator reply to a change of status. */
+  say: (status: ApplicationStatus) => void
+}
+
+/** The user's application to the posting, or the resume it will say was sent. */
+export function JobApplication({ job, applying, say }: Props) {
   const { data: versions } = useVersions(job.id)
+  const { application } = job
+
+  // It is recorded with a button that is far from here, and this may be out of
+  // sight: what was recorded, with which resume, is brought into view.
+  const sheet = useRef<HTMLElement>(null)
+  const before = useRef(application)
+  useEffect(() => {
+    if (application && !before.current) sheet.current?.scrollIntoView({ block: 'nearest' })
+    before.current = application
+  }, [application])
 
   return (
-    <section aria-label="Application" className="mt-6 border-t border-hover pt-5">
-      <h3 className="font-semibold">Application</h3>
-      {job.application ? (
-        <Applied key={job.application.id} application={job.application} versions={versions} />
+    <SideSheet ref={sheet} aria-label="Application">
+      <h2 className="mb-2 text-3xl leading-none">Application</h2>
+      {application ? (
+        <Applied key={application.id} application={application} versions={versions} say={say} />
       ) : (
-        <NotApplied job={job} versions={versions} />
+        <ResumeSent versions={versions} value={applying.resume} onChange={applying.choose} />
       )}
-    </section>
+    </SideSheet>
   )
 }
 
 type Versions = {
   /** The resumes adapted to the posting, the newest first; undefined until they arrive. */
   versions: ResumeVersion[] | undefined
-}
-
-function NotApplied({ job, versions }: { job: JobDetail } & Versions) {
-  const recording = useSaveApplication(job.id, (body: ApplicationIn) =>
-    postApplication(job.id, body),
-  )
-  // Undefined until the user chooses: the newest one is the likely one.
-  const [chosen, setChosen] = useState<string>()
-  const resume = chosen ?? String(versions?.[0]?.id ?? '')
-
-  return (
-    <div className="mt-3 max-w-md space-y-4">
-      <ResumeSent versions={versions} value={resume} onChange={setChosen} />
-      <button
-        type="button"
-        // Without the versions, it would record that none was sent.
-        disabled={!versions || recording.isPending}
-        onClick={() =>
-          recording.mutate({ status: 'applied', resume_version_id: toId(resume), notes: null })
-        }
-        className="rounded border border-muted/50 px-4 py-2 font-medium hover:bg-pane disabled:opacity-60"
-      >
-        Mark as applied
-      </button>
-      {recording.error && (
-        <p role="alert" className="text-danger">
-          {messageOf(recording.error)}
-        </p>
-      )}
-    </div>
-  )
 }
 
 type Draft = { status: string; resume: string; notes: string }
@@ -85,44 +71,43 @@ const toBody = ({ status, resume, notes }: Draft): ApplicationIn => ({
   notes: orNull(notes),
 })
 
-function Applied({ application, versions }: { application: Application } & Versions) {
-  const { id, job_posting_id, history } = application
+type AppliedProps = Versions & Pick<Props, 'say'> & { application: Application }
+
+function Applied({ application, versions, say }: AppliedProps) {
+  const { id, job_posting_id, history, status: stored } = application
   const saving = useSaveApplication(job_posting_id, (body: ApplicationIn) =>
     putApplication(id, body),
   )
   const deleting = useSaveApplication<void, void>(job_posting_id, () => deleteApplication(id))
 
   return (
-    <div className="mt-3 max-w-md space-y-4">
-      <ol aria-label="History" className="text-sm text-muted">
-        {/* By position: it only grows, and at the end. */}
-        {history.map(({ status, changed_at }, index) => (
-          <li key={index}>{`${APPLICATION_STATUSES[status]}, ${day(changed_at)}`}</li>
-        ))}
-      </ol>
+    <>
       <DraftForm
         stored={application}
         toDraft={toDraft}
         toBody={toBody}
         saving={saving}
+        onSaved={({ status }) => {
+          if (status !== stored) say(status)
+        }}
         actions={() => (
           <DeleteButton what="this application, its notes and its history" deleting={deleting} />
         )}
-        className="space-y-4"
+        className="space-y-3"
       >
         {(draft, change) => (
           <>
+            <ResumeSent
+              versions={versions}
+              value={draft.resume}
+              onChange={(resume) => change({ resume })}
+            />
             <Select
               label="Status"
               name="status"
               options={Object.entries(APPLICATION_STATUSES)}
               value={draft.status}
               onChange={(status) => change({ status })}
-            />
-            <ResumeSent
-              versions={versions}
-              value={draft.resume}
-              onChange={(resume) => change({ resume })}
             />
             <TextArea
               label="Notes"
@@ -134,7 +119,14 @@ function Applied({ application, versions }: { application: Application } & Versi
           </>
         )}
       </DraftForm>
-    </div>
+      <h3 className="mt-3.5 border-t-2 border-ink pt-2.5 text-xl leading-none">History</h3>
+      <ol aria-label="History" className="mt-1">
+        {/* By position: it only grows, and at the end. */}
+        {history.map(({ status, changed_at }, index) => (
+          <li key={index}>{`${APPLICATION_STATUSES[status]}, ${day(changed_at)}`}</li>
+        ))}
+      </ol>
+    </>
   )
 }
 
@@ -151,6 +143,3 @@ const ResumeSent = ({ versions = [], value, onChange }: ResumeSentProps) => (
     onChange={onChange}
   />
 )
-
-/** The id of the resume chosen; '' is none. */
-const toId = (resume: string) => (resume === '' ? null : Number(resume))

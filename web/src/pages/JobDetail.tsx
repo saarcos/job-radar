@@ -1,13 +1,17 @@
 import { useEffect, useRef } from 'react'
 import { useOutletContext, useParams } from 'react-router'
 
-import { type JobDetail as Job, messageOf } from '../api/client'
+import { type JobDetail as Job, messageOf, sentence } from '../api/client'
 import { useJob } from '../api/queries'
+import { type Applying, useApplying } from '../applying'
 import { Columns } from '../components/Columns'
 import { Description } from '../components/Description'
 import { JobApplication } from '../components/JobApplication'
 import { JobResume } from '../components/JobResume'
-import { age, day, sourceName, words } from '../format'
+import { Press } from '../components/Press'
+import { Stamp } from '../components/Stamp'
+import { day, daysSince, LANGUAGES, sourceName, wordCount, words } from '../format'
+import { MATCH, NOT_ON_FILE, ON_FILE } from '../placeholders'
 import type { JobsContext } from './Jobs'
 
 export function NoJobOpen() {
@@ -33,7 +37,7 @@ export function JobDetail() {
   }
   if (!job.data) {
     return (
-      <Columns>
+      <Columns loading>
         <p className="p-6">Loading</p>
       </Columns>
     )
@@ -43,7 +47,8 @@ export function JobDetail() {
 }
 
 function OpenJob({ job, now }: { job: Job; now: number }) {
-  const { mark, statusOf, dismiss } = useOutletContext<JobsContext>()
+  const { mark, statusOf, say } = useOutletContext<JobsContext>()
+  const applying = useApplying(job, () => say('applied'))
   const status = statusOf(job)
 
   // Opening it is seeing it. Once per opening: if it cannot be stored, the
@@ -58,80 +63,189 @@ function OpenJob({ job, now }: { job: Job; now: number }) {
   }, [job, status, mark])
 
   return (
-    <Columns>
-      <article className="px-5 py-6">
-        <h2 className="max-w-3xl text-2xl font-semibold text-balance">{job.title}</h2>
-        <p className="mt-1 text-lg text-muted">{job.company}</p>
-        {!job.is_open && (
-          <p className="mt-4 text-danger">Closed: no source lists this posting anymore.</p>
-        )}
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Listings job={job} />
-          {/* With an application it is in no list: there is nothing to dismiss it from. */}
+    <Columns
+      side={
+        <>
+          <JobResume job={job} />
+          <JobApplication job={job} applying={applying} say={say} />
+        </>
+      }
+    >
+      <article>
+        <div className="px-[22px] pt-2.5 pb-5">
+          <h2 className="max-w-[1000px] text-[26px] leading-[1.04] text-pretty">{job.title}</h2>
+          <div className="mt-1.5 flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-base leading-tight font-semibold">{job.company}</p>
+              <p className="mt-0.5">{whatItSays(job).join(' ')}</p>
+              <OtherListings job={job} />
+            </div>
+            <div className="relative h-[66px] w-[282px] shrink-0">
+              <Stamp
+                name="evaluated"
+                className="absolute -top-0.5 left-0 w-[122px] -rotate-4 bg-stamp"
+              />
+              <Stamp
+                name="humans"
+                className="absolute top-5 left-[115px] w-[166px] rotate-3 bg-stamp"
+              />
+            </div>
+          </div>
+          {!job.is_open && (
+            <p className="mt-1.5 font-semibold text-danger">
+              Closed: no source lists this posting anymore.
+            </p>
+          )}
+          <Figures job={job} now={now} />
+          <div className="mt-2.5 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6">
+            <Skills title="On your file" names={ON_FILE} />
+            <Skills title="Not on file" names={NOT_ON_FILE} />
+          </div>
+          <Original job={job} />
           {!job.application && (
-            <button
-              type="button"
-              onClick={() => (status === 'dismissed' ? mark(job, 'seen') : dismiss(job))}
-              className="rounded border border-muted/50 px-4 py-2 font-medium hover:bg-pane"
-            >
-              {status === 'dismissed' ? 'Restore' : 'Dismiss'}
-            </button>
+            <p className="mt-5 text-center">Both options are recorded the same way.</p>
           )}
         </div>
-        <Facts job={job} now={now} />
-        <JobResume job={job} />
-        <JobApplication job={job} />
-        <Description text={job.description_md} className="mt-6 border-t border-hover pt-6" />
+        <Actions job={job} applying={applying} />
       </article>
     </Columns>
   )
 }
 
-/** A link to each listing, best source first; a source can list it twice. */
-function Listings({ job }: { job: Job }) {
-  return job.sightings.map((sighting, index) => {
-    const before = job.sightings.slice(0, index).filter((s) => s.source === sighting.source)
-    return (
-      <a
-        key={sighting.url}
-        href={sighting.url}
-        target="_blank"
-        rel="noreferrer"
-        className={`rounded px-4 py-2 font-medium ${
-          index === 0
-            ? 'bg-scope text-white hover:bg-scope-light'
-            : 'border border-scope/40 text-scope hover:bg-pane'
-        }`}
-      >
-        Open in {sourceName(sighting.source)}
-        {before.length > 0 && ` (${before.length + 1})`}
-      </a>
-    )
-  })
+/** Only what the sources say, each thing as a sentence: most postings have no salary nor level. */
+function whatItSays(job: Job): string[] {
+  const mode = job.remote_modality
+  // As a place, 'Remote' says no more than a work mode that already does.
+  const place = job.region_hint === 'Remote' && mode?.includes('remote') ? null : job.region_hint
+  return [
+    [mode && words(mode), place].filter(Boolean).join(', '),
+    job.seniority_hint && words(job.seniority_hint),
+    job.language && LANGUAGES[job.language],
+    job.salary_raw && `Salary ${job.salary_raw}`,
+    job.expires_at && `Expires ${day(job.expires_at)}`,
+  ].flatMap((text) => (text ? `${sentence(text)}.` : []))
 }
 
-/** Only what the sources say: most postings have no salary nor seniority. */
-function Facts({ job, now }: { job: Job; now: number }) {
-  const facts: [string, string | number | null][] = [
-    ['Region', job.region_hint],
-    ['Work mode', job.remote_modality && words(job.remote_modality)],
-    ['Seniority', job.seniority_hint && words(job.seniority_hint)],
-    ['Salary', job.salary_raw],
+function Figures({ job, now }: { job: Job; now: number }) {
+  const figures: [string, string | number | null][] = [
     ['Applicants', job.applications_count],
-    ['Posted', job.posted_at && `${day(job.posted_at)}, ${age(job.posted_at, now)} ago`],
-    ['Expires', job.expires_at && day(job.expires_at)],
+    ['Days posted', job.posted_at && daysSince(job.posted_at, now)],
+    ['Match', MATCH],
+    ['Chance of reply', '0%'],
   ]
   return (
-    <dl role="group" aria-label="Facts" className="mt-6 flex flex-wrap gap-x-10 gap-y-3">
-      {facts.map(
+    <dl
+      role="group"
+      aria-label="Facts"
+      className="mt-1.5 flex justify-between gap-3 border-y-2 border-ink py-1"
+    >
+      {figures.map(
         ([name, value]) =>
           value !== null && (
             <div key={name}>
-              <dt className="text-sm text-muted">{name}</dt>
-              <dd>{value}</dd>
+              <dt>{name}</dt>
+              <dd className="mt-px font-display text-[33px] leading-none font-extrabold">
+                {value}
+              </dd>
             </div>
           ),
       )}
     </dl>
   )
 }
+
+const Skills = ({ title, names }: { title: string; names: string[] }) => (
+  <div>
+    <p className="font-bold">
+      {title}: {names.length}
+    </p>
+    <p className="mt-0.5">{names.join(', ')}.</p>
+  </div>
+)
+
+/** The description as its source gives it, pinned to the sheet. */
+function Original({ job }: { job: Job }) {
+  const text = job.description_md
+  const about = [
+    job.posted_at && day(job.posted_at),
+    text && `${wordCount(text).toLocaleString('en')} words`,
+  ].filter(Boolean)
+  return (
+    <section
+      aria-label="Copy of original posting"
+      className="relative mt-5 mr-1 border-2 border-[#55584a] bg-white shadow-[4px_4px_0_#b4b59c,4px_4px_0_2px_#55584a]"
+    >
+      <span
+        aria-hidden="true"
+        className="absolute -top-2 left-[26px] h-1.5 w-10 -rotate-9 bg-line shadow-[inset_0_2px_0_#98a190,0_2px_0_#8f907a]"
+      />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b-2 border-[#55584a] px-5 pt-3 pb-2.5">
+        <h3 className="text-[26px]">Copy of original posting</h3>
+        {about.length > 0 && <p>{about.join(', ')}</p>}
+      </div>
+      <Description
+        text={text}
+        className="prose-paper max-w-[640px] px-5 pt-4 pb-6 text-[15px] leading-[1.7]"
+      />
+    </section>
+  )
+}
+
+/** What the user can do with the posting, always in sight. */
+function Actions({ job, applying }: { job: Job; applying: Applying }) {
+  const { mark, statusOf, dismiss } = useOutletContext<JobsContext>()
+  const dismissed = statusOf(job) === 'dismissed'
+  const [best] = listings(job)
+  return (
+    <div className="paper sticky bottom-0 border-t-2 border-ink bg-sheet px-[22px] pt-[5px] pb-2">
+      {applying.error && (
+        <p role="alert" className="pb-1 text-danger">
+          {messageOf(applying.error)}
+        </p>
+      )}
+      <div className="flex items-end gap-3.5">
+        <Press
+          className="w-[212px]"
+          disabled={job.application !== null || !applying.ready}
+          onClick={applying.apply}
+        >
+          {job.application ? 'Marked as applied' : 'Mark as applied'}
+        </Press>
+        {/* With an application it is in no list: there is nothing to dismiss it from. */}
+        {!job.application && (
+          <Press onClick={() => (dismissed ? mark(job, 'seen') : dismiss(job))}>
+            {dismissed ? 'Restore' : 'Dismiss'}
+          </Press>
+        )}
+        {best && <Listing {...best} className="mb-2.5 ml-auto text-right" />}
+      </div>
+    </div>
+  )
+}
+
+/** The listings but the best one, which is next to the buttons. */
+function OtherListings({ job }: { job: Job }) {
+  const [, ...others] = listings(job)
+  if (others.length === 0) return null
+  return (
+    <p className="mt-0.5 flex flex-wrap gap-x-4">
+      {others.map((listing) => (
+        <Listing key={listing.url} {...listing} />
+      ))}
+    </p>
+  )
+}
+
+/** Where it is listed, best source first; a source can list it twice. */
+const listings = (job: Job) =>
+  job.sightings.map(({ source, url }, index) => {
+    const before = job.sightings.slice(0, index).filter((other) => other.source === source)
+    const which = before.length > 0 ? ` (${before.length + 1})` : ''
+    return { url, name: `Open in ${sourceName(source)}${which}` }
+  })
+
+const Listing = ({ url, name, className = '' }: { url: string; name: string; className?: string }) => (
+  <a href={url} target="_blank" rel="noreferrer" className={`underline ${className}`}>
+    {name}
+  </a>
+)

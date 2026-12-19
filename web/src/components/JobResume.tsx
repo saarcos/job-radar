@@ -2,10 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { type Facts, type JobDetail, type Language, messageOf } from '../api/client'
-import { useFacts, useModel, useResume, useVersions } from '../api/queries'
+import { useFacts, useModel, useResume, useSpend, useVersions } from '../api/queries'
 import { isEmpty } from '../facts'
-import { LANGUAGES } from '../format'
+import { dollars, LANGUAGES } from '../format'
+import { SPENT_USD } from '../placeholders'
+import { SideSheet } from './Columns'
 import { MissingKey } from './MissingKey'
+import { Stamp } from './Stamp'
 
 /**
  * The resume adapted to the posting, in the language chosen: the one there is,
@@ -17,6 +20,7 @@ export function JobResume({ job }: { job: JobDetail }) {
   const versions = useVersions(job.id)
   const facts = useFacts()
   const model = useModel()
+  const spend = useSpend()
   const resume = useResume(job.id)
   const navigate = useNavigate()
 
@@ -27,6 +31,7 @@ export function JobResume({ job }: { job: JobDetail }) {
   const missing = facts.data && missingIn(facts.data)
   const noKey = model.data?.ready === false
   const error = versions.error ?? resume.error
+  const average = spend.data?.average_cost_usd
 
   function ask() {
     resume.mutate(
@@ -36,11 +41,18 @@ export function JobResume({ job }: { job: JobDetail }) {
   }
 
   return (
-    <section aria-label="Resume" className="mt-6 border-t border-hover pt-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <h3 className="font-semibold">Resume</h3>
+    <SideSheet aria-label="Draft">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-3xl leading-none whitespace-nowrap">
+          {ready && !current ? 'No draft' : 'Draft'}
+        </h2>
+        {current && (
+          <Stamp name="drafted" className="-mt-1.5 -mr-1.5 -mb-2 w-[148px] -rotate-4 bg-stamp" />
+        )}
+      </div>
+      <label className="mt-2.5 flex items-center justify-between gap-2">
+        Resume language
         <select
-          aria-label="Language"
           value={language}
           disabled={resume.isPending}
           onChange={(event) => {
@@ -48,7 +60,7 @@ export function JobResume({ job }: { job: JobDetail }) {
             // An error is about the language before.
             resume.reset()
           }}
-          className="rounded border border-muted/50 bg-transparent px-2 py-1.5"
+          className="h-9 w-[132px] min-w-0 border-2 border-[#55584a] bg-[#c9cab5] px-2"
         >
           {job.language === null && <option value="">Language of your facts</option>}
           {Object.entries(LANGUAGES).map(([value, name]) => (
@@ -57,60 +69,67 @@ export function JobResume({ job }: { job: JobDetail }) {
             </option>
           ))}
         </select>
-        {ready && current && (
-          <>
-            <Link
-              to={`/resume-versions/${current.id}`}
-              className="rounded bg-scope px-4 py-2 font-medium text-white hover:bg-scope-light"
-            >
-              Open resume
-            </Link>
-            <a
-              href={`/api/resume-versions/${current.id}.pdf`}
-              download
-              className="rounded border border-muted/50 px-4 py-2 font-medium hover:bg-pane"
-            >
-              Download PDF
-            </a>
-          </>
-        )}
-        {ready && !current && missing && (
-          <p>
-            {missing.text}{' '}
-            <Link to={missing.to} className="font-medium text-scope underline">
-              {missing.link}
-            </Link>
-          </p>
-        )}
-        {ready && !current && !missing && !noKey && (
-          <button
-            type="button"
-            disabled={resume.isPending}
-            onClick={ask}
-            className="rounded bg-scope px-4 py-2 font-medium text-white hover:bg-scope-light disabled:opacity-60"
-          >
-            {resume.isPending ? 'Writing' : 'Get resume'}
-          </button>
-        )}
-      </div>
+      </label>
+      {ready && current && (
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <Link to={`/resume-versions/${current.id}`} className={KEY}>
+            Open resume
+          </Link>
+          <a href={`/api/resume-versions/${current.id}.pdf`} download className={KEY}>
+            Download PDF
+          </a>
+        </div>
+      )}
+      {ready && !current && missing && (
+        <p className="mt-2.5">
+          {missing.text}{' '}
+          <Link to={missing.to} className="font-bold underline">
+            {missing.link}
+          </Link>
+        </p>
+      )}
       {ready && !current && !missing && noKey && (
-        <p className="mt-2">
+        <p className="mt-2.5">
           There is no key for the model that writes it. <MissingKey model={model.data!} />
         </p>
       )}
-      {resume.isPending && (
-        <p className="mt-2 text-sm text-muted">
-          A model is writing it: this can take a minute.
-        </p>
+      {ready && !current && !missing && !noKey && (
+        <button
+          type="button"
+          disabled={resume.isPending}
+          onClick={ask}
+          className={`mt-2.5 w-full ${KEY}`}
+        >
+          {resume.isPending ? 'Writing' : 'Disguise resume'}
+        </button>
       )}
+      {resume.isPending && <p className="mt-2">A model is writing it: this can take a minute.</p>}
       {error && (
         <p role="alert" className="mt-2 text-danger">
           {messageOf(error)}
         </p>
       )}
-    </section>
+      <dl className="mt-2.5 space-y-0.5">
+        <Line name="Sentences written by you" value="0" />
+        <Line name="Spent on this posting" value={dollars(SPENT_USD)} />
+      </dl>
+      <p className="mt-2 border-t-2 border-ink pt-2">
+        Your machine rewrites it so the other one will accept it.
+        {average &&
+          ` Each attempt is an API call on your own key: ${dollars(average)}, charged even if you are rejected.`}
+      </p>
+    </SideSheet>
   )
 }
+
+const KEY = 'metal flex min-h-[38px] items-center justify-center px-3 pb-0.5 text-center'
+
+const Line = ({ name, value }: { name: string; value: string }) => (
+  <div className="flex justify-between gap-3">
+    <dt>{name}</dt>
+    <dd className="font-bold">{value}</dd>
+  </div>
+)
 
 /** What a resume cannot do without, and where the user writes it. The API asks for the same. */
 function missingIn(facts: Facts): { text: string; link: string; to: string } | null {

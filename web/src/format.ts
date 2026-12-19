@@ -41,6 +41,14 @@ export function dollars(amount: string): string {
 export const versionName = ({ id, language, created_at }: ResumeVersion) =>
   `Version ${id}, ${LANGUAGES[language]}, ${day(created_at)}`
 
+/** The whole days since a date; none if it is ahead of `now`. */
+export const daysSince = (date: string, now: number): number =>
+  Math.max(0, Math.floor((now - Date.parse(date)) / 86_400_000))
+
+/** The words of a text in Markdown: its marks stand alone, and are not words. */
+export const wordCount = (markdown: string): number =>
+  markdown.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
+
 export const sourceName = (slug: string) => SOURCES[slug] ?? slug
 
 /**
