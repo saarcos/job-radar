@@ -19,6 +19,7 @@ import {
   getProfiles,
   getRuns,
   getSources,
+  getSpend,
   getVersion,
   getVersions,
   postResume,
@@ -80,6 +81,8 @@ export const useFacts = () => useQuery({ queryKey: FACTS, queryFn: getFacts })
 
 /** The model the app is set up to ask, and whether it can. */
 export const useModel = () => useQuery({ queryKey: ['model'], queryFn: getModel })
+
+export const useSpend = () => useQuery({ queryKey: ['spend'], queryFn: getSpend })
 
 /** Ask a model for a draft of the user's resume. It stores nothing. */
 export const useDraftFacts = (ask: () => Promise<FactsDraft>) => useMutation({ mutationFn: ask })

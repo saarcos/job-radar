@@ -61,7 +61,8 @@ language model chooses, reorders, rewrites and translates your facts, in the
 language you pick. It takes some 20 seconds, and on 2026-12-16 it cost about
 US$0.07 with Claude Opus 5.5. Asking again for the same posting and language
 returns the same resume at no cost: the posting then offers **Open resume**.
-Every call is recorded with its estimated cost in the table `llm_calls`.
+Every call is recorded with its estimated cost, and **Investment** shows what
+they add up to, next to how your applications are going.
 
 The resume opens on a screen of its own, next to the posting. Each text is shown
 over your original, with the bullets that were left out below, and what changed
@@ -164,6 +165,9 @@ curl -X PUT localhost:8000/api/applications/1 \
   -H "Content-Type: application/json" \
   -d '{"status": "interview", "resume_version_id": 3, "notes": "Call on Monday"}'
 curl localhost:8000/api/applications
+
+# What the model has cost so far, in all and by model. An estimate, in US$.
+curl localhost:8000/api/spend
 
 # Hide a posting, and list the hidden ones.
 curl -X PATCH localhost:8000/api/jobs/1 \

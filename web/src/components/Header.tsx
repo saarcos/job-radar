@@ -2,7 +2,12 @@ import { Link } from 'react-router'
 
 import { Radar } from './Radar'
 
-const PAGES = { Postings: '/', Applications: '/applications', Resume: '/resume' }
+const PAGES = {
+  Postings: '/',
+  Applications: '/applications',
+  Resume: '/resume',
+  Investment: '/investment',
+}
 
 type Props = {
   page: keyof typeof PAGES
