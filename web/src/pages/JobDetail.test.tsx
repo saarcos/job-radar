@@ -115,6 +115,45 @@ describe('reading a posting', () => {
     expect(copy.textContent).toBe('Copy of original postingThe source gives no description.')
   })
 
+  test('says which of the technologies it names are on file', async () => {
+    api.jobs = [
+      posting({
+        id: 1,
+        match: {
+          on_file: ['Docker', 'PostgreSQL'],
+          not_on_file: ['Go', 'gRPC', 'Kubernetes', 'Helm', 'Rust'],
+        },
+      }),
+    ]
+    renderScreen('/jobs/1')
+
+    const facts = within(await screen.findByRole('group', { name: 'Facts' }))
+    expect(facts.getByText('Match').nextSibling?.textContent).toBe('29%')
+    expect(screen.getByText('On your file: 2').nextSibling?.textContent).toBe('Docker, PostgreSQL.')
+    expect(screen.getByText('Not on file: 5').nextSibling?.textContent).toBe(
+      'Go, gRPC, Kubernetes, Helm, Rust.',
+    )
+  })
+
+  test('with none of them on file, matches nothing', async () => {
+    api.jobs = [posting({ id: 1, match: { on_file: [], not_on_file: ['HTML'] } })]
+    renderScreen('/jobs/1')
+
+    const facts = within(await screen.findByRole('group', { name: 'Facts' }))
+    expect(facts.getByText('Match').nextSibling?.textContent).toBe('0%')
+    expect(screen.getByText('On your file: 0').nextSibling).toBeNull()
+  })
+
+  test('leaves out the match if there is nothing to compare', async () => {
+    api.jobs = [posting({ id: 1, match: null })]
+    renderScreen('/jobs/1')
+
+    const facts = within(await screen.findByRole('group', { name: 'Facts' }))
+    expect(facts.getByText('Chance of reply')).toBeDefined()
+    expect(facts.queryByText('Match')).toBeNull()
+    expect(screen.queryByText(/on file|on your file/i)).toBeNull()
+  })
+
   test('does not say twice that it is remote', async () => {
     api.jobs = [posting({ id: 1, remote_modality: 'fully_remote', region_hint: 'Remote' })]
     renderScreen('/jobs/1')
@@ -374,7 +413,7 @@ describe('the resume for a posting', () => {
     const { user, currentAddress } = renderScreen('/jobs/1')
 
     expect(await screen.findByRole('combobox', { name: 'Resume language' })).toHaveProperty('value', 'es')
-    await user.click(await button('Disguise resume'))
+    await user.click(await button('Adapt resume'))
 
     await waitFor(() => expect(currentAddress()).toBe('/resume-versions/7'))
     expect(resumeRequests()).toEqual([{ language: 'es', regenerate: false }])
@@ -387,7 +426,7 @@ describe('the resume for a posting', () => {
     expect((await open()).getAttribute('href')).toBe('/resume-versions/7')
     const pdf = screen.getByRole<HTMLAnchorElement>('link', { name: 'Download PDF' })
     expect(pdf.getAttribute('href')).toBe('/api/resume-versions/7.pdf')
-    expect(screen.queryByRole('button', { name: 'Disguise resume' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adapt resume' })).toBeNull()
     expect(resumeRequests()).toEqual([])
   })
 
@@ -404,6 +443,33 @@ describe('the resume for a posting', () => {
       'Each attempt is an API call on your own key: US$0.07, charged even if you are rejected.'
     if (there) expect(await screen.findByText(cost, { exact: false })).toBeDefined()
     else expect(screen.queryByText(/Each attempt/)).toBeNull()
+  })
+
+  test.each([
+    { spent: '0.208744', says: 'US$0.21' },
+    { spent: '0', says: 'US$0.00' },
+    { spent: null, says: undefined },
+  ])('says what the posting has cost, if it is known: $spent', async ({ spent, says }) => {
+    api.jobs = [posting({ id: 1, spent_usd: spent })]
+    renderScreen('/jobs/1')
+
+    await screen.findByText('Sentences written by you')
+    expect(screen.queryByText('Spent on this posting')?.nextSibling?.textContent).toBe(says)
+  })
+
+  test('is paid for also when it fails', async () => {
+    api.resume = () => {
+      api.jobs = [posting({ id: 1, spent_usd: '0.07' })]
+      return { status: 502, body: { detail: 'the model did not finish' } }
+    }
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Adapt resume'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('The model did not finish')
+    expect(screen.getByText('Spent on this posting').nextSibling?.textContent).toBe('US$0.07')
+    // The average of an attempt changes with it.
+    expect(api.requests.filter((request) => request === 'GET /api/spend')).toHaveLength(2)
   })
 
   test('has nothing written by the user', async () => {
@@ -434,7 +500,7 @@ describe('the resume for a posting', () => {
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Resume language' }), 'es')
 
     expect(screen.queryByRole('link', { name: 'Open resume' })).toBeNull()
-    await user.click(await button('Disguise resume'))
+    await user.click(await button('Adapt resume'))
     await waitFor(() => expect(resumeRequests()).toEqual([{ language: 'es', regenerate: false }]))
   })
 
@@ -452,7 +518,7 @@ describe('the resume for a posting', () => {
     api.jobs = [posting({ id: 1, title: 'First', language: null })]
     const { user } = renderScreen('/jobs/1')
 
-    await user.click(await button('Disguise resume'))
+    await user.click(await button('Adapt resume'))
 
     await waitFor(() => expect(resumeRequests()).toEqual([{ language: null, regenerate: false }]))
   })
@@ -465,7 +531,7 @@ describe('the resume for a posting', () => {
       })
     const { user, currentAddress } = renderScreen('/jobs/1')
 
-    await user.click(await button('Disguise resume'))
+    await user.click(await button('Adapt resume'))
 
     expect(await screen.findByText(/can take a minute/)).toBeDefined()
     expect((await button('Writing')).hasAttribute('disabled')).toBe(true)
@@ -480,7 +546,7 @@ describe('the resume for a posting', () => {
     })
     const { user } = renderScreen('/jobs/1')
 
-    await user.click(await button('Disguise resume'))
+    await user.click(await button('Adapt resume'))
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Set ANTHROPIC_API_KEY in .env and restart',
@@ -509,14 +575,14 @@ describe('the resume for a posting', () => {
     const there = await screen.findByRole('link', { name: link })
     expect(there.getAttribute('href')).toBe(to)
     expect(there.parentElement?.textContent).toBe(`${says} ${link}`)
-    expect(screen.queryByRole('button', { name: 'Disguise resume' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adapt resume' })).toBeNull()
   })
 
   test('needs only a project, without a job', async () => {
     api.facts = { ...noFacts(), profile: aboutUser(), projects: [project(1)] }
     renderScreen('/jobs/1')
 
-    expect(await button('Disguise resume')).toBeDefined()
+    expect(await button('Adapt resume')).toBeDefined()
   })
 
   test('for whoever skipped the welcome, leads back to it', async () => {
@@ -528,7 +594,7 @@ describe('the resume for a posting', () => {
     const link = await screen.findByRole('link', { name: 'Create your resume' })
 
     expect(link.getAttribute('href')).toBe('/welcome')
-    expect(screen.queryByRole('button', { name: 'Disguise resume' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adapt resume' })).toBeNull()
   })
 
   test('without the key of the model says how to set it, but opens one that is there', async () => {
@@ -537,7 +603,7 @@ describe('the resume for a posting', () => {
     const { user } = renderScreen('/jobs/1')
 
     expect(await screen.findByText(/ANTHROPIC_API_KEY/)).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Disguise resume' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adapt resume' })).toBeNull()
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Resume language' }), 'es')
 
     expect(await open()).toBeDefined()

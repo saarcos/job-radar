@@ -253,20 +253,20 @@ cost but is not a generation, and one with no known price is counted apart: then
 there is no average. No migration. Checked on 2026-12-19 in the browser, on a
 copy of the dev database and with no model key.
 
-**B24 · Redesign — on trial, only in Postings.** Design G: a night office where one
-machine writes the application and another rejects it. The root of `Jobs.tsx`
-carries `data-theme="relay"`, which gives the tokens of `index.css` other values,
-so shared components follow it and the other screens look the same as before. The
-API was not touched: `web/src/placeholders.ts` has the figures it does not send.
-B24 in `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-19 in the
-browser, on a copy of the dev database and with no model key.
+**B24 · Redesign — Postings is done, the other screens are not.** Design G: a night
+office where one machine writes the application and another rejects it. The root of
+`Jobs.tsx` carries `data-theme="relay"`, which gives the tokens of `index.css`
+other values, so shared components follow it and the other screens look the same as
+before. `GET /api/jobs/{id}` also sends the match (the technologies the posting
+names, on file or not) and what the posting has cost. No migration. B24 in
+`IMPLEMENTATION.md` has what was decided. Checked on 2026-12-19 in the browser, on
+a copy of the dev database and with no model key.
 
 ## Next
 
-**Decide on the trial of B24.** If it stays: real figures instead of
-`placeholders.ts`, and the other screens in the same tone. `Investment` already has
-a design, described under B24 in `IMPLEMENTATION.md`. If not, the branch is
-discarded. Then B21 (README with screenshots).
+**B24, the other screens**, in the same tone, after using the app from end to end to
+decide the design of each one. `Investment` already has one, described under B24 in
+`IMPLEMENTATION.md`. Then B21 (README with screenshots).
 
 ## Pending
 
@@ -397,14 +397,15 @@ Decisions deferred to later blocks, and things worth knowing before them:
   shows as `new`, so the user could apply twice. By 2026-12-18 it had happened
   twice, both in one sync (two postings of WiTi), to none with an application.
   `SyncSummary.orphans_closed` counts how often it happens.
-- **`placeholders.ts` cannot reach `main`.** Match, On your file, Not on file and
-  Spent on this posting are the same in every posting, so they are not true. The
-  spend can come from `llm_calls`, which stores the posting of each call; a match
-  has to be defined first.
-- **The look of the other screens.** It waits for the trial of B24. Until then, new
-  screens reuse the styles there are, and not the `relay` theme.
-- **If the `relay` theme stays**, its values go up to `@theme`, and the `relay:`
-  variant, used only in `Header` and `Radar`, goes away with the logo it hides.
+- **What the match does not see.** Only technologies that are in
+  `tech_vocabulary.toml` or in the user's stacks, and not which ones are required.
+  On 2026-12-19, 921 of 1193 open postings had one, with a median of 40%. A word
+  taken for a technology by mistake goes in its `not_in`, with one line.
+- **The match is not in the list.** To work it out for all the open postings takes
+  over a second, on each load. It would have to be stored, and change with the facts.
+- **Once every screen is in the `relay` theme**, its values go up to `@theme`, and
+  the `relay:` variant, used only in `Header` and `Radar`, goes away with the logo
+  it hides.
 - **Postings is made for 1280 px and up.** Its three columns do not stack on a
   narrower window (decided in B24: mobile does not matter).
 - **The names of the levels** of the customer card of B24 are not written. With a

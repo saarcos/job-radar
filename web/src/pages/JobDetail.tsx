@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useOutletContext, useParams } from 'react-router'
 
-import { type JobDetail as Job, messageOf, sentence } from '../api/client'
+import { type JobDetail as Job, type Match, messageOf, sentence } from '../api/client'
 import { useJob } from '../api/queries'
 import { type Applying, useApplying } from '../applying'
 import { Columns } from '../components/Columns'
@@ -11,7 +11,6 @@ import { JobResume } from '../components/JobResume'
 import { Press } from '../components/Press'
 import { Stamp } from '../components/Stamp'
 import { day, daysSince, LANGUAGES, sourceName, wordCount, words } from '../format'
-import { MATCH, NOT_ON_FILE, ON_FILE } from '../placeholders'
 import type { JobsContext } from './Jobs'
 
 export function NoJobOpen() {
@@ -97,10 +96,12 @@ function OpenJob({ job, now }: { job: Job; now: number }) {
             </p>
           )}
           <Figures job={job} now={now} />
-          <div className="mt-2.5 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6">
-            <Skills title="On your file" names={ON_FILE} />
-            <Skills title="Not on file" names={NOT_ON_FILE} />
-          </div>
+          {job.match && (
+            <div className="mt-2.5 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6">
+              <Technologies title="On your file" names={job.match.on_file} />
+              <Technologies title="Not on file" names={job.match.not_on_file} />
+            </div>
+          )}
           <Original job={job} />
           {!job.application && (
             <p className="mt-5 text-center">Both options are recorded the same way.</p>
@@ -130,7 +131,7 @@ function Figures({ job, now }: { job: Job; now: number }) {
   const figures: [string, string | number | null][] = [
     ['Applicants', job.applications_count],
     ['Days posted', job.posted_at && daysSince(job.posted_at, now)],
-    ['Match', MATCH],
+    ['Match', job.match && `${percentage(job.match)}%`],
     ['Chance of reply', '0%'],
   ]
   return (
@@ -154,12 +155,16 @@ function Figures({ job, now }: { job: Job; now: number }) {
   )
 }
 
-const Skills = ({ title, names }: { title: string; names: string[] }) => (
+/** Of the technologies the posting names, how many are on file. */
+const percentage = ({ on_file, not_on_file }: Match): number =>
+  Math.round((100 * on_file.length) / (on_file.length + not_on_file.length))
+
+const Technologies = ({ title, names }: { title: string; names: string[] }) => (
   <div>
     <p className="font-bold">
       {title}: {names.length}
     </p>
-    <p className="mt-0.5">{names.join(', ')}.</p>
+    {names.length > 0 && <p className="mt-0.5">{names.join(', ')}.</p>}
   </div>
 )
 

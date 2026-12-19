@@ -33,11 +33,12 @@
 }
 
 /* The relay: an office at night where one machine applies and another rejects.
-   On trial in Postings, whose root has data-theme="relay".
+   So far only Postings is in it: its root has data-theme="relay".
 
    It is this same theme with other values, so the components that other screens
    share follow it by themselves. relay: is for what is not a value, as dark:
-   would be. If it stays, the values go up to @theme and relay: goes away. */
+   would be. Once every screen is in it, the values go up to @theme and relay:
+   goes away. */
 @custom-variant relay (&:where([data-theme='relay'], [data-theme='relay'] *));
 
 @layer base {

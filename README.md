@@ -56,13 +56,17 @@ Press **Check sources** to fetch the postings. Your resume is under **Resume**,
 where you can change it whenever you want. **Download PDF** there gives it to you
 on A4, with all of it, in the language you wrote it in.
 
-Open a posting and press **Disguise resume** to have that resume adapted to it: a
+Open a posting and press **Adapt resume** to have that resume adapted to it: a
 language model chooses, reorders, rewrites and translates your facts, in the
 language you pick. It takes some 20 seconds, and on 2026-12-16 it cost about
 US$0.07 with Claude Opus 5.5. Asking again for the same posting and language
 returns the same resume at no cost: the posting then offers **Open resume**.
 Every call is recorded with its estimated cost, and **Investment** shows what
 they add up to, next to how your applications are going.
+
+**Match** compares the technologies that the posting names with those in your
+resume, with no model. It does not read years nor spoken languages, and does not
+tell what is required from what is a plus.
 
 The resume opens on a screen of its own, next to the posting. Each text is shown
 over your original, with the bullets that were left out below, and what changed

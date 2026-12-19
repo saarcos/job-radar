@@ -120,14 +120,15 @@ export function useEditVersion(id: number) {
   })
 }
 
-/** Get the resume for a posting, which may ask a model. Its versions are read again. */
-export function useResume(jobId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: ResumeIn) => postResume(jobId, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['resume-versions', jobId] }),
-  })
-}
+/**
+ * Get the resume for a posting, which may ask a model. Its versions are read
+ * again, and what was spent: a call that fails is paid for too.
+ */
+export const useResume = (jobId: number) =>
+  useSave(
+    (body: ResumeIn) => postResume(jobId, body),
+    [['resume-versions', jobId], ['job', jobId], ['spend']],
+  )
 
 export const useApplications = () =>
   useQuery({ queryKey: ['applications'], queryFn: getApplications })

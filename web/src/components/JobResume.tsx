@@ -5,7 +5,6 @@ import { type Facts, type JobDetail, type Language, messageOf } from '../api/cli
 import { useFacts, useModel, useResume, useSpend, useVersions } from '../api/queries'
 import { isEmpty } from '../facts'
 import { dollars, LANGUAGES } from '../format'
-import { SPENT_USD } from '../placeholders'
 import { SideSheet } from './Columns'
 import { MissingKey } from './MissingKey'
 import { Stamp } from './Stamp'
@@ -100,7 +99,7 @@ export function JobResume({ job }: { job: JobDetail }) {
           onClick={ask}
           className={`mt-2.5 w-full ${KEY}`}
         >
-          {resume.isPending ? 'Writing' : 'Disguise resume'}
+          {resume.isPending ? 'Writing' : 'Adapt resume'}
         </button>
       )}
       {resume.isPending && <p className="mt-2">A model is writing it: this can take a minute.</p>}
@@ -111,7 +110,9 @@ export function JobResume({ job }: { job: JobDetail }) {
       )}
       <dl className="mt-2.5 space-y-0.5">
         <Line name="Sentences written by you" value="0" />
-        <Line name="Spent on this posting" value={dollars(SPENT_USD)} />
+        {job.spent_usd !== null && (
+          <Line name="Spent on this posting" value={dollars(job.spent_usd)} />
+        )}
       </dl>
       <p className="mt-2 border-t-2 border-ink pt-2">
         Your machine rewrites it so the other one will accept it.
