@@ -82,6 +82,14 @@ const marked = (values: string[]) => values.toSorted()
 
 const anyAsNull = (values: string[]) => (values.length === 0 ? null : values)
 
+/** Whether a profile filters no more than a new one. Its days do not count: every one has them. */
+export function isNeutral(profile: SearchProfile): boolean {
+  const fresh = searchDraft(null)
+  const { name, max_age_days, is_default } = fresh
+  const draft = { ...searchDraft(profile), name, max_age_days, is_default }
+  return JSON.stringify(searchBody(draft)) === JSON.stringify(searchBody(fresh))
+}
+
 /**
  * The options, and what is stored and is none of them, as it is: the API may
  * have stored it, and it filters. Out of sight, it would go on doing so.

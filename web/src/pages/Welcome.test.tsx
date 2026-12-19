@@ -8,6 +8,8 @@ import {
   importedJob,
   importedProject,
   noFacts,
+  posting,
+  profile,
   project,
   refusal,
   skills,
@@ -33,16 +35,17 @@ const step = () => screen.getByRole('heading', { level: 2 }).textContent
 const welcome = () => screen.findByRole('heading', { level: 2, name: 'Start with your resume' })
 const postings = () => screen.getByRole('link', { name: 'Postings' })
 
-/** The review of something a model read. */
+/** The review of something a model read, on its own: what comes after it is not here. */
 function review(draft: Partial<FactsDraft> = {}) {
   const start: FactsDraft = { facts: importedFacts(), doubts: [], ...draft }
+  const onSaved = vi.fn()
   const { user, ...screen } = renderScreen('/review', [
-    { path: '/review', element: <Review start={start} /> },
+    { path: '/review', element: <Review start={start} onSaved={onSaved} /> },
   ])
   const next = async (times = 1) => {
     for (let i = 0; i < times; i++) await user.click(button('Next'))
   }
-  return { user, next, ...screen }
+  return { user, next, onSaved, ...screen }
 }
 
 describe('a user without a resume', () => {
@@ -350,7 +353,9 @@ describe('a resume written by hand', () => {
         },
       },
     ])
+    await waitFor(() => expect(step()).toBe('What are you looking for?'))
     // Nothing is left to save, so it does not ask.
+    await user.click(postings())
     expect(currentAddress()).toBe('/')
   })
 
@@ -484,14 +489,14 @@ describe('a resume that was imported', () => {
   })
 
   test('can be saved with a mark: the user knows better', async () => {
-    const { user, next, currentAddress } = review({
+    const { user, next, onSaved } = review({
       doubts: [{ text: 'Acme', message: 'Acme: not in the PDF.' }],
     })
 
     await next(5)
     await user.click(button('Save my resume'))
 
-    expect(currentAddress()).toBe('/')
+    expect(onSaved).toHaveBeenCalledOnce()
   })
 
   test('is asked about before leaving, although nothing was changed', async () => {
@@ -576,7 +581,7 @@ describe('when it cannot be saved', () => {
   })
 
   test('it says why, and keeps everything', async () => {
-    const { user, next, currentAddress } = review()
+    const { user, next, onSaved } = review()
     const detail = 'you already have a resume: edit it instead'
     api.beforeSaving = () => ({ status: 409, body: { detail } })
     await next(5)
@@ -585,9 +590,175 @@ describe('when it cannot be saved', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Not saved. You already have a resume: edit it instead',
     )
-    expect(currentAddress()).toBe('/review')
+    expect(onSaved).not.toHaveBeenCalled()
     api.beforeSaving = () => {}
     await user.click(button('Save my resume'))
+    expect(onSaved).toHaveBeenCalledOnce()
+  })
+})
+
+describe('what they are looking for', () => {
+  /** Through the welcome until the resume is stored, as a model read it. */
+  async function saveResume() {
+    const { user, ...screens } = renderScreen('/welcome')
+    await user.click(button('Tell it in your own words'))
+    await user.type(field('What you have done'), 'Billing at Acme.')
+    await user.click(button('Write my resume'))
+    await waitFor(() => expect(step()).toBe('Profile'))
+    for (let i = 0; i < 5; i++) await user.click(button('Next'))
+    await user.click(button('Save my resume'))
+    return { user, ...screens }
+  }
+  const asked = () => screen.findByRole('heading', { level: 2, name: 'What are you looking for?' })
+  const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
+  const country = () => screen.getByRole('combobox', { name: /^Country/ })
+  const chosen = () =>
+    screen.getByRole<HTMLSelectElement>('combobox', { name: 'Profile' }).selectedOptions[0]?.text
+  const sent = () => api.saves.map(({ request }) => request)
+  const CONFIRM = 'POST /api/facts/import/confirm'
+  const CREATE = 'POST /api/search-profiles'
+
+  beforeEach(() => {
+    api.jobs = [posting({ id: 1, title: 'One' }), posting({ id: 2, title: 'Two' })]
+    api.shownBy = { 2: [1] }
+  })
+
+  test('is asked once the resume is stored, and is what the list opens with', async () => {
+    const { user, currentAddress } = await saveResume()
+    await asked()
+    expect(sent()).toContain(CONFIRM)
+    expect(field('Name').value).toBe('My search')
+
+    await user.type(field(/^Words to look for/), 'python, backend')
+    await user.click(box('Junior'))
+    await user.selectOptions(country(), 'Peru')
+    await user.click(box('Latin America'))
+    await user.click(box('English'))
+    await user.click(button('Save'))
+
+    await waitFor(() => expect(currentAddress()).toBe('/'))
+    expect(api.saves.at(-1)).toEqual({
+      request: CREATE,
+      body: {
+        name: 'My search',
+        include_keywords: ['python', 'backend'],
+        exclude_keywords: [],
+        exclude_seniority: [],
+        seniority_levels: ['junior'],
+        languages: ['en'],
+        max_age_days: 60,
+        source_slugs: null,
+        country: 'PE',
+        regions: ['latam'],
+        is_default: true,
+      },
+    })
+    await waitFor(() => expect(chosen()).toBe('My search'))
+    expect(await screen.findByRole('link', { name: /One/ })).toBeDefined()
+    expect(screen.queryByRole('link', { name: /Two/ })).toBeNull()
+    // The one that shows everything is still there.
+    expect(api.profiles.map(({ name, is_default }) => [name, is_default])).toEqual([
+      ['All postings', false],
+      ['My search', true],
+    ])
+  })
+
+  test('starts at the new step, for whoever uses a keyboard or a screen reader', async () => {
+    await saveResume()
+
+    expect(document.activeElement).toBe(await asked())
+  })
+
+  test('is only the essential: the rest is in the profile, next to the list', async () => {
+    await saveResume()
+    await asked()
+
+    expect(screen.queryByRole('group', { name: 'Sources' })).toBeNull()
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /^Open Job Radar/ })).toBeNull()
+  })
+
+  test('can be skipped, and nothing is stored', async () => {
+    const { user, currentAddress } = await saveResume()
+    await asked()
+
+    await user.click(screen.getByRole('link', { name: 'Skip for now' }))
+
     expect(currentAddress()).toBe('/')
+    expect(sent()).not.toContain(CREATE)
+    expect(api.profiles).toEqual([profile(1, 'All postings', true)])
+  })
+
+  test('asks before leaving only once something is written', async () => {
+    const { user, currentAddress } = await saveResume()
+    await asked()
+    await user.click(box('Junior'))
+
+    await user.click(screen.getByRole('link', { name: 'Skip for now' }))
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    await user.click(button('Keep editing'))
+    await user.click(box('Junior'))
+    await user.click(screen.getByRole('link', { name: 'Skip for now' }))
+
+    expect(currentAddress()).toBe('/')
+  })
+
+  test.each([
+    [
+      'in a profile of their own',
+      [profile(1, 'All'), profile(2, 'Mine', true, { regions: ['latam'] })],
+    ],
+    [
+      'in one that is not the default',
+      [profile(1, 'All', true), profile(2, 'Mine', false, { country: 'PE' })],
+    ],
+    ['in the one there was', [profile(1, 'All postings', true, { include_keywords: ['go'] })]],
+  ])('is not asked again to who said it: %s', async (_, profiles) => {
+    api.profiles = profiles
+    const { currentAddress } = await saveResume()
+
+    await waitFor(() => expect(currentAddress()).toBe('/'))
+    expect(sent().at(-1)).toBe(CONFIRM)
+    // Leaving the review does not ask: everything in it is stored.
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  test('is asked to who only changed the days or the name', async () => {
+    api.profiles = [profile(1, 'Everything', true, { max_age_days: 30, languages: [] })]
+    await saveResume()
+
+    expect(await asked()).toBeDefined()
+  })
+
+  test('is not asked if the profiles cannot be read', async () => {
+    const answer = fetch
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      input === '/api/search-profiles'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : answer(input, init),
+    )
+    const { currentAddress } = await saveResume()
+
+    await waitFor(() => expect(currentAddress()).toBe('/'))
+    expect(sent().at(-1)).toBe(CONFIRM)
+  })
+
+  test('stays on screen if it cannot be stored, with the resume already stored', async () => {
+    const { user, currentAddress } = await saveResume()
+    await asked()
+    await user.type(field(/^Words to look for/), 'python')
+    api.beforeSaving = () => ({ status: 500, body: {} })
+
+    await user.click(button('Save'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Not saved. The API answered 500')
+    expect(field(/^Words to look for/).value).toBe('python')
+    expect(api.facts.profile).not.toBeNull()
+    api.beforeSaving = () => {}
+    await user.click(button('Save'))
+
+    await waitFor(() => expect(currentAddress()).toBe('/'))
+    expect(sent().filter((request) => request === CONFIRM)).toHaveLength(1)
+    expect(api.profiles).toHaveLength(2)
   })
 })

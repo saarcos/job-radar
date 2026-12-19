@@ -1,32 +1,45 @@
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 
 import type { FactsDraft } from '../api/client'
-import { useFacts, useModel } from '../api/queries'
+import { useFacts, useModel, useProfiles } from '../api/queries'
 import { LeaveQuestion } from '../components/form/DraftForm'
 import { Header } from '../components/Header'
 import { MissingKey } from '../components/MissingKey'
-import { isEmpty } from '../facts'
+import { isNeutral } from '../components/search/SearchFields'
+import { formAt, isEmpty } from '../facts'
 import { FromPdf } from './welcome/FromPdf'
 import { FromText } from './welcome/FromText'
 import { Review } from './welcome/Review'
+import { Search } from './welcome/Search'
 import { StepTitle } from './welcome/StepTitle'
 
 type Step =
-  | { name: 'choose' | 'pdf' | 'text' }
+  | { name: 'choose' | 'pdf' | 'text' | 'search' }
   /** With what a model read; null to write it by hand. */
   | { name: 'review'; start: FactsDraft | null }
 
-/** Where a user without a resume starts: how to write the first one, and its review. */
+/**
+ * Where a user without a resume starts: how to write the first one, its review
+ * and, with it stored, what they are looking for.
+ */
 export function Welcome() {
   const { data: facts } = useFacts()
+  const { data: profiles } = useProfiles()
+  const navigate = useNavigate()
+  const form = formAt(useLocation())
   const [step, setStep] = useState<Step>({ name: 'choose' })
   // Here, so that looking at the other ways does not lose it.
   const [text, setText] = useState('')
 
-  if (step.name === 'review') return <Review start={step.start} />
+  // As the same form, so that leaving what was just stored does not ask.
+  const leave = () => navigate('/', { state: { form } })
+  // Not to who said it before: it would add another profile.
+  const afterResume = () => (profiles?.every(isNeutral) ? setStep({ name: 'search' }) : leave())
+
+  if (step.name === 'review') return <Review start={step.start} onSaved={afterResume} />
   // As after saving and going back: there is one already, and it is changed there.
-  if (facts && !isEmpty(facts)) return <Navigate to="/resume" replace />
+  if (step.name !== 'search' && facts && !isEmpty(facts)) return <Navigate to="/resume" replace />
 
   const back = () => setStep({ name: 'choose' })
   const review = (start: FactsDraft | null) => setStep({ name: 'review', start })
@@ -45,6 +58,7 @@ export function Welcome() {
           {step.name === 'text' && (
             <FromText text={text} onChange={setText} onDraft={review} onBack={back} />
           )}
+          {step.name === 'search' && <Search onSaved={leave} />}
         </div>
       </main>
     </div>
