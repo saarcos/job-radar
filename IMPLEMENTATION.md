@@ -454,12 +454,15 @@ class JobData:
 
 class JobSource(Protocol):
     slug: str
+    site: str
 
     def fetch(self) -> list[RawJob]: ...
     def to_job(self, raw: RawJob) -> JobData: ...
 ```
 
 Cada adaptador extrae su propio `external_id` y mapea su propio payload. La persistencia nunca conoce la forma de ninguna fuente. Campo que la fuente no da → `None`, **nunca un valor por defecto inventado**: un `None` honesto es información, un `"worldwide"` inventado es una mentira que después el LLM se cree. Un valor **derivado** tampoco se persiste como si fuera de la fuente (§0.20).
+
+**El link de una oferta es el que da su fuente, y tiene que empezar con su `site`** (`https://www.getonbrd.com/`, `https://weworkremotely.com/`). Si uno no empieza así, falla la corrida de esa fuente: no guarda ni cierra nada, y el error se ve en la pantalla. Lo revisa el sync y no cada adaptador, para que una fuente nueva no pueda olvidarlo. Es el único link de una oferta en el que se puede hacer clic: los de la descripción se muestran como texto.
 
 ### 4.2 `ports/llm.py`
 

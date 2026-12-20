@@ -91,11 +91,11 @@ def test_external_id_is_the_slug_as_text(source, response):
 
 
 @pytest.mark.parametrize("company", ALL_COMPANIES)
-def test_url_comes_from_links(company, item, raw):
+def test_url_comes_from_links(company, source, item, raw):
     url = raw(company).url
 
     assert url == item(company)["links"]["public_url"]
-    assert url.startswith("https://")
+    assert url.startswith(source.site)
 
 
 @pytest.mark.parametrize("company", ALL_COMPANIES)
