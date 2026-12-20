@@ -6,8 +6,11 @@ export function Description({ text, className = '' }: { text: string | null; cla
   return (
     <div className={`prose max-w-[70ch] prose-headings:text-lg prose-headings:text-ink ${className}`}>
       {/* HTML in the text is shown as text, and no image is fetched from
-          wherever the posting says. */}
-      <Markdown disallowedElements={['img']}>{text}</Markdown>
+          wherever the posting says. Nor is a link one to click: the way to a
+          posting is the link of its source. */}
+      <Markdown disallowedElements={['img', 'a']} unwrapDisallowed>
+        {text}
+      </Markdown>
     </div>
   )
 }

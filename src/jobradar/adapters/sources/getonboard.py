@@ -61,6 +61,7 @@ _REGION_IDS: dict[str, Region] = {
 
 class GetOnBoardSource:
     slug = "getonboard"
+    site = "https://www.getonbrd.com/"
     DEFAULT_CATEGORIES = ("programming", "sysadmin-devops-qa", "machine-learning-ai")
 
     def __init__(self, categories: Sequence[str] = DEFAULT_CATEGORIES) -> None:

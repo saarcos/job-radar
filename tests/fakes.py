@@ -9,8 +9,9 @@ from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 class FakeSource:
     """A JobSource that lists the postings it was given, or fails.
 
-    Each posting comes with the external id the source would give it. Build a
-    new FakeSource for each sync to change what the source lists.
+    Each posting comes with the external id the source would give it, and its
+    link has to be on https://<slug>.example. Build a new FakeSource for each
+    sync to change what the source lists.
     """
 
     def __init__(
@@ -20,6 +21,7 @@ class FakeSource:
         error: Exception | None = None,
     ) -> None:
         self.slug = slug
+        self.site = f"https://{slug}.example/"
         self._postings = list(postings)
         self._error = error
 
