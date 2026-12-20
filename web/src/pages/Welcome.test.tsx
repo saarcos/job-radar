@@ -12,7 +12,9 @@ import {
   profile,
   project,
   refusal,
+  run,
   skills,
+  suggestions,
 } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 import { Review } from './welcome/Review'
@@ -615,6 +617,7 @@ describe('what they are looking for', () => {
   const chosen = () =>
     screen.getByRole<HTMLSelectElement>('combobox', { name: 'Profile' }).selectedOptions[0]?.text
   const sent = () => api.saves.map(({ request }) => request)
+  const pressed = (name: string) => button(name).getAttribute('aria-pressed')
   const CONFIRM = 'POST /api/facts/import/confirm'
   const CREATE = 'POST /api/search-profiles'
 
@@ -624,12 +627,27 @@ describe('what they are looking for', () => {
   })
 
   test('is asked once the resume is stored, and is what the list opens with', async () => {
+    api.suggestions = () => ({
+      body: suggestions({
+        titles: ['Billing developer'],
+        roles: [
+          { name: 'Backend', marked: true, words: ['backend', 'back-end'] },
+          { name: 'QA', marked: false, words: ['QA', 'tester'] },
+        ],
+        technologies: ['Python'],
+      }),
+    })
     const { user, currentAddress } = await saveResume()
     await asked()
     expect(sent()).toContain(CONFIRM)
     expect(field('Name').value).toBe('My search')
+    // What the resume says comes marked; technologies let in too much.
+    expect(pressed('Billing developer')).toBe('true')
+    expect(pressed('Backend, 2 spellings')).toBe('true')
+    expect(pressed('QA, 2 spellings')).toBe('false')
+    expect(pressed('Python')).toBe('false')
 
-    await user.type(field(/^Words to look for/), 'python, backend')
+    await user.click(button('Python'))
     await user.click(box('Junior'))
     await user.selectOptions(country(), 'Peru')
     await user.click(box('Latin America'))
@@ -641,7 +659,7 @@ describe('what they are looking for', () => {
       request: CREATE,
       body: {
         name: 'My search',
-        include_keywords: ['python', 'backend'],
+        include_keywords: ['Billing developer', 'Python', 'back-end', 'backend'],
         exclude_keywords: [],
         exclude_seniority: [],
         seniority_levels: ['junior'],
@@ -746,13 +764,13 @@ describe('what they are looking for', () => {
   test('stays on screen if it cannot be stored, with the resume already stored', async () => {
     const { user, currentAddress } = await saveResume()
     await asked()
-    await user.type(field(/^Words to look for/), 'python')
+    await user.type(field('Any other word'), 'python{Enter}')
     api.beforeSaving = () => ({ status: 500, body: {} })
 
     await user.click(button('Save'))
 
     expect((await screen.findByRole('alert')).textContent).toBe('Not saved. The API answered 500')
-    expect(field(/^Words to look for/).value).toBe('python')
+    expect(screen.getByRole('button', { name: 'Remove python' })).toBeDefined()
     expect(api.facts.profile).not.toBeNull()
     api.beforeSaving = () => {}
     await user.click(button('Save'))
@@ -760,5 +778,76 @@ describe('what they are looking for', () => {
     await waitFor(() => expect(currentAddress()).toBe('/'))
     expect(sent().filter((request) => request === CONFIRM)).toHaveLength(1)
     expect(api.profiles).toHaveLength(2)
+  })
+})
+
+describe('the postings', () => {
+  /** What the count says, once it says it: its number is apart, larger. */
+  const counted = (text: string) =>
+    waitFor(() => expect(screen.getByTestId('count').textContent).toBe(text))
+  const SYNC = 'POST /api/sync'
+  const synced = () => api.requests.filter((request) => request === SYNC)
+
+  test('are fetched when the review starts, if they never were', async () => {
+    api.runs = []
+    const { user } = renderScreen('/welcome')
+
+    await user.click(await screen.findByRole('button', { name: 'Fill it in by hand' }))
+
+    await waitFor(() => expect(synced()).toEqual([SYNC]))
+  })
+
+  test('are not fetched again if they were once', async () => {
+    const { user } = renderScreen('/welcome')
+    await user.click(await screen.findByRole('button', { name: 'Fill it in by hand' }))
+
+    await waitFor(() => expect(step()).toBe('Profile'))
+
+    expect(synced()).toEqual([])
+  })
+
+  /** Through the welcome until the search, with a resume a model wrote. */
+  async function toTheSearch() {
+    const { user } = renderScreen('/welcome')
+    await user.click(await screen.findByRole('button', { name: 'Tell it in your own words' }))
+    await user.type(field('What you have done'), 'Billing at Acme.')
+    await user.click(button('Write my resume'))
+    await waitFor(() => expect(step()).toBe('Profile'))
+    for (let i = 0; i < 5; i++) await user.click(button('Next'))
+    await user.click(button('Save my resume'))
+    return { user }
+  }
+
+  test('are being fetched, the count says, until they are', async () => {
+    api.runs = []
+    let fetched = () => {}
+    api.sync = () =>
+      new Promise((answer) => {
+        fetched = () => answer({ body: api.summary() })
+      })
+    api.preview = () => ({ body: { matching: 0, total: 0 } })
+    await toTheSearch()
+
+    expect(await screen.findByText('Fetching postings')).toBeDefined()
+    api.preview = () => ({ body: { matching: 1, total: 2 } })
+    await act(async () => fetched())
+
+    await counted('1 of 2 postings match')
+  })
+
+  test('that could not be fetched say why, and can be asked for again', async () => {
+    api.runs = []
+    api.sync = () => {
+      api.runs = [run('getonboard', { status: 'failed', error: 'it did not answer' })]
+      return { body: api.summary() }
+    }
+    api.preview = () => ({ body: { matching: 0, total: 0 } })
+    const { user } = await toTheSearch()
+
+    expect(await screen.findByText('No postings yet.')).toBeDefined()
+    expect(await screen.findByText('Get on Board failed: it did not answer')).toBeDefined()
+    await user.click(button('Check sources'))
+
+    await waitFor(() => expect(synced()).toHaveLength(2))
   })
 })

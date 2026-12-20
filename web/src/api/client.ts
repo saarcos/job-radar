@@ -15,6 +15,12 @@ export type Mark = Schemas['JobStatusIn']['status']
 export type SearchProfile = Schemas['SearchProfileOut']
 /** Every field, since one left out goes back to its neutral value. */
 export type SearchProfileIn = Required<Schemas['SearchProfileIn']>
+/** What a search profile shows, without what it is called. */
+export type SearchFilters = Required<Schemas['SearchFiltersIn']>
+/** How many postings some filters show, out of all. */
+export type Preview = Schemas['Preview']
+export type WordSuggestions = Schemas['WordSuggestions']
+export type RoleWords = Schemas['RoleWords']
 /** A job board that postings come from. */
 export type Source = Schemas['SourceOut']
 export type Spend = Schemas['Spend']
@@ -178,6 +184,13 @@ export const saveSearchProfile = (id: number | null, body: SearchProfileIn) =>
 
 export const deleteSearchProfile = (id: number) =>
   request<void>(`/search-profiles/${id}`, { method: 'DELETE' })
+
+/** The words to offer for a search: from the resume, and every role. */
+export const getSuggestions = () => request<WordSuggestions>('/search-profiles/suggestions')
+
+/** Count what some filters would show, without storing them. */
+export const postPreview = (filters: SearchFilters) =>
+  send<Preview>('POST', '/search-profiles/preview', filters)
 
 /** The sources a search profile can choose from. */
 export const getSources = () => request<Source[]>('/sources')

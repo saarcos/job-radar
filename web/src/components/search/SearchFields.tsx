@@ -1,9 +1,16 @@
-import { messageOf, type SearchProfile, type SearchProfileIn } from '../../api/client'
+import {
+  messageOf,
+  type SearchFilters,
+  type SearchProfile,
+  type SearchProfileIn,
+} from '../../api/client'
 import { useSources } from '../../api/queries'
 import { COUNTRIES } from '../../countries'
 import { orNull, splitList } from '../../facts'
 import { LANGUAGES } from '../../format'
 import { Checkbox, Checkboxes, ListField, Select, TextField } from '../form/Field'
+import { MatchCount } from './MatchCount'
+import { withWords, WordPicker } from './WordPicker'
 
 type Level = SearchProfileIn['seniority_levels'][number]
 type Region = SearchProfileIn['regions'][number]
@@ -34,7 +41,9 @@ const REGIONS: Record<Exclude<Region, 'worldwide'>, string> = {
 /** A search profile as its fields need it. */
 export type SearchDraft = {
   name: string
-  include_keywords: string
+  include_keywords: string[]
+  /** Written in Any other word, and not added yet. */
+  typed: string
   seniority_levels: string[]
   country: string
   regions: string[]
@@ -49,7 +58,8 @@ export type SearchDraft = {
 /** A new one filters nothing but by age, as the one that comes with the app. */
 export const searchDraft = (profile: SearchProfile | null): SearchDraft => ({
   name: profile?.name ?? '',
-  include_keywords: profile?.include_keywords.join(', ') ?? '',
+  include_keywords: profile?.include_keywords ?? [],
+  typed: '',
   seniority_levels: profile?.seniority_levels ?? [],
   country: profile?.country ?? '',
   regions: profile?.regions ?? [],
@@ -65,7 +75,7 @@ export const searchDraft = (profile: SearchProfile | null): SearchDraft => ({
 // what is expected: the API checks it, and its error goes next to the field.
 export const searchBody = (draft: SearchDraft): SearchProfileIn => ({
   name: draft.name,
-  include_keywords: splitList(draft.include_keywords),
+  include_keywords: marked(withWords(draft.include_keywords, splitList(draft.typed))),
   seniority_levels: marked(draft.seniority_levels) as Level[],
   country: orNull(draft.country),
   regions: marked(draft.regions) as Region[],
@@ -81,6 +91,12 @@ export const searchBody = (draft: SearchDraft): SearchProfileIn => ({
 const marked = (values: string[]) => values.toSorted()
 
 const anyAsNull = (values: string[]) => (values.length === 0 ? null : values)
+
+/** What the profile filters, without what it is called. */
+export function filtersOf(draft: SearchDraft): SearchFilters {
+  const { name: _name, is_default: _opensWithIt, ...filters } = searchBody(draft)
+  return filters
+}
 
 /** Whether a profile filters no more than a new one. Its days do not count: every one has them. */
 export function isNeutral(profile: SearchProfile): boolean {
@@ -102,7 +118,14 @@ function withStored(options: [string, string][], stored: string[]): [string, str
 type Props = { draft: SearchDraft; onChange: (fields: Partial<SearchDraft>) => void }
 
 /** What someone is looking for, and from where. */
-export function SearchFields({ draft, onChange: change }: Props) {
+export function SearchFields({
+  draft,
+  onChange: change,
+  offerSync = false,
+}: Props & {
+  /** Offer to fetch the postings if there are none: the page has no Check sources. */
+  offerSync?: boolean
+}) {
   return (
     <>
       <TextField
@@ -112,18 +135,12 @@ export function SearchFields({ draft, onChange: change }: Props) {
         // Never only spaces: the browser asks for it, and the API has nothing to refuse.
         onChange={(name) => change({ name: name.trimStart() })}
       />
-      <ListField
-        optional
-        label="Words to look for"
-        name="include_keywords"
-        hint={
-          <>
-            Separated by commas. A posting has to mention one of them, in its title or its
-            description. Write every spelling: backend, back-end.
-          </>
-        }
-        value={draft.include_keywords}
-        onChange={(include_keywords) => change({ include_keywords })}
+      <WordPicker
+        words={draft.include_keywords}
+        onWords={(include_keywords) => change({ include_keywords })}
+        typed={draft.typed}
+        onTyped={(typed) => change({ typed })}
+        counter={<MatchCount filters={filtersOf(draft)} offerSync={offerSync} />}
       />
       <Checkboxes
         label="Levels"

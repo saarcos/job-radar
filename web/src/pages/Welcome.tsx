@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 
 import type { FactsDraft } from '../api/client'
-import { useFacts, useModel, useProfiles } from '../api/queries'
+import { useFacts, useModel, useProfiles, useRuns, useSync } from '../api/queries'
 import { LeaveQuestion } from '../components/form/DraftForm'
 import { Header } from '../components/Header'
 import { MissingKey } from '../components/MissingKey'
@@ -26,6 +26,8 @@ type Step =
 export function Welcome() {
   const { data: facts } = useFacts()
   const { data: profiles } = useProfiles()
+  const { data: runs } = useRuns()
+  const sync = useSync()
   const navigate = useNavigate()
   const form = formAt(useLocation())
   const [step, setStep] = useState<Step>({ name: 'choose' })
@@ -42,11 +44,16 @@ export function Welcome() {
   if (step.name !== 'search' && facts && !isEmpty(facts)) return <Navigate to="/resume" replace />
 
   const back = () => setStep({ name: 'choose' })
-  const review = (start: FactsDraft | null) => setStep({ name: 'review', start })
+  const review = (start: FactsDraft | null) => {
+    // The first time only, so that the search finds postings to count. From
+    // then on, the user checks the sources in Postings.
+    if (runs?.length === 0) sync.mutate()
+    setStep({ name: 'review', start })
+  }
   return (
     <div className="flex h-dvh flex-col">
       <Header page="Resume" />
-      <main className="min-h-0 flex-1 overflow-y-auto px-5 py-6 md:px-10">
+      <main className="min-h-0 flex-1 overflow-y-auto px-5 py-6 [--scroll-pad:--spacing(6)] md:px-10">
         <div className="max-w-3xl">
           {step.name === 'choose' && (
             <>

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { FakeApi, posting, profile, refusal } from '../test/fakeApi'
+import { FakeApi, posting, profile, refusal, suggestions } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
@@ -21,7 +21,7 @@ const NEUTRAL = {
 }
 /** With something in every field. */
 const BACKEND = {
-  include_keywords: ['python', 'back-end'],
+  include_keywords: ['back-end', 'python'],
   exclude_keywords: ['sales', 'customer support'],
   exclude_seniority: ['lead', 'líder'],
   seniority_levels: ['junior', 'semi_senior'],
@@ -59,6 +59,12 @@ const titles = () =>
   within(screen.getByRole('list', { name: 'Postings' }))
     .getAllByRole('link')
     .map((link) => /One|Two/.exec(link.textContent ?? '')?.[0])
+/** What the count says, once it says it: its number is apart, larger. */
+const counted = (text: string) =>
+  waitFor(() => expect(screen.getByTestId('count').textContent).toBe(text))
+const pressed = (name: string) => button(name).getAttribute('aria-pressed')
+const words = () =>
+  (api.saves.at(-1)?.body as { include_keywords: string[] } | undefined)?.include_keywords
 const NO_REGION = /With no region marked, postings open to a whole region are left out/
 
 describe('next to the profile', () => {
@@ -97,7 +103,7 @@ describe('a new profile', () => {
     await waitFor(() => expect(titles()).toEqual(['One']))
 
     await user.type(await field('Name'), 'Frontend')
-    await user.type(await field(/^Words to look for/), 'react, front-end,')
+    await user.type(await field('Any other word'), 'react, front-end,')
     await user.click(box('Levels', 'Semi senior'))
     await user.click(box('Levels', 'Junior'))
     await user.selectOptions(country(), 'Peru')
@@ -113,7 +119,7 @@ describe('a new profile', () => {
 
     const body = {
       name: 'Frontend',
-      include_keywords: ['react', 'front-end'],
+      include_keywords: ['front-end', 'react'],
       exclude_keywords: ['sales', 'customer support'],
       exclude_seniority: ['lead', 'líder'],
       seniority_levels: ['junior', 'semi_senior'],
@@ -184,7 +190,13 @@ describe('what is stored', () => {
     expect(await screen.findByRole('heading', { name: 'Edit search profile' })).toBeDefined()
 
     expect((await field('Name')).value).toBe('Backend')
-    expect((await field(/^Words to look for/)).value).toBe('python, back-end')
+    expect(pressed('Backend, 3 spellings')).toBe('true')
+    expect(within(group('By role')).getByRole('button', { name: 'Remove back-end' })).toBeDefined()
+    expect(
+      within(group('Any other word')).getByRole('button', {
+        name: 'Remove python',
+      }),
+    ).toBeDefined()
     expect(boxes('Levels')).toEqual([
       '[ ] No experience',
       '[x] Junior',
@@ -256,6 +268,167 @@ describe('what is stored', () => {
     renderScreen(address)
 
     expect(await screen.findByText('Not found')).toBeDefined()
+  })
+})
+
+describe('the words to look for', () => {
+  beforeEach(() => {
+    api.suggestions = () => ({
+      body: suggestions({
+        titles: ['Backend developer'],
+        technologies: ['Python', 'Golang'],
+      }),
+    })
+  })
+
+  test('are offered from the resume and by role, and none comes marked', async () => {
+    renderScreen('/searches/new')
+
+    await screen.findByRole('button', { name: 'Backend developer' })
+
+    expect(pressed('Backend developer')).toBe('false')
+    expect(pressed('Backend, 3 spellings')).toBe('false')
+    expect(pressed('QA, 2 spellings')).toBe('false')
+    expect(pressed('Python')).toBe('false')
+  })
+
+  test('a role adds every spelling, and each one can be taken out', async () => {
+    const { user } = renderScreen('/searches/new')
+    await user.type(await field('Name'), 'Mine')
+
+    await user.click(await screen.findByRole('button', { name: 'Backend, 3 spellings' }))
+    expect(pressed('Backend, 3 spellings')).toBe('true')
+    await user.click(button('Remove back end'))
+    await user.click(button('Save'))
+
+    expect(words()).toEqual(['back-end', 'backend'])
+  })
+
+  test('taking out the last spelling of a role unmarks it, as clicking it again', async () => {
+    const { user } = renderScreen('/searches/new')
+    await user.click(await screen.findByRole('button', { name: 'QA, 2 spellings' }))
+    await user.click(button('Remove QA'))
+    await user.click(button('Remove tester'))
+    expect(pressed('QA, 2 spellings')).toBe('false')
+
+    await user.click(button('QA, 2 spellings'))
+    await user.click(button('QA, 2 spellings'))
+
+    expect(pressed('QA, 2 spellings')).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Remove tester' })).toBeNull()
+  })
+
+  test('what is stored is shown in its group, whatever its case', async () => {
+    renderScreen('/searches/2?profile=2')
+
+    await waitFor(() => expect(pressed('Python')).toBe('true'))
+
+    expect(pressed('Backend, 3 spellings')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Remove python' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove backend' })).toBeNull()
+  })
+
+  test('saving what was opened keeps the same words, in any order they were', async () => {
+    api.profiles = [
+      profile(1, 'All postings', true),
+      profile(2, 'Old', false, {
+        include_keywords: ['python', 'back-end', 'Rust'],
+      }),
+    ]
+    const { user } = renderScreen('/searches/2?profile=2')
+    await waitFor(() => expect(pressed('Python')).toBe('true'))
+
+    await user.click(button('Save'))
+
+    expect(words()).toEqual(['Rust', 'back-end', 'python'])
+  })
+
+  test('any other word can be added, several at once, without saving', async () => {
+    const { user } = renderScreen('/searches/new')
+    await user.type(await field('Name'), 'Mine')
+
+    await user.type(await field('Any other word'), 'golang, Rust{Enter}')
+
+    expect(api.saves).toEqual([])
+    expect((await field('Any other word')).value).toBe('')
+    // One that is offered elsewhere is marked there.
+    expect(pressed('Golang')).toBe('true')
+    expect(
+      within(group('Any other word')).getByRole('button', {
+        name: 'Remove Rust',
+      }),
+    ).toBeDefined()
+    await user.type(await field('Any other word'), 'rust, Elixir')
+    await user.click(button('Add'))
+    expect(
+      within(group('Any other word')).getAllByRole('button', {
+        name: /^Remove/,
+      }),
+    ).toHaveLength(2)
+  })
+
+  test('a word written and not added is saved too', async () => {
+    const { user } = renderScreen('/searches/new')
+    await user.type(await field('Name'), 'Mine')
+
+    await user.type(await field('Any other word'), 'elixir')
+    await user.click(button('Save'))
+
+    expect(words()).toEqual(['elixir'])
+  })
+
+  test('without the suggestions, words can still be written, and it says why', async () => {
+    api.suggestions = () => ({ status: 500, body: {} })
+    const { user } = renderScreen('/searches/new')
+    await user.type(await field('Name'), 'Mine')
+
+    expect(
+      await screen.findByText('The suggestions could not be read. The API answered 500'),
+    ).toBeDefined()
+    await user.type(await field('Any other word'), 'python')
+    await user.click(button('Save'))
+
+    expect(words()).toEqual(['python'])
+  })
+})
+
+describe('the count', () => {
+  test('says how many postings it would show, before it is saved', async () => {
+    api.preview = ({ include_keywords }) => ({
+      body: { matching: include_keywords.length === 0 ? 2 : 1, total: 2 },
+    })
+    const { user } = renderScreen('/searches/new')
+    await counted('2 of 2 postings match')
+
+    await user.click(await screen.findByRole('button', { name: 'Backend, 3 spellings' }))
+
+    await counted('1 of 2 postings match')
+    expect(api.previews.at(-1)).toEqual({
+      include_keywords: ['back end', 'back-end', 'backend'],
+      exclude_keywords: [],
+      exclude_seniority: [],
+      seniority_levels: [],
+      languages: null,
+      max_age_days: 60,
+      source_slugs: null,
+      country: null,
+      regions: [],
+    })
+    expect(api.saves).toEqual([])
+  })
+
+  test('says plainly when it cannot count', async () => {
+    api.preview = () => ({ status: 500, body: {} })
+    renderScreen('/searches/new')
+
+    expect(await screen.findByText('Not counted. The API answered 500')).toBeDefined()
+  })
+
+  test('says when there are no postings yet', async () => {
+    api.preview = () => ({ body: { matching: 0, total: 0 } })
+    renderScreen('/searches/new')
+
+    expect(await screen.findByText('No postings yet. Check sources fetches them.')).toBeDefined()
   })
 })
 

@@ -29,7 +29,8 @@ export function Columns({ children, side, loading = false }: Props) {
         // To scroll it with the keyboard.
         tabIndex={0}
         aria-label="Open posting"
-        className={`pt-[304px] focus-visible:-outline-offset-2 ${SCROLLS}`}
+        // What sticks to its top goes over the space left for the scene.
+        className={`[--scroll-pad:304px] pt-(--scroll-pad) focus-visible:-outline-offset-2 ${SCROLLS}`}
       >
         {/* Some descriptions have addresses wider than the sheet. */}
         <div className="paper min-h-full bg-sheet wrap-break-word">{children}</div>

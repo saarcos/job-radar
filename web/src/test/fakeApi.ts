@@ -23,6 +23,7 @@ import type {
   ResumeIn,
   ResumeVersion,
   ResumeVersionDetail,
+  SearchFilters,
   SearchProfile,
   SearchProfileIn,
   Section,
@@ -32,6 +33,7 @@ import type {
   SyncRun,
   SyncSummary,
   Validation,
+  WordSuggestions,
 } from '../api/client'
 
 const HOUR = 3_600_000
@@ -305,6 +307,19 @@ export function importedFacts(fields: Partial<ImportedFacts> = {}): ImportedFact
   }
 }
 
+/** What a search offers: by default, two roles and nothing from a resume. */
+export function suggestions(fields: Partial<WordSuggestions> = {}): WordSuggestions {
+  return {
+    titles: [],
+    roles: [
+      { name: 'Backend', marked: false, words: ['backend', 'back-end', 'back end'] },
+      { name: 'QA', marked: false, words: ['QA', 'tester'] },
+    ],
+    technologies: [],
+    ...fields,
+  }
+}
+
 /** The facts of a user who has not written any. */
 export const noFacts = (): Facts => ({
   profile: null,
@@ -342,6 +357,14 @@ export class FakeApi {
   runs: SyncRun[] = [run('getonboard'), run('weworkremotely')]
   /** What POST /api/sync does. */
   sync: () => Promise<Answer> | Answer = () => ({ body: this.summary() })
+  /** What GET /api/search-profiles/suggestions answers. */
+  suggestions: () => Promise<Answer> | Answer = () => ({ body: suggestions() })
+  /** What POST /api/search-profiles/preview answers: by default, every posting matches. */
+  preview: (filters: SearchFilters) => Promise<Answer> | Answer = () => ({
+    body: { matching: this.jobs.length, total: this.jobs.length },
+  })
+  /** What was sent to be counted, in order. */
+  previews: SearchFilters[] = []
   /** Runs before a PATCH is stored: wait in it to delay one, throw to refuse it. */
   beforeMarking: (id: number, status: JobStatus) => Promise<void> | void = () => {}
   /** By default, the least that can be adapted to a posting. */
@@ -435,6 +458,12 @@ export class FakeApi {
       return this.save(method, url, init, (content: ContentIn) =>
         this.edit(Number(versionId), content),
       )
+    }
+    if (url.pathname === '/api/search-profiles/suggestions') return this.suggestions()
+    if (url.pathname === '/api/search-profiles/preview') {
+      const filters = JSON.parse(String(init?.body)) as SearchFilters
+      this.previews.push(filters)
+      return this.preview(filters)
     }
     const search = /^\/api\/search-profiles(?:\/(\d+))?$/.exec(url.pathname)
     if (search && method !== 'GET') {
