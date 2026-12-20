@@ -24,6 +24,10 @@ export const words = (value: string) => value.replaceAll('_', ' ')
 export const day = (date: string) =>
   new Date(date).toLocaleDateString('en', { dateStyle: 'medium' })
 
+/** The time of day, such as '00:41'. */
+export const clock = (time: number) =>
+  new Date(time).toLocaleTimeString('en-GB', { timeStyle: 'short' })
+
 const USD = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' })
 
 /** An amount as the API sends it. With US: a '$' alone is a peso in many countries. */
@@ -36,6 +40,14 @@ export function dollars(amount: string): string {
 /** With its id: two of the same day and language are told apart. */
 export const versionName = ({ id, language, created_at }: ResumeVersion) =>
   `Version ${id}, ${LANGUAGES[language]}, ${day(created_at)}`
+
+/** The whole days since a date; none if it is ahead of `now`. */
+export const daysSince = (date: string, now: number): number =>
+  Math.max(0, Math.floor((now - Date.parse(date)) / 86_400_000))
+
+/** The words of a text in Markdown: its marks stand alone, and are not words. */
+export const wordCount = (markdown: string): number =>
+  markdown.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
 
 export const sourceName = (slug: string) => SOURCES[slug] ?? slug
 

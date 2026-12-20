@@ -1,5 +1,6 @@
 import { deleteSearchProfile, messageOf, saveSearchProfile } from '../../api/client'
 import { LISTS, PROFILES, useProfiles } from '../../api/queries'
+import { Columns } from '../../components/Columns'
 import { ItemForm } from '../../components/form/ItemForm'
 import {
   MoreSearchFields,
@@ -16,40 +17,41 @@ export function SearchProfileForm() {
 
   if (!profiles) {
     return (
-      <p
-        role={error ? 'alert' : undefined}
-        className={`p-8 ${error ? 'text-danger' : 'text-muted'}`}
-      >
-        {error ? messageOf(error) : 'Loading'}
-      </p>
+      <Columns>
+        <p role={error ? 'alert' : undefined} className={`p-6 ${error ? 'text-danger' : ''}`}>
+          {error ? messageOf(error) : 'Loading'}
+        </p>
+      </Columns>
     )
   }
   return (
-    <ItemForm
-      name="search profile"
-      items={profiles}
-      addressOf={(id) => formOfProfile(id, filters)}
-      back={`/${searchFor(filters)}`}
-      // The list of the one that was deleted is gone with it.
-      afterDeleting={`/${searchFor({ status: filters.status })}`}
-      toDraft={searchDraft}
-      toBody={searchBody}
-      save={saveSearchProfile}
-      remove={deleteSearchProfile}
-      whatIsLost={({ is_default }) => (is_default ? null : 'this search profile')}
-      readFrom={PROFILES}
-      alsoChanges={[LISTS]}
-    >
-      {(draft, change, stored) => (
-        <>
-          <SearchFields draft={draft} onChange={change} />
-          <MoreSearchFields
-            draft={draft}
-            onChange={change}
-            opensWithIt={stored?.is_default ?? false}
-          />
-        </>
-      )}
-    </ItemForm>
+    <Columns>
+      <ItemForm
+        name="search profile"
+        items={profiles}
+        addressOf={(id) => formOfProfile(id, filters)}
+        back={`/${searchFor(filters)}`}
+        // The list of the one that was deleted is gone with it.
+        afterDeleting={`/${searchFor({ status: filters.status })}`}
+        toDraft={searchDraft}
+        toBody={searchBody}
+        save={saveSearchProfile}
+        remove={deleteSearchProfile}
+        whatIsLost={({ is_default }) => (is_default ? null : 'this search profile')}
+        readFrom={PROFILES}
+        alsoChanges={[LISTS]}
+      >
+        {(draft, change, stored) => (
+          <>
+            <SearchFields draft={draft} onChange={change} />
+            <MoreSearchFields
+              draft={draft}
+              onChange={change}
+              opensWithIt={stored?.is_default ?? false}
+            />
+          </>
+        )}
+      </ItemForm>
+    </Columns>
   )
 }

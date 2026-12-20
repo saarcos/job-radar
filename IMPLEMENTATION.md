@@ -902,12 +902,13 @@ def validate(
 ```toml
 fastapi = { names = ["FastAPI"], implies = ["python", "pydantic"] }
 postgresql = { names = ["PostgreSQL", "Postgres", "Postgre"], implies = ["sql"] }
-go = { names = ["Go", "Golang"], case_sensitive = true }
+go = { names = ["Go", "Golang"], case_sensitive = true, not_in = ["Go-to-market", "Go to market"] }
 ```
 
 - **Solo nombres propios:** lenguajes, frameworks, bases de datos, nubes y herramientas. Los conceptos (REST, microservicios) no se revisan: el prompt pide usar las palabras de la oferta, y con ellos casi cada reescritura legítima bloquearía. Si el bullet dice "endpoints HTTP" y el CV "REST APIs", pasa.
 - **Lo que el usuario escribió en un `stack` se reconoce sin estar en el archivo.** El archivo sirve para detectar las que nunca usó, que es lo que el modelo podría inventar.
 - **Una tecnología que falta no se revisa; un nombre que falta da una falsa alarma** (Postgres por PostgreSQL). Las dos se arreglan con una línea y `docker compose up --build`.
+- **`not_in` son las frases donde el nombre no es la tecnología** (B24). Hicieron falta al leer ofertas: un CV casi nunca dice "Go-to-market".
 - TOML y no YAML (B18): `tomllib` viene con Python, y YAML convierte `no` y `on` en booleanos.
 
 **Lo que no detecta:** todo lo que no es un número, una tecnología con nombre o un nivel. "Colaboré en el desarrollo" reescrito como "Led the development" pasa, y también un concepto inventado. Eso lo ve el usuario al leer el CV, y B19 le muestra el original al lado.
@@ -1025,6 +1026,8 @@ DELETE /api/applications/{id}            → la borra con su historial; la ofert
 ```
 
 La postulación de una oferta, con su historial, viene en `GET /api/jobs/{id}` (`application`, o null).
+
+**Ahí vienen también el match y el gasto (B24).** `match` son las tecnologías que nombra la oferta, separadas en `on_file` y `not_on_file`, en el orden en que las nombra; es null si no nombra ninguna o si no hay facts. `spent_usd` suma las llamadas de esa oferta, también las que fallaron; es null si a alguna le falta el precio.
 
 **El prompt (B17)** vive en `application/resume_prompt.py`, con su `PROMPT_VERSION`. Al modelo no van nombre, email, teléfono ni links (en el import de un PDF sí: §7.4); la oferta va como datos, con la orden de no seguir instrucciones que traiga. El largo es una preferencia: apunta a una página (hasta 4 bullets por trabajo y 3 proyectos), pero lo que responde a un requisito de la oferta se queda.
 
@@ -1341,6 +1344,32 @@ Lo que se decidió al implementarlo, además de §8:
 *Listo:* saber cuánto se lleva gastado sin consultar la base. Probado el 19-dic en el navegador, sobre una copia de la base de desarrollo y sin la key del modelo: las 3 llamadas reales (US$0,21, US$0,07 cada una); con una fallida, un modelo sin precio y 7 postulaciones inventadas; sin ninguna llamada; y con la API apagada, que repetía el mismo aviso dos veces sin decir qué faltaba, y se corrigió.
 
 **B24 · Rediseño** — el aspecto de todas las pantallas, que hasta acá son funcionales y comparten los estilos de B10.
+
+**Primero, una prueba solo en Postings (19-dic)**, con el diseño G del autor: una oficina de noche donde una máquina postula y otra rechaza. Convenció: siguen las demás pantallas en el mismo tono.
+
+Lo que se decidió al implementarla:
+- **Es un tema, no una copia.** La raíz de `Jobs.tsx` lleva `data-theme="relay"`, que da otros valores a los tokens de `index.css`. Los componentes compartidos lo siguen solos. La variante `relay:` queda para lo que no es un valor, y solo la usan `Header` y `Radar`.
+- **La página no hace scroll; lo hace cada columna.** La ficha y la derecha suben sobre la escena al leer. `Columns.tsx` arma esas dos, también para el editor de perfiles.
+- **Postular y descartar van en una barra fija**, con el enlace a la mejor fuente; las demás fuentes van en la ficha. El CV enviado se elige en la otra columna, así que los dos comparten `useApplying`. Al postular, la columna baja hasta lo que quedó registrado.
+- **Los personajes pueden mentir; los números no.** Las únicas cifras de broma son Chance of reply, Sentences written by you, el avance del ducto y los 0.4 segundos del evaluador. Los errores, las confirmaciones y lo que falta para seguir van sin chiste.
+- **El evaluador habla en bucle, pero un lector de pantalla solo oye sus respuestas** a lo que hace el usuario. Con movimiento reducido queda fija la primera frase.
+- **No reply muestra lo que está en `applied` o `ghosted`.** Cada papel se desenfoca con los días, y se aclara con el mouse o con el teclado. Los sellos decoran: no dicen el estado.
+- **`Get resume` pasó a ser `Adapt resume`**, con la misma regla: solo si no hay CV en ese idioma. G decía `Disguise resume`, y en la prueba no se reconocía como el botón para crear el CV: el chiste quedó en la frase de abajo. El costo por intento es el promedio de `/api/spend`, y sin promedio no se dice.
+- **El match compara tecnologías con nombre, sin modelo** (`domain/match.py`), con el vocabulario y la regla del validador: lo que sale en On your file es lo que un CV puede decir. No cuenta conceptos, años ni idiomas, y no distingue lo obligatorio de lo deseable. Las dos listas van al lado del porcentaje para que se entienda de dónde sale. Una empresa no se pide a sí misma: GitLab nombra GitLab en sus 17 ofertas.
+- **El vocabulario sumó `not_in`**, las frases donde un nombre no es la tecnología: de 51 ofertas que nombraban C, 34 solo decían "C-level", "Series C" o algo parecido.
+- **El match va en la ficha y no en la lista**, donde G lo dibuja: calcularlo para todas las ofertas tomaría más de un segundo en cada carga.
+
+Medido el 19-dic en Chrome, sobre una copia de la base de desarrollo, sin la key del modelo y con postulaciones inventadas:
+
+| Ventana | Filas completas | Sin hacer scroll se ve |
+|---|---|---|
+| 1366x650 | 5 | el título, Mark as applied y Dismiss |
+| 1920x945 | 11 | además, el comienzo de la descripción |
+| 1280x650 | 5 | el título y los botones, sin scroll lateral |
+
+- **Con los casos más largos** (un título de 111 caracteres y una descripción de 21.027) se lee todo. A 1366x650 ese título ocupa tres líneas, y la barra tapa parte de las cifras hasta hacer scroll. Esa descripción trae una dirección más ancha que la ficha, que ahora se parte.
+- **Las otras pantallas no cambiaron:** ocho direcciones, a dos anchos, idénticas píxel a píxel a las de `main`.
+- **La modalidad y la región van en una misma frase**, y en 198 ofertas la región es solo `Remote`: ahí se omite, para no decir "Fully remote, Remote".
 
 Ya definido para `Investment` (19-dic), sobre un diseño del autor: un recibo impreso, con humor seco y sellos. A lo que ya muestra B22 le suma una tarjeta de cliente: cada generación es un sello `PAID`, cada 10 se sube de nivel, y dice cuántas faltan para el siguiente. Sale de `generations`, sin tocar la API: 117 son el nivel 12 con 7 sellos. Faltan los nombres de los niveles.
 

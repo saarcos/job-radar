@@ -3268,6 +3268,27 @@
                 "type": "null"
               }
             ]
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Match"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spent_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Usd"
           }
         },
         "type": "object",
@@ -3292,7 +3313,9 @@
           "closed_at",
           "sources",
           "sightings",
-          "application"
+          "application",
+          "match",
+          "spent_usd"
         ],
         "title": "JobDetailOut",
         "description": "One posting whole, with a link to it at each source."
@@ -3547,6 +3570,31 @@
           "url"
         ],
         "title": "LinkIn"
+      },
+      "Match": {
+        "properties": {
+          "on_file": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "On File"
+          },
+          "not_on_file": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not On File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "on_file",
+          "not_on_file"
+        ],
+        "title": "Match",
+        "description": "The technologies a posting names, in the order it names them.\n\nAttributes:\n    on_file: Those that the facts name too, or that something in them\n        implies: FastAPI in a stack is also Python.\n    not_on_file: The rest."
       },
       "ModelOut": {
         "properties": {

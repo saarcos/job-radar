@@ -1,0 +1,42 @@
+import drafted from '../assets/relay/stamp-drafted.png'
+import evaluated from '../assets/relay/stamp-evaluated.png'
+import ghosted from '../assets/relay/stamp-ghosted.png'
+import humans from '../assets/relay/stamp-humans.png'
+import rejected from '../assets/relay/stamp-rejected.png'
+import seen from '../assets/relay/stamp-seen.png'
+import sentIntoTheVoid from '../assets/relay/stamp-void.png'
+
+const STAMPS = {
+  evaluated: { image: evaluated, ratio: '736 / 336', says: 'evaluated by system' },
+  humans: { image: humans, ratio: '976 / 264', says: 'humans involved, none' },
+  drafted: { image: drafted, ratio: '760 / 240', says: 'drafted by assistant' },
+  rejected: { image: rejected, ratio: '896 / 408', says: 'rejected automatically' },
+  void: { image: sentIntoTheVoid, ratio: '936 / 240', says: 'sent into the void' },
+  seen: { image: seen, ratio: '656 / 496', says: 'seen, no reply' },
+  ghosted: { image: ghosted, ratio: '776 / 276', says: 'ghosted' },
+}
+
+type Props = {
+  name: keyof typeof STAMPS
+  /** Its ink, as a background, and where it fell. */
+  className: string
+  style?: React.CSSProperties
+}
+
+/** A rubber stamp. The drawing is only its shape: the ink is the background. */
+export function Stamp({ name, className, style }: Props) {
+  const { image, ratio, says } = STAMPS[name]
+  return (
+    <span
+      role="img"
+      aria-label={`Stamp: ${says}`}
+      className={`block mask-center mask-no-repeat mix-blend-multiply ${className}`}
+      style={{
+        aspectRatio: ratio,
+        maskImage: `url("${image}")`,
+        maskSize: '100% 100%',
+        ...style,
+      }}
+    />
+  )
+}

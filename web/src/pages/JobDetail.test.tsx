@@ -1,6 +1,6 @@
 import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   aboutUser,
@@ -12,11 +12,16 @@ import {
   posting,
   project,
   resume,
+  spend,
   version,
 } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 beforeEach(() => {
   api = new FakeApi()
@@ -62,23 +67,105 @@ describe('reading a posting', () => {
     expect(await screen.findByRole('heading', { name: 'You will' })).toBeDefined()
     expect(screen.getByText('write Python').tagName).toBe('LI')
     const links = screen.getAllByRole<HTMLAnchorElement>('link', { name: /^Open in/ })
+    // The best one is the last to be read: it is in the bar with the buttons.
     expect(links.map((link) => [link.textContent, link.href])).toEqual([
-      ['Open in Get on Board', 'https://getonboard.example/1'],
       ['Open in We Work Remotely', 'https://wwr.example/1'],
       ['Open in We Work Remotely (2)', 'https://wwr.example/1-again'],
+      ['Open in Get on Board', 'https://getonboard.example/1'],
     ])
   })
 
-  test('shows the facts it has and leaves out the rest', async () => {
-    api.jobs = [posting({ id: 1, seniority_hint: 'semi_senior', applications_count: 0 })]
+  test('says what its sources say', async () => {
+    api.jobs = [
+      posting({
+        id: 1,
+        remote_modality: 'hybrid',
+        region_hint: 'Chile, Uruguay',
+        seniority_hint: 'semi_senior',
+        salary_raw: '5000-7000',
+        expires_at: '2027-01-03T15:00:00Z',
+        posted_at: hoursAgo(23 * 24),
+        applications_count: 0,
+      }),
+    ]
     renderScreen('/jobs/1')
 
-    const facts = await screen.findByRole('group', { name: 'Facts' })
-
-    expect(within(facts).getByText('semi senior')).toBeDefined()
+    expect(
+      await screen.findByText(
+        'Hybrid, Chile, Uruguay. Semi senior. English. Salary 5000-7000. Expires Jan 3, 2027.',
+      ),
+    ).toBeDefined()
+    const facts = within(screen.getByRole('group', { name: 'Facts' }))
     // Zero applicants is a fact; an unknown number is not.
-    expect(within(facts).getByText('Applicants').nextSibling?.textContent).toBe('0')
-    expect(within(facts).queryByText('Salary')).toBeNull()
+    expect(facts.getByText('Applicants').nextSibling?.textContent).toBe('0')
+    expect(facts.getByText('Days posted').nextSibling?.textContent).toBe('23')
+    expect(facts.getByText('Chance of reply').nextSibling?.textContent).toBe('0%')
+  })
+
+  test('leaves out what its sources do not say', async () => {
+    api.jobs = [posting({ id: 1, title: 'First', posted_at: null, description_md: null })]
+    renderScreen('/jobs/1')
+    await open('First')
+
+    expect(screen.getByText('English.')).toBeDefined()
+    const facts = within(screen.getByRole('group', { name: 'Facts' }))
+    expect(facts.queryByText('Applicants')).toBeNull()
+    expect(facts.queryByText('Days posted')).toBeNull()
+    const copy = screen.getByRole('region', { name: 'Copy of original posting' })
+    expect(copy.textContent).toBe('Copy of original postingThe source gives no description.')
+  })
+
+  test('says which of the technologies it names are on file', async () => {
+    api.jobs = [
+      posting({
+        id: 1,
+        match: {
+          on_file: ['Docker', 'PostgreSQL'],
+          not_on_file: ['Go', 'gRPC', 'Kubernetes', 'Helm', 'Rust'],
+        },
+      }),
+    ]
+    renderScreen('/jobs/1')
+
+    const facts = within(await screen.findByRole('group', { name: 'Facts' }))
+    expect(facts.getByText('Match').nextSibling?.textContent).toBe('29%')
+    expect(screen.getByText('On your file: 2').nextSibling?.textContent).toBe('Docker, PostgreSQL.')
+    expect(screen.getByText('Not on file: 5').nextSibling?.textContent).toBe(
+      'Go, gRPC, Kubernetes, Helm, Rust.',
+    )
+  })
+
+  test('with none of them on file, matches nothing', async () => {
+    api.jobs = [posting({ id: 1, match: { on_file: [], not_on_file: ['HTML'] } })]
+    renderScreen('/jobs/1')
+
+    const facts = within(await screen.findByRole('group', { name: 'Facts' }))
+    expect(facts.getByText('Match').nextSibling?.textContent).toBe('0%')
+    expect(screen.getByText('On your file: 0').nextSibling).toBeNull()
+  })
+
+  test('leaves out the match if there is nothing to compare', async () => {
+    api.jobs = [posting({ id: 1, match: null })]
+    renderScreen('/jobs/1')
+
+    const facts = within(await screen.findByRole('group', { name: 'Facts' }))
+    expect(facts.getByText('Chance of reply')).toBeDefined()
+    expect(facts.queryByText('Match')).toBeNull()
+    expect(screen.queryByText(/on file|on your file/i)).toBeNull()
+  })
+
+  test('does not say twice that it is remote', async () => {
+    api.jobs = [posting({ id: 1, remote_modality: 'fully_remote', region_hint: 'Remote' })]
+    renderScreen('/jobs/1')
+
+    expect(await screen.findByText('Fully remote. English.')).toBeDefined()
+  })
+
+  test('counts the words of the original', async () => {
+    api.jobs = [posting({ id: 1, posted_at: '2026-11-25T15:00:00Z' })]
+    renderScreen('/jobs/1')
+
+    expect(await screen.findByText('Nov 25, 2026, 6 words')).toBeDefined()
   })
 
   test('says that a posting is closed', async () => {
@@ -150,6 +237,39 @@ describe('opening a posting', () => {
   })
 })
 
+describe('the assistant', () => {
+  const says = () => screen.getByTestId('assistant-line').textContent
+
+  test('offers itself while no posting is open', async () => {
+    renderScreen('/')
+    await screen.findByText('Open a posting to read it here.')
+
+    expect(says()).toBe('Choose one. I will do the talking.')
+  })
+
+  test.each([
+    { of: 'one with no draft', line: 'No draft yet. Shall I write one?' },
+    { of: 'one with a draft', versions: [7], line: 'Draft ready. It sounds human now.' },
+    {
+      of: 'a dismissed one',
+      fields: { status: 'dismissed' as const },
+      line: 'Fine. I will write for the next one.',
+    },
+    {
+      of: 'one with an application, whatever was drafted',
+      versions: [7],
+      fields: { application: application({ status: 'interview' }) },
+      line: 'This time you will have to speak.',
+    },
+  ])('speaks of $of', async ({ versions = [], fields, line }) => {
+    api.jobs = [posting({ id: 1, title: 'First', ...fields })]
+    api.versions = versions.map((id) => version({ id }))
+    renderScreen('/jobs/1?status=dismissed')
+
+    await waitFor(() => expect(says()).toBe(line))
+  })
+})
+
 describe('dismissing', () => {
   test('takes it out of the list and opens the next one', async () => {
     const { user } = renderScreen('/jobs/2')
@@ -159,7 +279,7 @@ describe('dismissing', () => {
 
     await open('Third')
     expect(titles()).toEqual(['First*', 'Third'])
-    expect(screen.getByText('2 postings')).toBeDefined()
+    expect(screen.getByText('2, all evaluated')).toBeDefined()
     await waitFor(() => expect(api.statusOf(2)).toBe('dismissed'))
   })
 
@@ -174,6 +294,21 @@ describe('dismissing', () => {
 
     expect(await screen.findByText('No postings match this profile.')).toBeDefined()
     expect(currentAddress()).toBe('/')
+  })
+
+  test('gets a reply from the evaluator, which then has the next one open', async () => {
+    const { user } = renderScreen('/jobs/2')
+    await open('Second')
+    expect(screen.getByText('system://window-07/jr-2')).toBeDefined()
+
+    await user.click(await button('Dismiss'))
+
+    const evaluator = within(screen.getByRole('region', { name: 'Evaluator' }))
+    expect(evaluator.getByRole('status').textContent).toBe(
+      'Dismissal recorded. The outcome is the same.',
+    )
+    await open('Third')
+    expect(screen.getByText('system://window-07/jr-3')).toBeDefined()
   })
 
   test('can be undone: it goes back to its place, as seen', async () => {
@@ -277,8 +412,8 @@ describe('the resume for a posting', () => {
     api.jobs = [posting({ id: 1, title: 'First', language: 'es' })]
     const { user, currentAddress } = renderScreen('/jobs/1')
 
-    expect(await screen.findByRole('combobox', { name: 'Language' })).toHaveProperty('value', 'es')
-    await user.click(await button('Get resume'))
+    expect(await screen.findByRole('combobox', { name: 'Resume language' })).toHaveProperty('value', 'es')
+    await user.click(await button('Adapt resume'))
 
     await waitFor(() => expect(currentAddress()).toBe('/resume-versions/7'))
     expect(resumeRequests()).toEqual([{ language: 'es', regenerate: false }])
@@ -291,8 +426,57 @@ describe('the resume for a posting', () => {
     expect((await open()).getAttribute('href')).toBe('/resume-versions/7')
     const pdf = screen.getByRole<HTMLAnchorElement>('link', { name: 'Download PDF' })
     expect(pdf.getAttribute('href')).toBe('/api/resume-versions/7.pdf')
-    expect(screen.queryByRole('button', { name: 'Get resume' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adapt resume' })).toBeNull()
     expect(resumeRequests()).toEqual([])
+  })
+
+  test.each([
+    { average: '0.069581', there: true },
+    { average: null, there: false },
+  ])('says what an attempt costs only if it is known: $average', async ({ average, there }) => {
+    api.spend = () => ({ body: spend({ average_cost_usd: average }) })
+    renderScreen('/jobs/1')
+    await screen.findByText(/^Your machine rewrites it/)
+    await waitFor(() => expect(api.requests).toContain('GET /api/spend'))
+
+    const cost =
+      'Each attempt is an API call on your own key: US$0.07, charged even if you are rejected.'
+    if (there) expect(await screen.findByText(cost, { exact: false })).toBeDefined()
+    else expect(screen.queryByText(/Each attempt/)).toBeNull()
+  })
+
+  test.each([
+    { spent: '0.208744', says: 'US$0.21' },
+    { spent: '0', says: 'US$0.00' },
+    { spent: null, says: undefined },
+  ])('says what the posting has cost, if it is known: $spent', async ({ spent, says }) => {
+    api.jobs = [posting({ id: 1, spent_usd: spent })]
+    renderScreen('/jobs/1')
+
+    await screen.findByText('Sentences written by you')
+    expect(screen.queryByText('Spent on this posting')?.nextSibling?.textContent).toBe(says)
+  })
+
+  test('is paid for also when it fails', async () => {
+    api.resume = () => {
+      api.jobs = [posting({ id: 1, spent_usd: '0.07' })]
+      return { status: 502, body: { detail: 'the model did not finish' } }
+    }
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Adapt resume'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('The model did not finish')
+    expect(screen.getByText('Spent on this posting').nextSibling?.textContent).toBe('US$0.07')
+    // The average of an attempt changes with it.
+    expect(api.requests.filter((request) => request === 'GET /api/spend')).toHaveLength(2)
+  })
+
+  test('has nothing written by the user', async () => {
+    renderScreen('/jobs/1')
+
+    const line = await screen.findByText('Sentences written by you')
+    expect(line.nextSibling?.textContent).toBe('0')
   })
 
   test('opens the newest one in the language chosen', async () => {
@@ -304,7 +488,7 @@ describe('the resume for a posting', () => {
     const { user } = renderScreen('/jobs/1')
 
     expect((await open()).getAttribute('href')).toBe('/resume-versions/9')
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'es')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Resume language' }), 'es')
     expect((await open()).getAttribute('href')).toBe('/resume-versions/8')
   })
 
@@ -313,10 +497,10 @@ describe('the resume for a posting', () => {
     const { user } = renderScreen('/jobs/1')
     await open()
 
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'es')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Resume language' }), 'es')
 
     expect(screen.queryByRole('link', { name: 'Open resume' })).toBeNull()
-    await user.click(await button('Get resume'))
+    await user.click(await button('Adapt resume'))
     await waitFor(() => expect(resumeRequests()).toEqual([{ language: 'es', regenerate: false }]))
   })
 
@@ -334,7 +518,7 @@ describe('the resume for a posting', () => {
     api.jobs = [posting({ id: 1, title: 'First', language: null })]
     const { user } = renderScreen('/jobs/1')
 
-    await user.click(await button('Get resume'))
+    await user.click(await button('Adapt resume'))
 
     await waitFor(() => expect(resumeRequests()).toEqual([{ language: null, regenerate: false }]))
   })
@@ -347,7 +531,7 @@ describe('the resume for a posting', () => {
       })
     const { user, currentAddress } = renderScreen('/jobs/1')
 
-    await user.click(await button('Get resume'))
+    await user.click(await button('Adapt resume'))
 
     expect(await screen.findByText(/can take a minute/)).toBeDefined()
     expect((await button('Writing')).hasAttribute('disabled')).toBe(true)
@@ -362,7 +546,7 @@ describe('the resume for a posting', () => {
     })
     const { user } = renderScreen('/jobs/1')
 
-    await user.click(await button('Get resume'))
+    await user.click(await button('Adapt resume'))
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Set ANTHROPIC_API_KEY in .env and restart',
@@ -373,28 +557,32 @@ describe('the resume for a posting', () => {
     {
       without: 'a profile',
       facts: { ...noFacts(), experiences: [job(1)] },
+      says: 'Your resume has no name yet.',
       link: 'Fill in your profile',
       to: '/resume/profile',
     },
     {
       without: 'a job or a project',
       facts: { ...noFacts(), profile: aboutUser() },
+      says: 'Your resume has no job or project yet.',
       link: 'Add a job',
       to: '/resume/experiences/new',
     },
-  ])('without $without leads to it instead', async ({ facts, link, to }) => {
+  ])('without $without says so, and leads to it', async ({ facts, says, link, to }) => {
     api.facts = facts
     renderScreen('/jobs/1')
 
-    expect((await screen.findByRole('link', { name: link })).getAttribute('href')).toBe(to)
-    expect(screen.queryByRole('button', { name: 'Get resume' })).toBeNull()
+    const there = await screen.findByRole('link', { name: link })
+    expect(there.getAttribute('href')).toBe(to)
+    expect(there.parentElement?.textContent).toBe(`${says} ${link}`)
+    expect(screen.queryByRole('button', { name: 'Adapt resume' })).toBeNull()
   })
 
   test('needs only a project, without a job', async () => {
     api.facts = { ...noFacts(), profile: aboutUser(), projects: [project(1)] }
     renderScreen('/jobs/1')
 
-    expect(await button('Get resume')).toBeDefined()
+    expect(await button('Adapt resume')).toBeDefined()
   })
 
   test('for whoever skipped the welcome, leads back to it', async () => {
@@ -406,7 +594,7 @@ describe('the resume for a posting', () => {
     const link = await screen.findByRole('link', { name: 'Create your resume' })
 
     expect(link.getAttribute('href')).toBe('/welcome')
-    expect(screen.queryByRole('button', { name: 'Get resume' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adapt resume' })).toBeNull()
   })
 
   test('without the key of the model says how to set it, but opens one that is there', async () => {
@@ -415,17 +603,73 @@ describe('the resume for a posting', () => {
     const { user } = renderScreen('/jobs/1')
 
     expect(await screen.findByText(/ANTHROPIC_API_KEY/)).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Get resume' })).toBeNull()
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'es')
+    expect(screen.queryByRole('button', { name: 'Adapt resume' })).toBeNull()
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Resume language' }), 'es')
 
     expect(await open()).toBeDefined()
     expect(screen.queryByText(/ANTHROPIC_API_KEY/)).toBeNull()
   })
 })
 
+describe('the applications with no reply', () => {
+  const unanswered = () => screen.queryByRole('region', { name: 'Applications with no reply' })
+  const papers = () =>
+    within(unanswered()!)
+      .getAllByRole('link')
+      .map((paper) => [paper.textContent, paper.getAttribute('href')])
+  const sent = (id: number, title: string, fields: Parameters<typeof application>[0]) =>
+    posting({
+      id,
+      title,
+      status: 'seen',
+      application: application({ id, job_posting_id: id, ...fields }),
+    })
+
+  test('are those that wait and those that were ignored, with the days they have', async () => {
+    api.jobs = [
+      sent(1, 'First', { status: 'applied', applied_at: hoursAgo(3 * 24) }),
+      sent(2, 'Second', { status: 'ghosted', applied_at: hoursAgo(41 * 24) }),
+      sent(3, 'Third', { status: 'rejected' }),
+    ]
+    renderScreen('/?status=new')
+
+    await waitFor(() => expect(unanswered()).not.toBeNull())
+    expect(papers()).toEqual([
+      ['Day 3FirstAcme', '/jobs/1?status=new'],
+      ['Day 41SecondAcme', '/jobs/2?status=new'],
+    ])
+    expect(within(unanswered()!).getByText('2 of 3')).toBeDefined()
+  })
+
+  test('include the one just recorded', async () => {
+    const { user } = renderScreen('/jobs/1')
+    await open('First')
+    expect(unanswered()).toBeNull()
+
+    await waitFor(async () =>
+      expect((await button('Mark as applied')).hasAttribute('disabled')).toBe(false),
+    )
+    await user.click(await button('Mark as applied'))
+
+    await waitFor(() => expect(unanswered()).not.toBeNull())
+    expect(papers()).toEqual([['Day 0FirstAcme', '/jobs/1']])
+  })
+
+  test('are not there when every one was answered', async () => {
+    api.jobs = [sent(1, 'First', { status: 'offer' })]
+    renderScreen('/')
+
+    await screen.findByText('Pre-approved rejection')
+    await waitFor(() => expect(api.requests).toContain('GET /api/applications'))
+    expect(unanswered()).toBeNull()
+  })
+})
+
 describe('applying to a posting', () => {
   const section = async () => within(await screen.findByRole('region', { name: 'Application' }))
   const select = (name: string) => screen.findByRole<HTMLSelectElement>('combobox', { name })
+  const evaluator = () =>
+    within(screen.getByRole('region', { name: 'Evaluator' })).getByRole('status').textContent
   const optionsOf = (box: HTMLElement) =>
     within(box).getAllByRole('option').map((option) => option.textContent)
 
@@ -456,6 +700,25 @@ describe('applying to a posting', () => {
     expect(currentAddress()).toBe('/jobs/1')
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Mark as applied' })).toBeNull()
+    expect((await button('Marked as applied')).hasAttribute('disabled')).toBe(true)
+  })
+
+  test('brings into view what was recorded, with a reply from the evaluator', async () => {
+    const scrolled: (string | null)[] = []
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      // With the form already in it: before, there would be less to bring.
+      if (within(this as HTMLElement).queryByRole('combobox', { name: 'Status' })) {
+        scrolled.push(this.getAttribute('aria-label'))
+      }
+    })
+    const { user } = renderScreen('/jobs/1')
+    await screen.findByRole('option', { name: /^Version 10/ })
+
+    await user.click(await button('Mark as applied'))
+
+    await select('Status')
+    expect(scrolled).toEqual(['Application'])
+    expect(evaluator()).toBe('Document received. Nothing has changed.')
   })
 
   test('records the resume chosen, the newest offered first', async () => {
@@ -544,6 +807,26 @@ describe('applying to a posting', () => {
         'Screening',
         'Interview',
       ])
+      expect(evaluator()).toBe('A person was involved. It will be corrected.')
+    })
+
+    test('gets no reply if its status did not change', async () => {
+      const { user } = renderScreen('/jobs/1')
+      await user.type((await section()).getByRole('textbox'), ' again')
+
+      await user.click((await section()).getByRole('button', { name: 'Save' }))
+
+      expect(await screen.findByText('Saved')).toBeDefined()
+      expect(evaluator()).toBe('')
+    })
+
+    test('does not bring it into view when it is only opened', async () => {
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+      renderScreen('/jobs/1')
+
+      await select('Status')
+
+      expect(scroll).not.toHaveBeenCalled()
     })
 
     test('asks before leaving with changes not saved', async () => {

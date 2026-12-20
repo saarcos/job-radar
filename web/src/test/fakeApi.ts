@@ -59,6 +59,8 @@ export function posting(fields: Partial<JobDetail> & { id: number }): JobDetail 
     sources: ['getonboard'],
     sightings: [],
     application: null,
+    match: null,
+    spent_usd: '0',
     ...fields,
   }
 }

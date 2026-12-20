@@ -141,7 +141,7 @@ export function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
     <div
       role="alertdialog"
       aria-labelledby="leave-question"
-      className="fixed inset-x-0 bottom-0 flex flex-wrap items-center gap-3 bg-scope px-5 py-3 text-white"
+      className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-3 bg-scope px-5 py-3 text-white"
     >
       <p id="leave-question" className="min-w-0 flex-1">
         Your changes are not saved

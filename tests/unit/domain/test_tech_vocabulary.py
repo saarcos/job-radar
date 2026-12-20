@@ -10,7 +10,7 @@ c = { names = ["C"], case_sensitive = true }
 cpp = { names = ["C++"] }
 csharp = { names = ["C#"] }
 objective_c = { names = ["Objective-C"] }
-go = { names = ["Go", "Golang"], case_sensitive = true }
+go = { names = ["Go", "Golang"], case_sensitive = true, not_in = ["Go-to-market"] }
 git = { names = ["Git"] }
 github = { names = ["GitHub"] }
 python = { names = ["Python"] }
@@ -58,6 +58,17 @@ def test_a_case_sensitive_name_needs_its_case() -> None:
 )
 def test_a_name_is_found_only_as_a_whole_word(text: str, expected: set[str]) -> None:
     assert SMALL.find(text) == expected
+
+
+def test_mentioned_is_in_the_order_of_the_text_and_once_each() -> None:
+    text = "Postgres and Python. Our Python runs on PostgreSQL, with Git."
+
+    assert SMALL.mentioned(text) == ["postgresql", "python", "git"]
+
+
+def test_a_name_inside_a_phrase_that_is_not_about_it_is_not_found() -> None:
+    assert SMALL.find("Our Go-to-market strategy") == set()
+    assert SMALL.find("Go-to-Market tools, written in Go") == {"go"}
 
 
 def test_names_followed_by_punctuation_are_found() -> None:
@@ -140,6 +151,23 @@ def test_the_shipped_vocabulary_finds_each_technology_by_each_name() -> None:
     for key in vocabulary.keys():
         for name in vocabulary.names(key):
             assert vocabulary.find(f"Used {name} daily") == {key}, name
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "lead C-level conversations",
+        "insights to C-Suite executives",
+        "reports to the C level",
+        "TRM is a Series C company",
+        "our Go-to-Market team",
+        "a go to market strategy; Go To Market plans",
+        "algorithms, R & D, testing",
+        "Adobe Express",
+    ],
+)
+def test_the_shipped_vocabulary_finds_nothing_in(text: str) -> None:
+    assert default_vocabulary().find(text) == set()
 
 
 @pytest.mark.parametrize(

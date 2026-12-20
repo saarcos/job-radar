@@ -19,54 +19,57 @@ export function JobList({ filters, page, error, arrivedAt }: Props) {
 
   if (error) return <Message alert>{messageOf(error)}</Message>
   if (!page) return <Message>Loading</Message>
-
-  const { items, total } = page
-  if (items.length === 0) {
+  if (page.items.length === 0) {
     if (runs.data?.length === 0) {
-      return <Message>No postings yet. Press Sync to fetch them.</Message>
+      return <Message>No postings yet. Press Check sources to fetch them.</Message>
     }
     const which = filters.status ? `${filters.status} postings` : 'postings'
     return <Message>No {which} match this profile.</Message>
   }
   return (
-    <>
-      <p className="px-5 pt-4 pb-2 text-sm text-muted">{count(items.length, total)}</p>
-      <ul aria-label="Postings">
-        {items.map((job) => (
-          <li key={job.id}>
-            <Row job={job} search={searchFor(filters)} now={arrivedAt} />
-          </li>
-        ))}
-      </ul>
-    </>
+    <ul
+      aria-label="Postings"
+      className="min-h-0 flex-1 overflow-y-scroll overscroll-contain [scrollbar-width:thin]"
+    >
+      {page.items.map((job) => (
+        <li key={job.id} className="border-b border-hover">
+          <Row job={job} search={searchFor(filters)} now={arrivedAt} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
-function count(shown: number, total: number): string {
-  if (shown < total) return `Showing ${shown} of ${total} postings`
-  return total === 1 ? '1 posting' : `${total} postings`
+/** How many there are. Every one of them has been evaluated, according to the evaluator. */
+export function JobCount({ page: { items, total } }: { page: JobPage }) {
+  if (total === 0) return null
+  return (
+    <p className="text-right text-muted max-[1365px]:text-[13px]">
+      {items.length < total
+        ? `Showing ${items.length} of ${total} postings`
+        : `${total.toLocaleString('en')}, all evaluated`}
+    </p>
+  )
 }
 
 function Row({ job, search, now }: { job: JobSummary; search: string; now: number }) {
-  const isNew = job.status === 'new'
   return (
     <NavLink
       to={`/jobs/${job.id}${search}`}
-      className="relative block py-2.5 pr-5 pl-8 hover:bg-hover aria-[current]:bg-white"
+      title={job.title}
+      className="relative block py-1 pr-3 pl-7 hover:bg-hover focus-visible:-outline-offset-2 aria-[current]:bg-sheet aria-[current]:text-sheet-ink"
     >
-      {isNew && (
-        <span className="absolute top-[17px] left-3.5 size-2 rounded-full bg-blip ring-1 ring-blip-edge">
+      {job.status === 'new' && (
+        <span className="absolute top-2.5 left-2.5 size-2 bg-blip">
           <span className="sr-only">New</span>
         </span>
       )}
-      <span className="flex items-baseline justify-between gap-3">
-        <span className={isNew ? 'font-semibold' : ''}>{job.title}</span>
-        {job.posted_at && (
-          <span className="shrink-0 text-sm text-muted">{age(job.posted_at, now)}</span>
-        )}
+      <span className="flex justify-between gap-3">
+        <span className="truncate font-semibold">{job.title}</span>
+        {job.posted_at && <span className="shrink-0">{age(job.posted_at, now)}</span>}
       </span>
-      <span className="flex justify-between gap-3 text-sm text-muted">
-        <span>{job.company}</span>
+      <span className="flex justify-between gap-3 text-[13px]">
+        <span className="max-w-3/5 shrink-0 truncate">{job.company}</span>
         <span className="truncate">{job.region_hint}</span>
       </span>
     </NavLink>
@@ -75,7 +78,7 @@ function Row({ job, search, now }: { job: JobSummary; search: string; now: numbe
 
 function Message({ children, alert }: { children: React.ReactNode; alert?: boolean }) {
   return (
-    <p role={alert ? 'alert' : undefined} className={`p-5 ${alert ? 'text-danger' : 'text-muted'}`}>
+    <p role={alert ? 'alert' : undefined} className={`p-3 ${alert ? 'text-danger' : 'text-muted'}`}>
       {children}
     </p>
   )

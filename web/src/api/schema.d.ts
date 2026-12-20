@@ -1326,6 +1326,9 @@ export interface components {
             /** Sightings */
             sightings: components["schemas"]["SightingOut"][];
             application: components["schemas"]["ApplicationOut"] | null;
+            match: components["schemas"]["Match"] | null;
+            /** Spent Usd */
+            spent_usd: string | null;
         };
         /** JobPageOut */
         JobPageOut: {
@@ -1416,6 +1419,21 @@ export interface components {
             label: string;
             /** Url */
             url: string;
+        };
+        /**
+         * Match
+         * @description The technologies a posting names, in the order it names them.
+         *
+         *     Attributes:
+         *         on_file: Those that the facts name too, or that something in them
+         *             implies: FastAPI in a stack is also Python.
+         *         not_on_file: The rest.
+         */
+        Match: {
+            /** On File */
+            on_file: string[];
+            /** Not On File */
+            not_on_file: string[];
         };
         /**
          * ModelOut

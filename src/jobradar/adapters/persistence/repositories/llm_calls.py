@@ -51,6 +51,20 @@ def spend_by_model(session: Session) -> list[ModelSpend]:
     return [ModelSpend(*line) for line in session.execute(query)]
 
 
+def spent_on(session: Session, job_posting_id: int) -> Decimal | None:
+    """What the calls for a posting add up to, also those that failed.
+
+    None if one of them has no known price: the rest is not what it cost.
+    """
+    row = LLMCallRow
+    query = select(
+        func.sum(row.cost_usd),
+        func.count().filter(row.cost_usd.is_(None)),
+    ).where(row.job_posting_id == job_posting_id)
+    cost, unpriced = session.execute(query).one()
+    return None if unpriced else cost or Decimal(0)
+
+
 def add_calls(
     session: Session,
     job_posting_id: int | None,

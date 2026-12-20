@@ -1,9 +1,12 @@
 from dataclasses import dataclass
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import ApplicationRow, JobPostingRow
 from jobradar.adapters.persistence.repositories.applications import application_to
+from jobradar.adapters.persistence.repositories.facts import load_facts
+from jobradar.adapters.persistence.repositories.llm_calls import spent_on
 from jobradar.adapters.persistence.repositories.posting_queries import (
     Sighting,
     get_posting,
@@ -11,6 +14,8 @@ from jobradar.adapters.persistence.repositories.posting_queries import (
 )
 from jobradar.application.errors import NotFoundError
 from jobradar.domain.entities import Status
+from jobradar.domain.match import Match, match
+from jobradar.domain.tech_vocabulary import default_vocabulary
 
 
 @dataclass(frozen=True)
@@ -32,9 +37,14 @@ class JobDetail(Job):
 
     Attributes:
         application: The user's application to it; None if there is none.
+        match: The technologies it names that are in the facts, and those that
+            are not; None if there is nothing to compare.
+        spent_usd: What the models have cost for it; None if a price is missing.
     """
 
     application: ApplicationRow | None
+    match: Match | None
+    spent_usd: Decimal | None
 
 
 def get_job(session: Session, posting_id: int) -> JobDetail:
@@ -49,6 +59,13 @@ def get_job(session: Session, posting_id: int) -> JobDetail:
         posting,
         sightings.get(posting_id, []),
         application_to(session, posting_id),
+        match(
+            posting.company,
+            f"{posting.title}\n{posting.description_md or ''}",
+            load_facts(session),
+            default_vocabulary(),
+        ),
+        spent_on(session, posting_id),
     )
 
 

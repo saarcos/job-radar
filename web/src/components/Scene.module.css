@@ -1,0 +1,231 @@
+/* The drawings of the relay. Only what utilities cannot say well: images placed
+   by the pixel, over each other. Everything else is in the components. */
+
+.scene {
+  position: absolute;
+  inset: 0 0 auto;
+  isolation: isolate;
+  height: 318px;
+  background:
+    url('../assets/relay/office.webp') min(0px, calc(50% - 400px)) -170px no-repeat,
+    url('../assets/relay/office-blurred.webp') calc(50% + 480px) -170px no-repeat,
+    #11130e;
+  image-rendering: pixelated;
+}
+
+.counter {
+  position: absolute;
+  inset: auto 0 0;
+  height: 48px;
+  background: url('../assets/relay/counter.webp') center top repeat-x;
+}
+
+/* ---- The evaluator ---- */
+
+.window {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  align-self: start;
+  width: 400px;
+  height: 300px;
+  margin-top: 4px;
+  padding: 5px 5px 0;
+  background: #6b7365;
+  box-shadow:
+    inset 0 0 0 2px #2c3129,
+    0 -3px 0 #98a190;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 27px;
+  padding: 0 6px 4px 8px;
+  color: #0f110c;
+  font-family: var(--font-screen);
+  font-size: 19px;
+  line-height: 1;
+}
+.address {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 8px 3px;
+  background: #c5c5ae;
+  white-space: nowrap;
+}
+.bar i {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 2px solid #0f110c;
+}
+.bar i + i {
+  margin-left: -5px;
+  border-top-width: 4px;
+}
+
+.glass {
+  position: relative;
+  height: 226px;
+  overflow: hidden;
+  background: #0b0c09 url('../assets/relay/evaluator.webp') 50% -9px no-repeat;
+}
+.eyelids {
+  position: absolute;
+  top: 87px;
+  left: 50%;
+  width: 96px;
+  height: 40px;
+  margin-left: -48px;
+  background: url('../assets/relay/eyelids.webp');
+  opacity: 0;
+  animation: blink 9s steps(1) infinite;
+}
+@keyframes blink {
+  0% {
+    opacity: 0;
+  }
+  91% {
+    opacity: 1;
+  }
+  93% {
+    opacity: 0;
+  }
+}
+
+.line {
+  height: 28px;
+  padding: 4px 10px 0;
+  overflow: hidden;
+  background: #0b0f0b;
+  color: #bfe0bf;
+  font-family: var(--font-screen);
+  font-size: 20px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.alarm {
+  color: #e0a3b1;
+}
+.slot {
+  height: 5px;
+  margin: 4px 12px 0;
+  background: #0b0c09;
+}
+
+/* ---- The assistant, and the duct that will join them ---- */
+
+.assistant {
+  position: relative;
+  min-width: 0;
+}
+.duct {
+  position: absolute;
+  top: 8px;
+  right: calc(50% - 63px);
+  left: calc(184px - 100%);
+  display: flex;
+  align-items: flex-start;
+}
+.pipe {
+  position: relative;
+  flex: 1 1 0;
+  height: 40px;
+  margin-top: 3px;
+  background: url('../assets/relay/duct.webp') 0 0 / 54px 40px repeat-x;
+}
+.pipe:first-child {
+  flex: 0 0 22px;
+}
+.pipe::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 16px;
+  height: 46px;
+  background: url('../assets/relay/duct-ring.webp');
+}
+.pipe:first-child::before {
+  left: 3px;
+}
+.missing {
+  flex: 0 0 100px;
+  height: 34px;
+  margin-top: 6px;
+  background:
+    repeating-linear-gradient(90deg, #c9cab0 0 8px, transparent 8px 16px) 0 0 / 100% 2px
+      no-repeat,
+    repeating-linear-gradient(90deg, #c9cab0 0 8px, transparent 8px 16px) 0 100% / 100% 2px
+      no-repeat;
+  line-height: 34px;
+  text-align: center;
+  white-space: nowrap;
+}
+.missing span {
+  padding: 3px 6px;
+  background: #151811;
+}
+.elbow {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  margin-top: 3px;
+  background: url('../assets/relay/duct-elbow.webp');
+}
+.drop {
+  position: absolute;
+  top: 67px;
+  left: calc(50% + 23px);
+  width: 40px;
+  height: 34px;
+  background: url('../assets/relay/duct-down.webp') 0 0 / 40px 54px repeat-y;
+}
+
+.terminal {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 100px);
+  width: 200px;
+  height: 266px;
+  background: url('../assets/relay/terminal.webp');
+}
+.screen {
+  position: absolute;
+  top: 112px;
+  left: 53px;
+  width: 92px;
+  height: 68px;
+  padding: 4px 2px 0 5px;
+  overflow: hidden;
+  background: rgb(12 18 13 / 0.78);
+  color: #cfe8c6;
+  font-family: var(--font-screen);
+  font-size: 16px;
+  line-height: 15px;
+  transform: rotate(-2.5deg);
+}
+.screen::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 11px;
+  margin-left: 3px;
+  background: #cfe8c6;
+  animation: cursor 1.1s steps(1) infinite;
+}
+@keyframes cursor {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eyelids,
+  .screen::after {
+    animation: none;
+  }
+}

@@ -120,27 +120,29 @@ export function useEditVersion(id: number) {
   })
 }
 
-/** Get the resume for a posting, which may ask a model. Its versions are read again. */
-export function useResume(jobId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: ResumeIn) => postResume(jobId, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['resume-versions', jobId] }),
-  })
-}
+/**
+ * Get the resume for a posting, which may ask a model. Its versions are read
+ * again, and what was spent: a call that fails is paid for too.
+ */
+export const useResume = (jobId: number) =>
+  useSave(
+    (body: ResumeIn) => postResume(jobId, body),
+    [['resume-versions', jobId], ['job', jobId], ['spend']],
+  )
 
 export const useApplications = () =>
   useQuery({ queryKey: ['applications'], queryFn: getApplications })
 
 /**
  * Record, change or delete the application to a posting. What is on screen
- * changes: the posting, and the list, which leaves out those with one. The
- * rest, such as the resume sent, is read when it is opened.
+ * changes: the posting, the list, which leaves out those with one, and the
+ * applications with no reply. The rest, such as the resume sent, is read when
+ * it is opened.
  */
 export const useSaveApplication = <Body, Saved>(
   jobId: number,
   save: (body: Body) => Promise<Saved>,
-) => useSave(save, [['job', jobId], LISTS])
+) => useSave(save, [['job', jobId], LISTS, ['applications']])
 
 export const useVersions = (jobId: number) =>
   useQuery({ queryKey: ['resume-versions', jobId], queryFn: () => getVersions(jobId) })

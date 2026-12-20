@@ -39,7 +39,7 @@ describe('the list', () => {
       expect(first).toContain(text)
     }
     expect(second).not.toContain('New')
-    expect(screen.getByText('2 postings')).toBeDefined()
+    expect(screen.getByText('2, all evaluated')).toBeDefined()
   })
 
   test('asks for every posting at once', async () => {
@@ -66,8 +66,8 @@ describe('the list', () => {
     api.runs = []
     renderScreen()
 
-    expect(await screen.findByText('No postings yet. Press Sync to fetch them.')).toBeDefined()
-    expect(screen.getByText('Never synced')).toBeDefined()
+    expect(await screen.findByText('No postings yet. Press Check sources to fetch them.')).toBeDefined()
+    expect(screen.getByText('Never checked.')).toBeDefined()
   })
 
   test('shows why it could not load', async () => {
@@ -156,24 +156,24 @@ describe('syncing', () => {
       return { body: api.summary({ new_postings: 24, closed_postings: 1, orphans_closed: 2 }) }
     }
     const { user } = renderScreen()
-    await screen.findByText('Synced 2 h ago')
+    await screen.findByText('Last checked 2 h ago.')
 
-    await user.click(screen.getByRole('button', { name: 'Sync' }))
-    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Syncing' })
+    await user.click(screen.getByRole('button', { name: 'Check sources' }))
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Checking' })
     expect(button.disabled).toBe(true)
     finish()
 
     // Closed and renamed postings are the same to whoever reads the list.
-    expect(await screen.findByText('Synced just now: 24 new, 3 closed')).toBeDefined()
+    expect(await screen.findByText('Last checked just now: 24 new, 3 closed.')).toBeDefined()
     expect((await rows())[0]).toContain('Just fetched')
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sync' }).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check sources' }).disabled).toBe(false)
   })
 
   test('says when another sync is running', async () => {
     api.sync = () => ({ status: 409, body: { detail: 'a sync is already running' } })
     const { user } = renderScreen()
 
-    await user.click(screen.getByRole('button', { name: 'Sync' }))
+    await user.click(screen.getByRole('button', { name: 'Check sources' }))
 
     expect(await screen.findByText('A sync is already running')).toBeDefined()
   })
@@ -189,27 +189,27 @@ describe('syncing', () => {
     test('does not say that another sync is running once it ended', async () => {
       api.sync = () => ({ status: 409, body: { detail: 'a sync is already running' } })
       const { user } = renderScreen()
-      await user.click(screen.getByRole('button', { name: 'Sync' }))
+      await user.click(screen.getByRole('button', { name: 'Check sources' }))
       await screen.findByText('A sync is already running')
 
       api.runs = [run('getonboard', { finished_at: new Date(Date.now() + 5).toISOString() })]
       comeBack()
 
-      expect(await screen.findByText('Synced just now')).toBeDefined()
+      expect(await screen.findByText('Last checked just now.')).toBeDefined()
     })
 
     test('says how old the last result is', async () => {
       const { user } = renderScreen()
-      await screen.findByText('Synced 2 h ago')
+      await screen.findByText('Last checked 2 h ago.')
       api.runs = [run('getonboard', { finished_at: hoursAgo(0) })]
-      await user.click(screen.getByRole('button', { name: 'Sync' }))
-      await screen.findByText('Synced just now: 0 new, 0 closed')
+      await user.click(screen.getByRole('button', { name: 'Check sources' }))
+      await screen.findByText('Last checked just now: 0 new, 0 closed.')
 
       // Three hours later, as far as the screen can tell.
       api.runs = [run('getonboard', { finished_at: hoursAgo(3) })]
       comeBack()
 
-      expect(await screen.findByText('Synced 3 h ago: 0 new, 0 closed')).toBeDefined()
+      expect(await screen.findByText('Last checked 3 h ago: 0 new, 0 closed.')).toBeDefined()
     })
   })
 

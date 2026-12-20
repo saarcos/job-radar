@@ -184,3 +184,37 @@ class FactsBundle:
     education: tuple[Education, ...]
     skills: tuple[Skill, ...]
     certifications: tuple[Certification, ...]
+
+
+def stacks(facts: FactsBundle) -> list[str]:
+    """Every entry of every stack, as printed."""
+    entries: tuple[Experience | Project, ...] = (*facts.experiences, *facts.projects)
+    return [name for entry in entries for name in entry.stack]
+
+
+def texts_of(facts: FactsBundle) -> list[str]:
+    """Every text that says something of the user; none if there are no facts.
+
+    Name, email, phone and links are left out: none of them is something the
+    user did, and the phone's digits are no number to state.
+    """
+    texts: list[str] = []
+    if facts.profile is not None:
+        profile = facts.profile
+        texts += [profile.headline, profile.summary or "", profile.location]
+    for job in facts.experiences:
+        texts += [job.role, job.company, job.location or "", job.start_date]
+        texts += [job.end_date or "", *job.stack]
+        texts += [bullet.text for bullet in job.bullets]
+    for project in facts.projects:
+        texts += [project.name, project.kind or "", *project.stack]
+        texts += [bullet.text for bullet in project.bullets]
+    for degree in facts.education:
+        texts += [degree.degree, degree.institution, degree.location or ""]
+        texts += [degree.graduation_date or ""]
+    for skill in facts.skills:
+        texts += [skill.category, skill.name]
+    for certification in facts.certifications:
+        texts += [certification.name, certification.issuer]
+        texts += [certification.issued_date or ""]
+    return texts

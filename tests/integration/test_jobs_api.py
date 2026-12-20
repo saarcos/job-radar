@@ -4,6 +4,7 @@ Dates are relative to the real clock: the list compares them with now().
 """
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,8 @@ from jobradar.adapters.persistence.models import (
     SearchProfileRow,
     SourceRow,
 )
+from jobradar.adapters.persistence.repositories.llm_calls import add_calls
+from jobradar.ports.llm import LLMUsage
 
 NOW = datetime.now(UTC)
 
@@ -346,6 +349,61 @@ def test_opening_the_detail_does_not_mark_it_as_seen(client, session):
 
     assert client.get(f"/api/jobs/{posting}").json()["status"] == "new"
     assert client.get(f"/api/jobs/{posting}").json()["status"] == "new"
+
+
+def test_the_detail_says_which_technologies_asked_for_are_on_file(client, session):
+    posting = add_posting(
+        session, "Go Engineer", description_md="Kubernetes, Python and Docker."
+    )
+    skills = [{"category": "Tools", "name": "Docker"}]
+    assert client.put("/api/skills", json=skills).status_code == 200
+
+    detail = client.get(f"/api/jobs/{posting}").json()
+
+    # The title asks too.
+    assert detail["match"] == {
+        "on_file": ["Docker"],
+        "not_on_file": ["Go", "Kubernetes", "Python"],
+    }
+
+
+def test_there_is_no_match_without_facts_nor_without_technologies(client, session):
+    posting = add_posting(session, "Backend Engineer")
+    silent = add_posting(session, "Accountant", description_md=None)
+
+    assert client.get(f"/api/jobs/{posting}").json()["match"] is None
+
+    skills = [{"category": "Tools", "name": "Docker"}]
+    assert client.put("/api/skills", json=skills).status_code == 200
+    assert client.get(f"/api/jobs/{silent}").json()["match"] is None
+
+
+def usage(cost: str | None) -> LLMUsage:
+    if cost is None:
+        return LLMUsage("model-x", 1000, 200, None, None)
+    return LLMUsage("model-a", 1000, 200, Decimal(cost), "0.4.0")
+
+
+def test_the_detail_adds_up_what_the_posting_has_cost(client, session):
+    posting = add_posting(session, "Backend Engineer")
+    other = add_posting(session, "Frontend Engineer")
+    add_calls(session, posting, [usage("0.07")])
+    # Paid for, like the one that worked.
+    add_calls(session, posting, [usage("0.03")], error="cut short")
+    add_calls(session, None, [usage("5")])
+    session.commit()
+
+    assert client.get(f"/api/jobs/{posting}").json()["spent_usd"] == "0.100000"
+    assert client.get(f"/api/jobs/{other}").json()["spent_usd"] == "0"
+
+
+def test_what_a_posting_has_cost_is_unknown_if_a_price_is(client, session):
+    posting = add_posting(session, "Backend Engineer")
+    add_calls(session, posting, [usage("0.07")])
+    add_calls(session, posting, [usage(None)])
+    session.commit()
+
+    assert client.get(f"/api/jobs/{posting}").json()["spent_usd"] is None
 
 
 def test_an_unknown_posting_is_a_404(client):
