@@ -11,9 +11,12 @@ class JobSource(Protocol):
 
     Attributes:
         slug: The source's slug, as in the sources table.
+        site: Where its postings are, as 'https://weworkremotely.com/', with the
+            final slash. A link to a posting that starts otherwise fails the run.
     """
 
     slug: str
+    site: str
 
     def fetch(self) -> list[RawJob]: ...
 

@@ -242,6 +242,45 @@ def test_a_failed_run_is_recorded_and_the_other_source_still_syncs(session: Sess
     )
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/backend-engineer",
+        "https://getonboard.example.evil.example/backend-engineer",
+        "https://getonboard.example@evil.example/backend-engineer",
+        # A browser goes to evil.example: it reads the backslash as a slash.
+        r"https://evil.example\@getonboard.example/backend-engineer",
+        "http://getonboard.example/backend-engineer",
+        "javascript:alert(1)",
+    ],
+)
+def test_a_link_that_leaves_the_site_of_the_source_fails_its_run(
+    session: Session, url: str
+):
+    sync(session, [getonboard(("1", job("Backend Engineer")))])
+
+    summary = sync(
+        session,
+        [
+            getonboard(
+                ("1", job("Backend Engineer", url=url)), ("2", job("Data Engineer"))
+            ),
+            weworkremotely(("w1", job("Frontend Engineer", "weworkremotely"))),
+        ],
+    )
+
+    error = f"ValueError: 1 links to {url!r}, not to https://getonboard.example/"
+    assert [(s.run_status, s.error) for s in summary.sources] == [
+        ("failed", error),
+        ("ok", None),
+    ]
+    assert [(s.external_id, s.url) for s in sightings(session)] == [
+        ("1", "https://getonboard.example/backend-engineer"),
+        ("w1", "https://weworkremotely.example/frontend-engineer"),
+    ]
+    assert all(posting.is_open for posting in postings(session))
+
+
 def test_a_run_whose_postings_cannot_be_stored_ends_failed(session: Session):
     # "xx" breaks the CHECK on job_postings.language, so storing fails after
     # both fetches succeeded. Neither run may stay 'ok' without its sightings.

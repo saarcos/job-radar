@@ -97,9 +97,10 @@ def test_external_id_is_the_guid_as_text(company, item, raw):
 
 
 @pytest.mark.parametrize("company", ALL_COMPANIES)
-def test_url_is_the_link(company, item, raw, job):
+def test_url_is_the_link(company, source, item, raw, job):
     assert raw(company).url == item(company).findtext("link")
     assert job(company).url == raw(company).url
+    assert raw(company).url.startswith(source.site)
 
 
 @pytest.mark.parametrize("company", ALL_COMPANIES)

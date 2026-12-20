@@ -152,6 +152,7 @@ def _sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
         session.commit()
         try:
             raws = source.fetch()
+            _check_links(raws, source.site)
             sightings = [Sighting(source_id, raw, source.to_job(raw)) for raw in raws]
         except Exception as exc:
             # Partial data is no data: absence from it would mean nothing.
@@ -190,6 +191,15 @@ def _sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
         closed_postings=closed_postings,
         orphans_closed=orphans_closed,
     )
+
+
+# The user opens these links. Here and not in each adapter, so a new source cannot
+# go without. The start of the text, and not the host a parser finds in it: Python
+# and browsers do not agree on where https://a.example\@b.example leads.
+def _check_links(raws: Iterable[RawJob], site: str) -> None:
+    for raw in raws:
+        if not raw.url.startswith(site):
+            raise ValueError(f"{raw.external_id} links to {raw.url!r}, not to {site}")
 
 
 # Which sources' absences can close postings, and from when. A failed run

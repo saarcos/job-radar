@@ -75,6 +75,7 @@ _REGIONAL_INDICATOR_A = 0x1F1E6
 
 class WeWorkRemotelySource:
     slug = "weworkremotely"
+    site = "https://weworkremotely.com/"
     # The category feeds, not remote-jobs.rss: that one lists only the latest
     # 10 postings of each category.
     DEFAULT_FEEDS = (
