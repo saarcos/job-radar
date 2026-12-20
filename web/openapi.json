@@ -533,7 +533,7 @@
           "facts"
         ],
         "summary": "Import Pdf",
-        "description": "Read the user's resume from a PDF, for them to review.\n\nAsks the model, which costs money and takes a while. Nothing is stored.\n`doubts` has what the PDF does not say as the draft does.",
+        "description": "Read the user's resume from a PDF, for them to review.\n\nAsks the model, which costs money and takes a while. Nothing is stored.\n`doubts` has what the PDF does not say as the draft does. A PDF with no\ntext, as a scan, is a 422 with `code` no_text.",
         "operationId": "import_pdf_api_facts_import_post",
         "requestBody": {
           "content": {
@@ -560,7 +560,7 @@
             "description": "There are facts already"
           },
           "502": {
-            "description": "The model gave no answer"
+            "description": "The model gave no answer; `code` is refused_key if the key was refused"
           },
           "422": {
             "description": "Validation Error",
@@ -608,7 +608,7 @@
             "description": "There are facts already"
           },
           "502": {
-            "description": "The model gave no answer"
+            "description": "The model gave no answer; `code` is refused_key if the key was refused"
           },
           "422": {
             "description": "Validation Error",

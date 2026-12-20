@@ -13,6 +13,10 @@ class UnreadablePdfError(Exception):
     """Nothing can be read from the file; the message says why."""
 
 
+class NoTextError(UnreadablePdfError):
+    """It is a PDF, but with no text: probably a scan or a photo."""
+
+
 def read_pdf(data: bytes) -> str:
     """Every page of a PDF as text, and then where its links go.
 
@@ -20,8 +24,8 @@ def read_pdf(data: bytes) -> str:
     as 'GitHub'.
 
     Raises:
-        UnreadablePdfError: It is not a PDF, it asks for a password or it has
-            no text, as a scan.
+        UnreadablePdfError: It is not a PDF, or it asks for a password.
+        NoTextError: It has no text, as a scan.
     """
     try:
         reader = PdfReader(BytesIO(data))
@@ -33,7 +37,7 @@ def read_pdf(data: bytes) -> str:
         raise UnreadablePdfError("it is not a PDF, or it is damaged") from error
     text = "\n".join(pages).strip()
     if not text:
-        raise UnreadablePdfError("it has no text, so it is probably a scan")
+        raise NoTextError("it has no text, so it is probably a scan")
     return "\n".join([text, "", "Links:", *links]) if links else text
 
 

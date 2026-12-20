@@ -69,7 +69,9 @@ class AnthropicClient:
                 fallbacks="default",
             )
         except anthropic.AuthenticationError as error:
-            raise LLMError("Anthropic refused ANTHROPIC_API_KEY") from error
+            raise LLMError(
+                "Anthropic refused ANTHROPIC_API_KEY", code="refused_key"
+            ) from error
         except anthropic.NotFoundError as error:
             raise LLMError(f"Anthropic has no model {self._model}") from error
         except anthropic.RateLimitError as error:

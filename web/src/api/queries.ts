@@ -113,8 +113,12 @@ export const useModel = () => useQuery({ queryKey: ['model'], queryFn: getModel 
 
 export const useSpend = () => useQuery({ queryKey: ['spend'], queryFn: getSpend })
 
-/** Ask a model for a draft of the user's resume. It stores nothing. */
-export const useDraftFacts = (ask: () => Promise<FactsDraft>) => useMutation({ mutationFn: ask })
+/**
+ * Ask a model for a draft of the user's resume, from a PDF or from what they
+ * typed. It stores nothing.
+ */
+export const useDraftFacts = () =>
+  useMutation({ mutationFn: (ask: () => Promise<FactsDraft>) => ask() })
 
 /**
  * Store, change or delete something. It is done once what changes with it is

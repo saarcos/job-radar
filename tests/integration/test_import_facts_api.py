@@ -1,9 +1,11 @@
 """The first facts of the user, read by a model and stored once reviewed."""
 
+import io
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from weasyprint import HTML
@@ -221,8 +223,37 @@ def test_a_pdf_of_no_use_is_a_422_that_costs_nothing(client, model, data, reason
     response = upload(client, data)
 
     assert response.status_code == 422
-    assert response.json()["detail"] == reason
+    assert response.json() == {"detail": reason}
     assert model.calls == []
+
+
+def test_a_scan_is_a_422_that_says_so_in_a_code_of_its_own(client, model):
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    scan = io.BytesIO()
+    writer.write(scan)
+
+    response = upload(client, scan.getvalue())
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "the PDF cannot be read: it has no text, so it is probably a scan",
+        "code": "no_text",
+    }
+    assert model.calls == []
+
+
+def test_a_refused_key_is_a_502_that_says_so_in_a_code_of_its_own(client):
+    refused = LLMError("Anthropic refused ANTHROPIC_API_KEY", code="refused_key")
+    use(FakeLLMClient(error=refused))
+
+    response = type_in(client, TYPED)
+
+    assert response.status_code == 502
+    assert response.json() == {
+        "detail": "Anthropic refused ANTHROPIC_API_KEY",
+        "code": "refused_key",
+    }
 
 
 @pytest.mark.parametrize("text", ["", "im a dev", "word " * 29, "word " * 6001])

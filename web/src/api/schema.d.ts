@@ -253,7 +253,8 @@ export interface paths {
          * @description Read the user's resume from a PDF, for them to review.
          *
          *     Asks the model, which costs money and takes a while. Nothing is stored.
-         *     `doubts` has what the PDF does not say as the draft does.
+         *     `doubts` has what the PDF does not say as the draft does. A PDF with no
+         *     text, as a scan, is a 422 with `code` no_text.
          */
         post: operations["import_pdf_api_facts_import_post"];
         delete?: never;
@@ -2563,7 +2564,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description The model gave no answer */
+            /** @description The model gave no answer; `code` is refused_key if the key was refused */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2610,7 +2611,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description The model gave no answer */
+            /** @description The model gave no answer; `code` is refused_key if the key was refused */
             502: {
                 headers: {
                     [name: string]: unknown;

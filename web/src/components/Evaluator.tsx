@@ -31,7 +31,45 @@ export function Evaluator({ reply, posting }: Props) {
   }, [replying, reply, still, at, line])
 
   return (
-    <section aria-label="Evaluator" className={styles.window}>
+    // Its line can be read, but it is not announced: it would never stop.
+    <EvaluatorWindow
+      says={replying?.says ?? line.says}
+      alarm={!replying && line.alarm}
+      posting={posting}
+    >
+      <p role="status" className="sr-only">
+        {replying?.says}
+      </p>
+    </EvaluatorWindow>
+  )
+}
+
+type WindowProps = {
+  /** What it says, below the glass. */
+  says: string
+  /** Whether it is an alarm, in another color. */
+  alarm?: boolean
+  /** The id of the posting it has open. */
+  posting?: string
+  /** Further away, as in the welcome: smaller, and drawn again for it. */
+  small?: boolean
+  /** What goes after its line, for a screen reader. */
+  children?: React.ReactNode
+}
+
+/** The machine behind the window, saying what it is given to say. */
+export function EvaluatorWindow({
+  says,
+  alarm = false,
+  posting,
+  small = false,
+  children,
+}: WindowProps) {
+  return (
+    <section
+      aria-label="Evaluator"
+      className={small ? `${styles.window} ${styles.small}` : styles.window}
+    >
       <div className={styles.bar}>
         <span>Evaluator</span>
         <span className={styles.address}>
@@ -47,16 +85,10 @@ export function Evaluator({ reply, posting }: Props) {
       >
         <div className={styles.eyelids} />
       </div>
-      {/* It can be read, but it is not announced: it would never stop. */}
-      <p
-        data-testid="evaluator-line"
-        className={`${styles.line} ${!replying && line.alarm ? styles.alarm : ''}`}
-      >
-        {replying?.says ?? line.says}
+      <p data-testid="evaluator-line" className={`${styles.line} ${alarm ? styles.alarm : ''}`}>
+        {says}
       </p>
-      <p role="status" className="sr-only">
-        {replying?.says}
-      </p>
+      {children}
       <div aria-hidden="true" className={styles.slot} />
     </section>
   )

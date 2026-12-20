@@ -67,7 +67,9 @@ class OpenAIClient:
                 store=False,
             )
         except openai.AuthenticationError as error:
-            raise LLMError("OpenAI refused OPENAI_API_KEY") from error
+            raise LLMError(
+                "OpenAI refused OPENAI_API_KEY", code="refused_key"
+            ) from error
         except openai.NotFoundError as error:
             raise LLMError(f"OpenAI has no model {self._model}") from error
         except openai.APIStatusError as error:

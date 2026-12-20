@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-import type { FactsDraft } from '../api/client'
+import { type FactsDraft, sentence } from '../api/client'
 import {
   FakeApi,
   importedFacts,
@@ -36,6 +37,22 @@ const step = () => screen.getByRole('heading', { level: 2 }).textContent
 
 const welcome = () => screen.findByRole('heading', { level: 2, name: 'Start with your resume' })
 const postings = () => screen.getByRole('link', { name: 'Postings' })
+
+const GREETING =
+  "Evening, applicant. A machine will read your resume before any person does. It takes 0.4 seconds. We'll make them count."
+/** Thirty words or more, as a model needs. */
+const TOLD =
+  'I work at Acme since March 2021 as a developer. I made the billing service with Python and Postgres: closing the month took two days, now it takes an hour. Before that, support at Globex.'
+const tell = async (user: UserEvent) => {
+  await user.click(field('What you have done'))
+  await user.paste(TOLD)
+}
+const terminal = () => screen.getByRole('region', { name: 'Your terminal says' })
+/** What the terminal says, whole, as a screen reader hears it. */
+const says = () => within(terminal()).getByRole('status').textContent
+const evaluator = () =>
+  within(screen.getByRole('region', { name: 'Evaluator' })).getByTestId('evaluator-line')
+    .textContent
 
 /** The review of something a model read, on its own: what comes after it is not here. */
 function review(draft: Partial<FactsDraft> = {}) {
@@ -115,6 +132,54 @@ describe('a user without a resume', () => {
   })
 })
 
+describe('the office', () => {
+  test('the terminal greets, and the evaluator has received nothing', async () => {
+    renderScreen('/welcome')
+    await welcome()
+
+    expect(says()).toBe(GREETING)
+    expect(evaluator()).toBe('No file received.')
+  })
+
+  test('a screen reader hears each line once, whole, and not word by word', async () => {
+    renderScreen('/welcome')
+    await welcome()
+
+    expect(within(terminal()).getAllByRole('status')).toHaveLength(1)
+    // What is typed word by word is for the eyes.
+    const typed = within(terminal()).getByTestId('terminal-words')
+    expect(typed.getAttribute('aria-hidden')).toBe('true')
+    expect(typed.textContent?.trim()).toBe(GREETING)
+  })
+
+  test('each way says what it takes, and the terminal comments on it', async () => {
+    const { user } = renderScreen('/welcome')
+    await welcome()
+
+    expect(screen.getByText('Input: 1 PDF, 5 MB')).toBeDefined()
+    expect(screen.getAllByText('Run time: under 1 min')).toHaveLength(2)
+    expect(screen.getByText('Run time: yours')).toBeDefined()
+    expect(screen.getByText('Fools: 1 machine, by being one')).toBeDefined()
+    expect(screen.getByText('Output: what machines like to hear')).toBeDefined()
+    expect(screen.getByText('Your machines: 0. Theirs: 1')).toBeDefined()
+    await user.hover(button('Fill it in by hand'))
+    expect(says()).toBe("By hand is free and private. I'm not judging. I'm timing.")
+    await user.hover(button('Import a PDF'))
+    expect(says()).toBe('I recommend the first two. Conflict of interest: declared.')
+  })
+
+  test('the way out is always in the same place, and says that nothing is lost', async () => {
+    renderScreen('/welcome')
+    await welcome()
+
+    const out = screen.getByRole('link', {
+      name: 'Skip for now',
+      description: 'Nothing is lost. It is under Resume whenever you want it.',
+    })
+    expect(out.getAttribute('href')).toBe('/')
+  })
+})
+
 describe('without the key of the model', () => {
   beforeEach(() => {
     api.model = { name: 'gpt-example', key: 'OPENAI_API_KEY', ready: false }
@@ -127,6 +192,10 @@ describe('without the key of the model', () => {
     expect(screen.getByText('docker compose up -d')).toBeDefined()
     expect(button('Import a PDF').disabled).toBe(true)
     expect(button('Tell it in your own words').disabled).toBe(true)
+    expect(screen.getAllByText('Switched off: it needs the key.')).toHaveLength(2)
+    expect(says()).toBe("No key found. By hand is available. I'd say 'by choice', but I'd be lying.")
+    await user.hover(button('Fill it in by hand'))
+    expect(says()).toBe("No key found. By hand is available. I'd say 'by choice', but I'd be lying.")
     await user.click(button('Fill it in by hand'))
 
     expect(step()).toBe('Profile')
@@ -134,13 +203,24 @@ describe('without the key of the model', () => {
 })
 
 describe('a resume in PDF', () => {
-  const pdf = () => new File(['%PDF'], 'resume.pdf', { type: 'application/pdf' })
+  const pdf = (name = 'resume.pdf') => new File(['%PDF'], name, { type: 'application/pdf' })
+  const LINE = "Text only. Scans are photographs, and I don't read photographs."
 
   async function open() {
     const { user, ...screens } = renderScreen('/welcome')
-    await user.click(button('Import a PDF'))
+    await user.click(await screen.findByRole('button', { name: 'Import a PDF' }))
     // Not with a click: for jsdom, a required file is missing even with one chosen.
     const send = () => fireEvent.submit(button('Read my resume').form!)
+    return { user, send, ...screens }
+  }
+
+  /** Choose one and send it, to an API that answers with an error. */
+  async function refused(status: number, body: object) {
+    api.draft = () => ({ status, body })
+    const { user, send, ...screens } = await open()
+    await user.upload(screen.getByLabelText('Your resume'), pdf())
+    send()
+    await screen.findByRole('alert')
     return { user, send, ...screens }
   }
 
@@ -149,13 +229,16 @@ describe('a resume in PDF', () => {
 
     expect(await screen.findByText(/sent to claude-opus-5-5/)).toBeDefined()
     expect(screen.getByText(/your name, email and phone/)).toBeDefined()
+    expect(says()).toBe(LINE)
     expect(api.saves).toEqual([])
   })
 
   test('is read by the model, and then reviewed', async () => {
     const { user, send } = await open()
 
+    expect(screen.getByText('No file chosen')).toBeDefined()
     await user.upload(screen.getByLabelText('Your resume'), pdf())
+    expect(screen.getByText('resume.pdf, 1 KB')).toBeDefined()
     send()
 
     await waitFor(() => expect(step()).toBe('Profile'))
@@ -171,21 +254,63 @@ describe('a resume in PDF', () => {
     expect(api.saves).toEqual([])
   })
 
-  test('that cannot be read says why, and another one can be tried', async () => {
+  test('that is a scan gets a telegram, and another one can be tried', async () => {
     const detail = 'the PDF cannot be read: it has no text, so it is probably a scan'
     const answer = api.draft
-    api.draft = () => ({ status: 422, body: { detail } })
-    const { user, send } = await open()
-    await user.upload(screen.getByLabelText('Your resume'), pdf())
-    send()
+    const { user, send } = await refused(422, { detail, code: 'no_text' })
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'The PDF cannot be read: it has no text, so it is probably a scan',
+    // Plain on the sheet; the characters have their say around it.
+    expect(screen.getByRole('alert').textContent).toBe(
+      'The PDF cannot be read: it has no text, so it is probably a scan.',
     )
+    expect(says()).toBe(
+      'That one is a photograph. Export it as text, or tell me in your own words. Nothing was charged.',
+    )
+    expect(evaluator()).toBe('File has no text.')
+    const telegram = within(screen.getByRole('region', { name: 'Telegram from the evaluator' }))
+    expect(telegram.getAllByRole('listitem').map((line) => line.textContent)).toEqual([
+      'FILE RECEIVED STOP',
+      'FILE IS A PHOTOGRAPH STOP',
+      'OF A RESUME STOP',
+      'RESULT UNCHANGED STOP',
+    ])
+    await user.upload(screen.getByLabelText('Your resume'), pdf('another.pdf'))
+    expect(screen.queryByRole('region', { name: 'Telegram from the evaluator' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(evaluator()).toBe('No file received.')
     api.draft = answer
     send()
 
     await waitFor(() => expect(step()).toBe('Profile'))
+  })
+
+  test('with a refused key, the terminal says how to fix it', async () => {
+    await refused(502, { detail: 'Anthropic refused ANTHROPIC_API_KEY', code: 'refused_key' })
+
+    expect(within(terminal()).getByRole('alert').textContent).toBe(
+      'Anthropic refused ANTHROPIC_API_KEY.',
+    )
+    expect(says()).toBe(
+      'Check it in .env and run docker compose up -d again. Nothing was charged.',
+    )
+    expect(screen.queryByRole('region', { name: 'Telegram from the evaluator' })).toBeNull()
+  })
+
+  test('refused before the model is asked says that nothing was charged', async () => {
+    await refused(422, { detail: 'the PDF is larger than 5 MB' })
+
+    expect(within(terminal()).getByRole('alert').textContent).toBe('The PDF is larger than 5 MB.')
+    expect(says()).toBe('Nothing was charged.')
+  })
+
+  test('that the model could not read says so on the sheet, if it is long', async () => {
+    const detail = 'the answer did not fit ImportedFacts, and it was not stored'
+    await refused(502, { detail })
+
+    expect(screen.getByRole('alert').textContent).toBe(`${sentence(detail)}.`)
+    expect(within(terminal()).queryByRole('alert')).toBeNull()
+    // It was asked: it may have cost something.
+    expect(says()).toBe(LINE)
   })
 
   test('takes a while: it cannot be asked twice, and leaving asks first', async () => {
@@ -200,6 +325,7 @@ describe('a resume in PDF', () => {
     send()
 
     expect(await screen.findByText(/can take a minute/)).toBeDefined()
+    expect(says()).toBe('Reading. Under a minute. Your evaluator takes 0.4 s.')
     expect(button('Reading').disabled).toBe(true)
     expect(button('Back').disabled).toBe(true)
     await user.click(postings())
@@ -212,11 +338,12 @@ describe('a resume in PDF', () => {
 })
 
 describe('a resume told in their own words', () => {
-  const TOLD = 'I fix the billing at Acme with Python.'
+  const LINE =
+    "Write it like you're telling a friend, in a hurry. I'll make it sound like you planned it."
 
   async function open() {
     const { user, ...screens } = renderScreen('/welcome')
-    await user.click(button('Tell it in your own words'))
+    await user.click(await screen.findByRole('button', { name: 'Tell it in your own words' }))
     return { user, ...screens }
   }
 
@@ -231,35 +358,71 @@ describe('a resume told in their own words', () => {
       'from when to when, with the months',
     ])
     expect(screen.getByText(/I work at Acme/)).toBeDefined()
-    expect(screen.getByText(/30 words/)).toBeDefined()
+    expect(screen.getByText(/30 words at least/)).toBeDefined()
     expect(await screen.findByText(/sent to claude-opus-5-5/)).toBeDefined()
+    expect(says()).toBe(LINE)
+  })
+
+  test('counts the words as the API does', async () => {
+    const { user } = await open()
+
+    expect(screen.getByText('0 of 30 words')).toBeDefined()
+    await user.type(field('What you have done'), 'I fix  the billing,\nwith Python 3. ')
+    expect(screen.getByText('7 of 30 words')).toBeDefined()
+    await user.clear(field('What you have done'))
+    await tell(user)
+
+    expect(screen.getByText('35 words')).toBeDefined()
   })
 
   test('is worded by the model, and then reviewed', async () => {
+    let finish: () => void = () => {}
+    const answer = api.draft
+    api.draft = () =>
+      new Promise((resolve) => {
+        finish = () => resolve(answer())
+      })
     const { user } = await open()
 
-    await user.type(field('What you have done'), TOLD)
+    await tell(user)
     await user.click(button('Write my resume'))
+    expect(says()).toBe('Writing. Under a minute. Your evaluator takes 0.4 s.')
+    act(() => finish())
 
     await waitFor(() => expect(step()).toBe('Profile'))
-    expect(api.saves).toEqual([
-      { request: 'POST /api/facts/import/text', body: { text: TOLD } },
-    ])
+    expect(api.saves).toEqual([{ request: 'POST /api/facts/import/text', body: { text: TOLD } }])
+  })
+
+  test('that is too short is not sent, and the terminal says why', async () => {
+    const { user } = await open()
+    await user.type(field('What you have done'), 'I fix the billing at Acme with Python.')
+
+    await user.click(button('Write my resume'))
+
+    expect(api.saves).toEqual([])
+    expect(within(terminal()).getByRole('alert').textContent).toBe(
+      'That is too little to write a resume from: 30 words or more.',
+    )
+    expect(says()).toBe('You wrote 8. A number or a date counts as a word. Nothing was charged.')
+    expect(field('What you have done').getAttribute('aria-invalid')).toBe('true')
+    await user.type(field('What you have done'), ' More')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(says()).toBe(LINE)
   })
 
   test('stays there if the model cannot use it, or if they look at the other ways', async () => {
-    const detail = 'that is too little to write a resume from: 30 words or more'
+    const detail = 'that is too long for a resume: 30,000 characters at most'
     api.draft = () => ({ status: 422, body: { detail } })
     const { user } = await open()
-    await user.type(field('What you have done'), TOLD)
+    await tell(user)
     await user.click(button('Write my resume'))
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'That is too little to write a resume from: 30 words or more',
-    )
+    expect((await screen.findByRole('alert')).textContent).toBe(`${sentence(detail)}.`)
+    expect(says()).toBe('Nothing was charged.')
     expect(field('What you have done').value).toBe(TOLD)
     await user.click(button('Back'))
     expect(await welcome()).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
     await user.click(button('Tell it in your own words'))
 
     expect(field('What you have done').value).toBe(TOLD)
@@ -267,7 +430,7 @@ describe('a resume told in their own words', () => {
 
   test('is not lost by leaving, from any step', async () => {
     const { user } = await open()
-    await user.type(field('What you have done'), TOLD)
+    await user.type(field('What you have done'), 'I fix the billing.')
 
     await user.click(postings())
     expect(screen.getByRole('alertdialog')).toBeDefined()
@@ -604,7 +767,7 @@ describe('what they are looking for', () => {
   async function saveResume() {
     const { user, ...screens } = renderScreen('/welcome')
     await user.click(button('Tell it in your own words'))
-    await user.type(field('What you have done'), 'Billing at Acme.')
+    await tell(user)
     await user.click(button('Write my resume'))
     await waitFor(() => expect(step()).toBe('Profile'))
     for (let i = 0; i < 5; i++) await user.click(button('Next'))
@@ -810,7 +973,7 @@ describe('the postings', () => {
   async function toTheSearch() {
     const { user } = renderScreen('/welcome')
     await user.click(await screen.findByRole('button', { name: 'Tell it in your own words' }))
-    await user.type(field('What you have done'), 'Billing at Acme.')
+    await tell(user)
     await user.click(button('Write my resume'))
     await waitFor(() => expect(step()).toBe('Profile'))
     for (let i = 0; i < 5; i++) await user.click(button('Next'))

@@ -152,6 +152,30 @@ def test_what_the_api_refuses_is_an_error_that_says_why(status: int, says: str):
         ask(Api(refused, status))
 
 
+def test_a_refused_key_says_so_in_a_code_of_its_own():
+    refused = {
+        "error": {
+            "message": "Incorrect API key provided",
+            "type": "invalid_request_error",
+        }
+    }
+
+    with pytest.raises(LLMError, match="OPENAI_API_KEY") as raised:
+        ask(Api(refused, 401))
+
+    # The screen tells it apart: it says how to fix it, and that nothing was paid.
+    assert raised.value.code == "refused_key"
+
+
+def test_other_errors_have_no_code():
+    wrong = {"error": {"message": "Your credit balance is too low", "type": "x"}}
+
+    with pytest.raises(LLMError) as raised:
+        ask(Api(wrong, 400))
+
+    assert raised.value.code is None
+
+
 def test_an_api_that_does_not_answer_is_an_error():
     def down(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("refused", request=request)

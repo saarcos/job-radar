@@ -4,7 +4,7 @@ import pytest
 from pypdf import PdfWriter
 from weasyprint import HTML
 
-from jobradar.adapters.pdf_text import UnreadablePdfError, read_pdf
+from jobradar.adapters.pdf_text import NoTextError, UnreadablePdfError, read_pdf
 
 JOBS = """
 <h2>Experience</h2><h3>Acme, Backend Developer</h3>
@@ -81,9 +81,11 @@ def test_a_pdf_that_only_restricts_printing_is_read():
     assert "20 minutes." in read_pdf(locked_with(""))
 
 
-def test_a_scan_cannot_be_read():
+def test_a_scan_cannot_be_read_and_is_told_apart():
     writer = PdfWriter()
     writer.add_blank_page(width=595, height=842)
 
-    with pytest.raises(UnreadablePdfError, match="it has no text"):
+    # Apart from the rest: the screen has something else to say about a scan.
+    with pytest.raises(NoTextError, match="it has no text"):
         read_pdf(written(writer))
+    assert issubclass(NoTextError, UnreadablePdfError)

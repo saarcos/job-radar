@@ -223,6 +223,50 @@
   }
 }
 
+/* Further away, as in the welcome: the same machine, smaller. */
+.small.window {
+  width: 264px;
+  height: 214px;
+  margin-top: 0;
+  padding: 4px 4px 0;
+  background: #7f8878;
+}
+.small .bar {
+  gap: 8px;
+  height: 23px;
+  padding: 0 4px 3px 6px;
+  font-size: 17px;
+}
+.small .address {
+  padding: 1px 6px 2px;
+}
+.small .bar i {
+  width: 13px;
+  height: 13px;
+}
+.small .bar i + i {
+  margin-left: -4px;
+}
+.small .glass {
+  height: 150px;
+  background: #0b0c09 url('../assets/relay/evaluator-small.webp') 50% -6px no-repeat;
+}
+.small .eyelids {
+  top: 58px;
+  width: 64px;
+  height: 32px;
+  margin-left: -32px;
+  background: url('../assets/relay/eyelids-small.webp');
+}
+.small .line {
+  height: 25px;
+  padding: 4px 8px 0;
+  font-size: 18px;
+}
+.small .slot {
+  margin: 3px 10px 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .eyelids,
   .screen::after {
