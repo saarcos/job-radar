@@ -328,6 +328,70 @@
         }
       }
     },
+    "/api/search-profiles/suggestions": {
+      "get": {
+        "tags": [
+          "search profiles"
+        ],
+        "summary": "Read Suggestions",
+        "description": "The words to offer for a new search: from the resume, and every role.",
+        "operationId": "read_suggestions_api_search_profiles_suggestions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordSuggestions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search-profiles/preview": {
+      "post": {
+        "tags": [
+          "search profiles"
+        ],
+        "summary": "Preview",
+        "description": "How many postings these filters would show, out of all. Stores nothing.",
+        "operationId": "preview_api_search_profiles_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchFiltersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/search-profiles/{profile_id}": {
       "put": {
         "tags": [
@@ -3664,6 +3728,25 @@
         "title": "ModelSpend",
         "description": "What one model has cost, over all its recorded calls.\n\nAttributes:\n    model: The model, as the API names it.\n    calls: Its attempts to answer, also those that failed.\n    unpriced_calls: How many of them had no known price.\n    generations: How many of them gave a usable answer.\n    tokens_in: Tokens read.\n    tokens_out: Tokens written, reasoning included.\n    cost_usd: What the calls with a price add up to."
       },
+      "Preview": {
+        "properties": {
+          "matching": {
+            "type": "integer",
+            "title": "Matching"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "matching",
+          "total"
+        ],
+        "title": "Preview",
+        "description": "What a profile would show, out of what there is.\n\nAttributes:\n    matching: The postings the list would show with it.\n    total: Those it would show with the same days and sources and no\n        other filter. Neither counts what is dismissed or applied to."
+      },
       "Profile": {
         "properties": {
           "full_name": {
@@ -4304,13 +4387,157 @@
         "title": "ResumeVersionOut",
         "description": "A version of the resume for a posting; its PDF is downloaded apart."
       },
-      "SearchProfileIn": {
+      "RoleWords": {
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
             "title": "Name"
           },
+          "marked": {
+            "type": "boolean",
+            "title": "Marked"
+          },
+          "words": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "marked",
+          "words"
+        ],
+        "title": "RoleWords",
+        "description": "A role, as a package of words to look for.\n\nAttributes:\n    name: What the screen calls it.\n    marked: Whether the resume names it, so it comes chosen.\n    words: Every spelling it adds."
+      },
+      "SearchFiltersIn": {
+        "properties": {
+          "include_keywords": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Include Keywords",
+            "default": []
+          },
+          "exclude_keywords": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Exclude Keywords",
+            "default": []
+          },
+          "exclude_seniority": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Exclude Seniority",
+            "default": []
+          },
+          "seniority_levels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "no_experience",
+                "junior",
+                "semi_senior",
+                "senior",
+                "expert"
+              ]
+            },
+            "type": "array",
+            "title": "Seniority Levels",
+            "default": []
+          },
+          "languages": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "es",
+                    "en"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Languages"
+          },
+          "max_age_days": {
+            "type": "integer",
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Max Age Days",
+            "default": 60
+          },
+          "source_slugs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Slugs"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "regions": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "worldwide",
+                "americas",
+                "north_america",
+                "latam",
+                "central_america",
+                "south_america",
+                "europe",
+                "emea",
+                "asia",
+                "africa",
+                "oceania"
+              ]
+            },
+            "type": "array",
+            "title": "Regions",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SearchFiltersIn",
+        "description": "What a search profile shows: a field left out takes its neutral value.\n\nStrict on purpose. A wrong value here raises nothing when postings are\nfiltered; it just hides or shows the wrong ones. The country is the\nexception: any two capital letters pass, and 'UK' is no country's code."
+      },
+      "SearchProfileIn": {
+        "properties": {
           "include_keywords": {
             "items": {
               "type": "string",
@@ -4425,6 +4652,11 @@
             "title": "Regions",
             "default": []
           },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
           "is_default": {
             "type": "boolean",
             "title": "Is Default",
@@ -4437,7 +4669,7 @@
           "name"
         ],
         "title": "SearchProfileIn",
-        "description": "A whole search profile: a field left out takes its neutral value.\n\nStrict on purpose. A wrong value here raises nothing when postings are\nfiltered; it just hides or shows the wrong ones. The country is the\nexception: any two capital letters pass, and 'UK' is no country's code."
+        "description": "A whole search profile: its filters, and what it is called."
       },
       "SearchProfileOut": {
         "properties": {
@@ -4999,6 +5231,39 @@
         ],
         "title": "ValidationOut",
         "description": "What the validator found in a resume, in the order of the resume."
+      },
+      "WordSuggestions": {
+        "properties": {
+          "titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Titles"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleWords"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Technologies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titles",
+          "roles",
+          "technologies"
+        ],
+        "title": "WordSuggestions",
+        "description": "What a search offers to look for. A word is in one group only.\n\nAttributes:\n    titles: The headline and each job's position, in the resume's order.\n    roles: Every role, in the order of role_words.toml.\n    technologies: Those of the skills and then of the stacks, each by the\n        name the filter can find it by."
       }
     }
   }

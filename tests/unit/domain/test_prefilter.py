@@ -228,6 +228,30 @@ def test_a_posting_must_mention_a_keyword_the_profile_looks_for(
     assert reasons(found, LOOKING_FOR, NOW) == expected
 
 
+# Every spelling of a role, as the search screen adds them.
+SPELLINGS = profile(
+    include_keywords=("backend", "back-end", "back end", "C++", "científico de datos")
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("Back-End engineer", True),
+        ("Back   End engineer", True),
+        ("Cientifico de Datos", True),
+        ("We write C++ daily", True),
+        ("Backends and back-ends", False),
+        ("We write C daily", False),
+        ("Docs at https://acme.dev/backend and more", False),
+    ],
+)
+def test_any_one_of_many_words_is_enough_and_only_as_a_whole_word(text, kept):
+    found = posting(title="Engineer", description_md=text)
+
+    assert matches(found, SPELLINGS, NOW) is kept
+
+
 # Language
 
 
