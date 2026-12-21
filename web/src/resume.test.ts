@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 
 import type { Content, Issue } from './api/client'
-import { changes, placeIssues, previousOf } from './resume'
-import { version } from './test/fakeApi'
+import { changes, issuesAt, place, previousOf } from './resume'
+import { job, project, version } from './test/fakeApi'
 
 const content = (fields: Partial<Content> = {}): Content => ({
   headline: 'Backend Developer',
@@ -69,18 +69,53 @@ test('the version before is the newest older one in the same language', () => {
   expect(previousOf(versions, spanish)).toBeUndefined()
 })
 
-test('an issue with no place on the screen goes apart', () => {
+test('an issue with no place on the screen has none', () => {
   const issue = (field: string): Issue => ({
     severity: 'warning',
     code: 'code',
     field,
     message: field,
+    elsewhere: false,
   })
   const issues = [issue('headline'), issue('exp:1'), issue('skill:9'), issue('exp:1')]
 
-  const { at, elsewhere } = placeIssues(issues, new Set(['headline', 'exp:1']))
+  const at = issuesAt(issues, new Set(['headline', 'exp:1']))
 
-  expect(at.get('exp:1')).toEqual([issue('exp:1'), issue('exp:1')])
-  expect(at.get('headline')).toEqual([issue('headline')])
-  expect(elsewhere).toEqual([issue('skill:9')])
+  expect([...at]).toEqual([
+    ['headline', [issue('headline')]],
+    ['exp:1', [issue('exp:1'), issue('exp:1')]],
+  ])
+})
+
+test.each([
+  ['headline', 'Headline'],
+  ['summary', 'Summary'],
+  ['exp:2', 'Bullet 1, Acme'],
+  ['exp:1', 'Bullet left out, Acme'],
+  ['proj:5', 'Bullet left out, Shop'],
+  ['exp:99', 'Bullet with id 99'],
+  ['experience:1', 'Acme'],
+  ['experience:9', 'Job 9'],
+  ['project:3', 'Shop'],
+  ['project:9', 'Project 9'],
+  ['skill:7', 'Skill 7'],
+  ['translation:Note: all', 'Translation of "Note: all"'],
+])('%s is called %s', (field, name) => {
+  const facts = {
+    ...version().facts,
+    experiences: [
+      job(1, {
+        company: 'Acme',
+        bullets: [
+          { id: 1, text: 'One' },
+          { id: 2, text: 'Two' },
+        ],
+      }),
+    ],
+    projects: [project(3, { name: 'Shop', bullets: [{ id: 5, text: 'Five' }] })],
+  }
+  // The project was not chosen.
+  const chosen = { experiences: [{ id: 1, bullets: [{ source_id: 'exp:2' }] }], projects: [] }
+
+  expect(place(field, facts, chosen)).toBe(name)
 })

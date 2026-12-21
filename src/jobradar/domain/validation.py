@@ -48,12 +48,20 @@ class Issue:
             model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'
             or 'translation:' and the original.
         message: What is wrong, for the user.
+        found: The number, the technology or the level it is about, as the
+            message names it. None if it is about none, or if the report is
+            from before this was kept.
+        elsewhere: Whether the facts do say what was found, but of something
+            else: another bullet, or the skills.
     """
 
     severity: Severity
     code: str
     field: str
     message: str
+    # With defaults: the reports stored before them have neither.
+    found: str | None = None
+    elsewhere: bool = False
 
 
 @dataclass(frozen=True)
@@ -174,12 +182,17 @@ class _Checker:
     def statement(self, field: str, text: str) -> list[Issue]:
         """The headline or the summary, against every fact."""
         issues = [
-            _blocking("invented_number", field, f"{n} appears nowhere in your facts.")
+            _blocking(
+                "invented_number", field, f"{n} appears nowhere in your facts.", str(n)
+            )
             for n in sorted(numbers_in(text, self._language) - self._numbers)
         ]
         issues += [
             _blocking(
-                "undeclared_tech", field, f"{name} appears nowhere in your facts."
+                "undeclared_tech",
+                field,
+                f"{name} appears nowhere in your facts.",
+                name,
             )
             for name in self._names(self._vocabulary.find(text) - self._technologies)
         ]
@@ -188,6 +201,7 @@ class _Checker:
                 "seniority_claim",
                 field,
                 f'"{word}" is in no role nor in your headline.',
+                word,
             )
             for level, word in _levels(text).items()
             if level not in self._levels
@@ -243,14 +257,26 @@ class _Checker:
             new_numbers = numbers_in(text, self._language)
             new_numbers -= numbers_in(original, self._facts_language)
             issues += [
-                _blocking("invented_number", field, f'{n} is not in "{original}".')
+                _blocking(
+                    "invented_number",
+                    field,
+                    f'{n} is not in "{original}".',
+                    str(n),
+                    elsewhere=n in self._numbers,
+                )
                 for n in sorted(new_numbers)
             ]
             new_technologies = self._vocabulary.find(text)
             new_technologies -= self._vocabulary.declared([original])
             issues += [
-                _blocking("undeclared_tech", field, f'{name} is not in "{original}".')
-                for name in self._names(new_technologies)
+                _blocking(
+                    "undeclared_tech",
+                    field,
+                    f'{self._vocabulary.name(key)} is not in "{original}".',
+                    self._vocabulary.name(key),
+                    elsewhere=key in self._technologies,
+                )
+                for key in self._sorted(new_technologies)
             ]
         return issues
 
@@ -284,7 +310,11 @@ class _Checker:
             new_numbers -= numbers_in(original, self._facts_language)
             issues += [
                 _blocking(
-                    "invented_number", field, f"{n} is not in the original bullet."
+                    "invented_number",
+                    field,
+                    f"{n} is not in the original bullet.",
+                    str(n),
+                    elsewhere=n in self._numbers,
                 )
                 for n in sorted(new_numbers)
             ]
@@ -298,6 +328,8 @@ class _Checker:
                             field,
                             f"{name} is in your skills, but not in the original"
                             f" bullet or the stack of its {kind.noun}.",
+                            name,
+                            elsewhere=True,
                         )
                     )
                 else:
@@ -307,6 +339,8 @@ class _Checker:
                             field,
                             f"{name} is not in the original bullet, the stack of"
                             f" its {kind.noun} or your skills.",
+                            name,
+                            elsewhere=key in self._technologies,
                         )
                     )
         return issues
@@ -365,9 +399,18 @@ def _union[T](sets: Iterable[set[T]]) -> set[T]:
     return result
 
 
-def _blocking(code: str, field: str, message: str) -> Issue:
-    return Issue("blocking", code, field, message)
+def _blocking(
+    code: str, field: str, message: str, found: str, *, elsewhere: bool = False
+) -> Issue:
+    return Issue("blocking", code, field, message, found, elsewhere)
 
 
-def _warning(code: str, field: str, message: str) -> Issue:
-    return Issue("warning", code, field, message)
+def _warning(
+    code: str,
+    field: str,
+    message: str,
+    found: str | None = None,
+    *,
+    elsewhere: bool = False,
+) -> Issue:
+    return Issue("warning", code, field, message, found, elsewhere)

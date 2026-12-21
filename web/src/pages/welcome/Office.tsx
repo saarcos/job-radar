@@ -1,11 +1,16 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId } from 'react'
 import { Link } from 'react-router'
 
 import duct from '../../components/Duct.module.css'
 import { EvaluatorWindow } from '../../components/Evaluator'
 import { Header } from '../../components/Header'
+import { type Leaving, LeaveSheet } from '../../components/office/LeaveSheet'
+import room from '../../components/office/Room.module.css'
+import { Typed } from '../../components/office/Typed'
 import styles from './Office.module.css'
-import { KEY, OUTLINED } from './sheet'
+
+/** The three columns, as wide as the room gives. */
+const GRID = `${room.frame} ${styles.grid}`
 
 type Props = {
   /** What the terminal says. A new line is typed again, word by word. */
@@ -30,8 +35,6 @@ type Props = {
   children: React.ReactNode
 }
 
-type Leaving = { about: string; leave: () => void; stay: () => void }
-
 /**
  * Where the welcome happens: the terminal of the applicant, which guides
  * them, the sheets they fill in, and the evaluator behind its glass. Only the
@@ -52,17 +55,17 @@ export function Office({
   return (
     <div data-theme="relay" data-office className="flex h-dvh flex-col">
       <Header page="Resume" />
-      <div className={bar ? `${styles.room} ${styles.withBar}` : styles.room}>
-        <div className={styles.scene}>
-          <div aria-hidden="true" className={styles.counter} />
-          <div className={`${styles.grid} ${styles.stage}`}>
+      <div className={bar ? `${room.room} ${styles.withBar}` : room.room}>
+        <div className={room.scene}>
+          <div aria-hidden="true" className={room.counter} />
+          <div className={`${GRID} ${room.stage}`}>
             <div aria-hidden="true" className={styles.hall} />
             <div aria-hidden="true" className={styles.side} />
             <div aria-hidden="true" className={styles.post} />
             {laid && <Duct {...laid} />}
             <Terminal says={says} alarm={alarm} alarmId={alarmId} />
             <div className={styles.evaluator}>
-              <EvaluatorWindow small says={evaluator} />
+              <EvaluatorWindow size="small" says={evaluator} />
             </div>
             {telegram && <Telegram />}
           </div>
@@ -70,7 +73,7 @@ export function Office({
         <main>
           {bar && (
             <div className={styles.barRow}>
-              <div className={styles.grid}>
+              <div className={GRID}>
                 <p id={bar.id} className={styles.bar}>
                   {bar.says}
                 </p>
@@ -78,29 +81,29 @@ export function Office({
             </div>
           )}
           <div className={styles.sheets}>
-            <div className={`${styles.grid} ${styles.page}`}>
+            <div className={`${GRID} ${styles.page}`}>
               <div className={styles.column}>{children}</div>
             </div>
           </div>
         </main>
         {exit && <WayOut about={exit} />}
-        {leaving && <LeaveQuestion {...leaving} />}
+        {leaving && (
+          <div className={styles.leaving}>
+            <div className={GRID}>
+              <LeaveSheet
+                {...leaving}
+                className="pointer-events-auto col-start-2 mx-[-8px] mb-3.5"
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
-// How long each letter takes to appear, as on an old terminal.
-const MS_A_LETTER = 20
-
 /** The applicant's own machine, which talks: it is the one on their side. */
 function Terminal({ says, alarm, alarmId }: Pick<Props, 'says' | 'alarm' | 'alarmId'>) {
-  // Each word appears once the letters before it, and their spaces, are typed.
-  const words = says.split(' ').map((word, index, all) => ({
-    word: `${word} `,
-    at: all.slice(0, index).reduce((letters, before) => letters + before.length + 1, 0),
-  }))
-  const letters = says.length + 1
   return (
     <>
       <div
@@ -114,26 +117,7 @@ function Terminal({ says, alarm, alarmId }: Pick<Props, 'says' | 'alarm' | 'alar
             {alarm}
           </p>
         )}
-        {/* For the eyes. A screen reader hears it once, whole, below. Another
-            line is another paragraph: it is typed from the start. */}
-        <p key={says} data-testid="terminal-words" aria-hidden="true">
-          {words.map(({ word, at }, index) => (
-            <span
-              key={index}
-              className={styles.word}
-              style={{ animationDelay: `${at * MS_A_LETTER}ms` }}
-            >
-              {word}
-            </span>
-          ))}
-          <span
-            className={styles.cursor}
-            style={{ animationDelay: `${letters * MS_A_LETTER}ms` }}
-          />
-        </p>
-        <p role="status" className="sr-only">
-          {says}
-        </p>
+        <Typed says={says} />
       </section>
     </>
   )
@@ -209,58 +193,5 @@ function WayOut({ about }: { about: string }) {
       <b>Skip for now</b>
       <span id={id}>{about}</span>
     </Link>
-  )
-}
-
-/**
- * Whoever leaves with something unsaved is asked first, on a sheet over the
- * others. It takes the focus, and gives it back.
- */
-function LeaveQuestion({ about, leave, stay }: Leaving) {
-  const id = useId()
-  const keep = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const before = document.activeElement
-    keep.current?.focus()
-    return () => {
-      if (before instanceof HTMLElement) before.focus()
-    }
-  }, [])
-  return (
-    <div className={styles.leaving}>
-      <div className={styles.grid}>
-        <div
-          role="alertdialog"
-          aria-labelledby={`${id}-title`}
-          aria-describedby={`${id}-about`}
-          onKeyDown={(event) => event.key === 'Escape' && stay()}
-          className="paper pointer-events-auto col-start-2 mx-[-8px] mb-3.5 border-[3px] border-sheet-ink bg-[#b4b59c] px-5 pt-4 pb-[18px] shadow-[0_0_0_3px_#b4b59c]"
-        >
-          <h2 id={`${id}-title`} className="text-[28px]">
-            Your changes are not saved
-          </h2>
-          <p id={`${id}-about`} className="mt-1.5">
-            {about}
-          </p>
-          <div className="mt-3.5 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={leave}
-              className={`${OUTLINED} min-h-10 px-[18px] pb-0.5`}
-            >
-              Leave without saving
-            </button>
-            <button
-              ref={keep}
-              type="button"
-              onClick={stay}
-              className={`${KEY} min-h-10 px-[18px] pb-0.5`}
-            >
-              Keep editing
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
   )
 }

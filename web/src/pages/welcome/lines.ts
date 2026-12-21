@@ -29,17 +29,8 @@ export const LEAVING = {
     'The words and the rest of this search are stored only when you save it. Your resume stays.',
 }
 
-/** What the terminal advises at each step of the review. */
-export const ADVICE = {
-  profile: 'The headline is read first. Say what you do, not what you aspire to.',
-  experiences:
-    "One verb, one technology, one number. 'Helped with the API' does not survive the evaluator.",
-  projects: 'Say who uses it, and how many. A project nobody uses still counts as 1 project.',
-  education: 'The degree and the date. The evaluator spends even less here. So can we.',
-  skills:
-    "Anything you list here is something your resume may claim. List what you'd defend out loud.",
-  certifications: 'Last form. Add the address where each one can be checked, if it has one.',
-}
+/** What the terminal says of the last step of the review, before its advice. */
+export const LAST_FORM = 'Last form.'
 
 /** What the terminal says of the review as a whole. */
 export const REVIEW = {

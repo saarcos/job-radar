@@ -11,6 +11,8 @@ import {
 import { LISTS, PROFILES, useSave, useSuggestions, useSyncing } from '../../api/queries'
 import { explain, useDraft, useLeaving } from '../../components/form/DraftForm'
 import { Problems } from '../../components/form/Field'
+import { KEY, PROBLEM, SHEET } from '../../components/office/paper'
+import { StepTitle } from '../../components/office/StepTitle'
 import { useCount } from '../../components/search/MatchCount'
 import {
   filtersOf,
@@ -22,8 +24,6 @@ import {
 } from '../../components/search/SearchFields'
 import { aboutCount, LEAVING, SEARCH } from './lines'
 import { Office } from './Office'
-import { KEY, PROBLEM, SHEET } from './sheet'
-import { StepTitle } from './StepTitle'
 
 // The app opens with it. The one that comes with the app stays, to see everything.
 // What the resume says comes marked; its technologies do not: they let in too much.

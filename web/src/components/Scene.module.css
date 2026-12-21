@@ -245,6 +245,50 @@
   margin: 3px 10px 0;
 }
 
+/* As wide as its column, over the posting: what it says goes next to its face. */
+.wide.window {
+  flex: none;
+  width: 100%;
+  height: auto;
+  margin-top: 0;
+  padding-bottom: 4px;
+  box-shadow: inset 0 0 0 2px #2c3129;
+}
+.wide .glass {
+  height: 124px;
+  background: #0b0c09 url('../assets/relay/evaluator-wide.webp') 0 0 no-repeat;
+  image-rendering: pixelated;
+}
+.wide .eyelids {
+  top: 56px;
+  left: 100px;
+  width: 36px;
+  height: 12px;
+  margin-left: 0;
+  background: url('../assets/relay/eyelids-wide.webp');
+}
+.wide .line {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  box-sizing: border-box;
+  width: 318px;
+  height: auto;
+  margin-top: 12px;
+  padding: 9px 14px 11px;
+  overflow: visible;
+  border: 2px solid #4d5446;
+  color: #cfe8c6;
+  font-size: 23px;
+  font-stretch: normal;
+  line-height: 25px;
+  transform: translateY(-50%);
+  white-space: normal;
+}
+.wide .slot {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .eyelids,
   .screen::after {

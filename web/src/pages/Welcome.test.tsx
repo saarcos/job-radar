@@ -105,7 +105,7 @@ describe('a user without a resume', () => {
     await user.click(screen.getByRole('link', { name: 'Skip for now' }))
     expect(currentAddress()).toBe('/')
     await user.click(screen.getByRole('link', { name: 'Resume' }))
-    expect(await screen.findByText('Choose what to edit.')).toBeDefined()
+    expect(await screen.findByRole('link', { name: 'Start with your resume' })).toBeDefined()
     expect(currentAddress()).toBe('/resume')
 
     cleanup()
@@ -117,7 +117,7 @@ describe('a user without a resume', () => {
     api.facts = { ...noFacts(), skills: skills({ Languages: ['Python'] }) }
     const { currentAddress } = renderScreen('/resume')
 
-    await screen.findByText('Choose what to edit.')
+    await screen.findByRole('link', { name: 'Start with your name' })
 
     expect(currentAddress()).toBe('/resume')
   })
@@ -130,7 +130,7 @@ describe('a user without a resume', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete it' }))
 
     await waitFor(() => expect(currentAddress()).toBe('/resume'))
-    expect(await screen.findByText('Choose what to edit.')).toBeDefined()
+    expect(await screen.findByRole('link', { name: 'Start with your resume' })).toBeDefined()
     expect(api.facts).toEqual(noFacts())
   })
 

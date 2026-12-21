@@ -5,6 +5,8 @@ import type { FactsDraft } from '../api/client'
 import { useDraftFacts, useFacts, useModel, useProfiles, useRuns, useSync } from '../api/queries'
 import { useLeaving } from '../components/form/DraftForm'
 import { MissingKey } from '../components/MissingKey'
+import { KEY, NOTICE, SHEET } from '../components/office/paper'
+import { StepTitle } from '../components/office/StepTitle'
 import { isNeutral } from '../components/search/SearchFields'
 import { formAt, isEmpty } from '../facts'
 import { FromPdf } from './welcome/FromPdf'
@@ -14,8 +16,6 @@ import { Office } from './welcome/Office'
 import styles from './welcome/Office.module.css'
 import { Review } from './welcome/Review'
 import { Search } from './welcome/Search'
-import { KEY, NOTICE, SHEET } from './welcome/sheet'
-import { StepTitle } from './welcome/StepTitle'
 
 type Step =
   | { name: 'start' | 'search' }

@@ -1351,6 +1351,11 @@ export interface components {
          *             model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'
          *             or 'translation:' and the original.
          *         message: What is wrong, for the user.
+         *         found: The number, the technology or the level it is about, as the
+         *             message names it. None if it is about none, or if the report is
+         *             from before this was kept.
+         *         elsewhere: Whether the facts do say what was found, but of something
+         *             else: another bullet, or the skills.
          */
         Issue: {
             /**
@@ -1364,6 +1369,13 @@ export interface components {
             field: string;
             /** Message */
             message: string;
+            /** Found */
+            found?: string | null;
+            /**
+             * Elsewhere
+             * @default false
+             */
+            elsewhere: boolean;
         };
         /**
          * JobDetailOut

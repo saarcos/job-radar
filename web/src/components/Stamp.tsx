@@ -5,6 +5,7 @@ import humans from '../assets/relay/stamp-humans.png'
 import onRecord from '../assets/relay/stamp-on-record.webp'
 import rejected from '../assets/relay/stamp-rejected.png'
 import seen from '../assets/relay/stamp-seen.png'
+import toReview from '../assets/relay/stamp-to-review.webp'
 import sentIntoTheVoid from '../assets/relay/stamp-void.png'
 
 const STAMPS = {
@@ -15,8 +16,9 @@ const STAMPS = {
   void: { image: sentIntoTheVoid, ratio: '936 / 240', says: 'sent into the void' },
   seen: { image: seen, ratio: '656 / 496', says: 'seen, no reply' },
   ghosted: { image: ghosted, ratio: '776 / 276', says: 'ghosted' },
-  // The applicant's own, set by hand on what they fill in.
+  // The applicant's own, set by hand.
   record: { image: onRecord, ratio: '1008 / 304', says: 'on record' },
+  review: { image: toReview, ratio: '1008 / 304', says: 'to review' },
 }
 
 type Props = {
