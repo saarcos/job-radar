@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A J that is a fishhook, hanging on its line: the posting is the bait. -->
+  <path fill="#151811" d="M0 0h32v32h-32z" />
+  <path fill="#7f8878" d="M22 0h2v6h-2z" />
+  <path fill="#e2e2cf" d="M20 6h6v12a10 10 0 0 1-20 0v-8l6 6v2a4 4 0 0 0 8 0z" />
+  <path fill="#e2e2cf" d="M12 16l3 4h-3z" />
+</svg>
