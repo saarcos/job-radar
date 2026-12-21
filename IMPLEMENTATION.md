@@ -405,6 +405,7 @@ job-radar/
         ├── components/
         │   ├── facts/            # los campos de cada parte del CV: del editor y de la revisión
         │   ├── search/           # los campos de una búsqueda: del editor y de la bienvenida
+        │   ├── office/           # la oficina del postulante: papel, terminal y salas (B27)
         │   └── form/             # DraftForm (borrador, guardar, errores, salir), ItemForm (crear,
         │                         # editar y borrar uno de una lista), campos y filas
         └── test/fakeApi.ts       # la API en memoria, con los tipos generados
@@ -869,6 +870,8 @@ class Issue:
     code: str
     field: str  # 'headline', 'exp:12', 'skill:7', 'translation:Java'...
     message: str
+    found: str | None = None  # el número, la tecnología o el nivel (B27)
+    elsewhere: bool = False  # los facts sí lo dicen, pero de otra cosa (B27)
 
 
 @dataclass(frozen=True)
@@ -923,7 +926,7 @@ go = { names = ["Go", "Golang"], case_sensitive = true, not_in = ["Go-to-market"
 
 **Qué pasa cuando hay un `blocking`:** se guarda la versión igual, con su `validation_json`, y la pantalla lo muestra. **No impide descargar**: el usuario firma el CV (§0.15). Regenerar o editar a mano (B19) lo decide él. **Nunca se descarta en silencio.**
 
-**Dónde se muestra (B19):** cada issue en su campo de la pantalla de la versión: el headline, el summary, el bullet (o su fila en *Left out*, si quedó afuera) o la traducción. Los que no tienen lugar ahí (`skill:`, `experience:`, `project:` y `unknown_source`) van en una lista arriba.
+**Dónde se muestra (B19):** cada issue en su campo de la pantalla de la versión: el headline, el summary, el bullet (o su fila en *Left out*, si quedó afuera) o la traducción. Desde B27, todos van además en una lista arriba, con un enlace a su campo; los que no tienen lugar en la pantalla (`skill:`, `experience:`, `project:` y `unknown_source`) salen solo ahí.
 
 **El reporte se guarda al generar** y no se recalcula al leer: queda lo que se revisó. Corregir el vocabulario no cambia el reporte de una versión ya generada; sí el de las siguientes, y el de una que se edite a mano (B19). Las versiones anteriores a B18 tienen `validation_json` null, y la pantalla dice que no se revisaron.
 
@@ -1266,6 +1269,8 @@ Lo que se decidió al implementarlo, además de §4.3:
 
 **B26 (21-dic)** entró después de B25: adaptar el CV también a las ofertas que se encuentran en LinkedIn.
 
+**B27 (21-dic)** sigue con el rediseño de B24: Resume y el CV adaptado.
+
 **B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + un adaptador para Anthropic y otro para OpenAI (§4.2). Ningún test llama a un modelo real. El `FakeLLMClient` vive en `tests/fakes.py`, como `FakeSource`. Elegir el adaptador según `LLM_MODEL` se cablea en B17, con su primer usuario. Un selector de modelo en pantalla, si hace falta, va en B19.
 
 **B16 · La entrada, con import** — una bienvenida para quien no tiene CV: importar un PDF, contarlo con sus palabras o llenarlo a mano, con la misma revisión antes de guardar. Las reglas están en §7.4.
@@ -1447,6 +1452,25 @@ Lo que se decidió al implementarlo:
 - **El icono es el anzuelo del autor**, una J que cuelga de su sedal: la oferta es la carnada. Es también el favicon de la app (`web/public/favicon.svg`), y reemplaza al peón en el header del relay. Chrome no acepta SVG como icono de una extensión, así que ese SVG se exportó a PNG de 16, 32, 48 y 128 px, en `extension/public/icons/`. Si cambia, hay que volver a exportarlos; un test comprueba que existe cada archivo que nombra el manifest.
 
 *Listo:* abrir una oferta en LinkedIn, pulsar el icono y tenerla en "Sent from LinkedIn" con su descripción. Probado el 21-dic con la extensión compilada, en un Chromium aparte y sin red, sobre una copia de la base de desarrollo: una página que no es una oferta, las dos vistas, mandarla dos veces, abrirla en Job Radar y la API apagada. El lector se probó también con las dos páginas reales, guardadas por el autor con la interfaz en español. En inglés no se vio ninguna.
+
+**B27 · Resume y el CV adaptado, en la oficina de noche** — `/resume` y `/resume-versions/:id` pasan al tono de B24 y B25, sobre un diseño del autor. No cambian las rutas, lo que se guarda ni cuándo se llama al modelo. Sin migración.
+
+Lo que se decidió al implementarlo:
+- **La oficina se comparte, no se copia.** Lo común con la bienvenida vive en `components/office/`: el papel, el texto que se escribe solo, la hoja para salir sin guardar y la sala. `DraftForm` queda para Postings; las pantallas en papel usan su hook `useDraft`.
+- **Ninguna frase afirma algo falso.** El terminal se acusa ("I wrote it") solo si la versión no se editó a mano; si se editó, dice "One of us wrote it": guardar valida de nuevo, y no se sabe de quién es cada palabra.
+- **`Issue` suma `found` y `elsewhere`**, con valor por defecto: los reportes ya guardados se leen igual. `found` es la palabra que cita el terminal, que antes solo venía dentro del mensaje. `elsewhere` distingue lo que el CV no dice de lo que dice de otro trabajo: ahí "Your file doesn't" sería falso, y la frase es "Your file says it of something else".
+- **Cada aviso se nombra por lo que se ve:** "Bullet 3, Nordhaven Logistics", y no `exp:12`, con la posición que tiene en ese momento. Lo que bloquea lleva una barra y una tira del terminal; lo dudoso, un borde punteado: no dependen del color. "None of this stops the download." está siempre que hay avisos.
+- **Un bullet que se quita ya no muestra su aviso:** lo que queda en Left out es el texto del usuario. En la lista de arriba sigue hasta guardar, porque habla de lo guardado.
+- **Los atajos son líneas de What to change**, que se ponen y se quitan sin tocar el resto. Ninguno pide una tecnología o una cifra que no esté en los facts. El costo es el promedio de `/api/spend`; sin promedio, no se dice.
+- **Lo que falta y los errores van sin chiste:** "No bullets yet", "Not compared with the version of", "Not saved".
+- **El terminal grande de Resume dice lo que hay de verdad.** Sus frases se midieron con todas las cantidades hasta dos cifras; si faltan bullets en trabajos y también en proyectos, sale sin el chiste, porque no entra.
+- **Los formularios van en dos columnas**, en Resume y en la bienvenida. Una traducción de más de 34 letras ocupa las dos: en media columna quedaba cortada.
+
+*Listo:* leer un CV adaptado junto a la oferta, ver qué inventó el modelo, llegar a cada aviso con un clic y corregirlo. Probado el 21-dic en Chrome, sobre una copia de la base de desarrollo y con un modelo falso:
+- **El recorrido completo:** atajo, Regenerate, dos inventos marcados, corregir uno, salir sin guardar, guardar y ver que queda uno. También una versión enviada, una anterior al validador, el PDF y guardar un trabajo en Resume.
+- **A 1280x650, 1366x650, 1920x945 y 1920x1080** no hay scroll lateral.
+- **Las otras pantallas no cambiaron:** Postings, Applications e Investment, a dos tamaños, idénticas píxel a píxel. La bienvenida solo cambió en las dos columnas, en el sello y en las flechas de links y skills.
+- **No se probó** con una respuesta real del modelo: el prompt y la validación son los de antes.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

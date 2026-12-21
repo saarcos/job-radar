@@ -8,6 +8,9 @@ import type { Draft } from './draft'
 import { Entry } from './Entry'
 import { below, Change, Marked } from './Notes'
 
+/** The letters that fit in a box of half a sheet, in the narrowest window: 1280 px. */
+const IN_HALF = 34
+
 type Props = {
   version: ResumeVersionDetail
   draft: Draft
@@ -20,6 +23,12 @@ export function ContentFields({ version, draft, onChange: change, review }: Prop
   const { facts, sent } = version
   const jobs = new Map(facts.experiences.map((job) => [job.id, job]))
   const projects = new Map(facts.projects.map((project) => [project.id, project]))
+  // By what is stored: a box does not change its size while it is written in.
+  const wide = new Set(
+    version.content.translations
+      .filter((texts) => Math.max(texts.original.length, texts.translation.length) > IN_HALF)
+      .map(({ original }) => original),
+  )
 
   return (
     // Sent, it is only read: this disables every box in it, and hides its buttons.
@@ -113,26 +122,28 @@ export function ContentFields({ version, draft, onChange: change, review }: Prop
         <Part title="Translations">
           <div className="mt-3 grid grid-cols-2 gap-3.5">
             {draft.translations.map(({ original, translation }, index) => (
-              <Marked key={original} field={`translation:${original}`} review={review}>
-                <TextField
-                  label={<span lang={review.language}>{original}</span>}
-                  name={`translations.${index}.translation`}
-                  value={translation}
-                  onChange={(text) =>
-                    change({
-                      translations: draft.translations.with(index, {
-                        original,
-                        translation: text,
-                      }),
-                    })
-                  }
-                  hint={below({
-                    field: `translation:${original}`,
-                    where: 'The translation',
-                    review,
-                  })}
-                />
-              </Marked>
+              <div key={original} className={wide.has(original) ? 'col-span-2' : 'min-w-0'}>
+                <Marked field={`translation:${original}`} review={review}>
+                  <TextField
+                    label={<span lang={review.language}>{original}</span>}
+                    name={`translations.${index}.translation`}
+                    value={translation}
+                    onChange={(text) =>
+                      change({
+                        translations: draft.translations.with(index, {
+                          original,
+                          translation: text,
+                        }),
+                      })
+                    }
+                    hint={below({
+                      field: `translation:${original}`,
+                      where: 'The translation',
+                      review,
+                    })}
+                  />
+                </Marked>
+              </div>
             ))}
           </div>
         </Part>
