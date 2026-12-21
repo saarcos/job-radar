@@ -382,6 +382,11 @@ job-radar/
 │   ├── conftest.py               # acceso a los fixtures compartidos
 │   ├── unit/<paquete>/test_*.py  # espeja src/; sin red ni base de datos
 │   └── integration/test_*.py     # contra el Postgres de compose y el de CI
+├── extension/                    # la extensión de Chrome (B26): TS compilado con tsc, sin bundler
+│   ├── public/                   # manifest.json y popup.html, que se copian a dist/ como están
+│   ├── src/read.ts               # readPosting(): la oferta abierta, leída dentro de la página
+│   ├── src/popup.ts              # muestra lo leído y lo manda a la API
+│   └── tests/fixtures/           # las dos vistas de LinkedIn, recortadas y con datos inventados
 └── web/                          # React + Vite + TS
     ├── package.json
     ├── openapi.json              # el contrato de la API; de acá sale api/schema.d.ts
@@ -1086,6 +1091,7 @@ Repo, `pyproject.toml` con el paquete declarado, Docker multi-stage sobre `pytho
 `.github/workflows/ci.yml` que corre en todo PR y en push a `main`:
 - job `backend`: Postgres 16 como `services:` con `--health-cmd pg_isready`, caché de dependencias, `ruff check`, `ruff format --check`, `mypy`, `pytest`
 - job `frontend` (agregado en B10): tipos de la API al día, `tsc -b`, lint, `vitest`, `vite build`
+- job `extension` (agregado en B26): `tsc`, lint, `vitest`, build
 
 Branch protection en `main` exigiendo el check `backend`.
 *Listo:* rompés un test a propósito, abrís un PR, lo ves en rojo, lo arreglás, lo ves en verde y recién ahí podés mergear. **Este bloque es el que convierte el YAML en una práctica**: a partir de acá ningún bloque se mergea con el CI en rojo.
@@ -1432,6 +1438,14 @@ Lo que se decidió al implementarlo:
 - **Lo que la página no dice con exactitud queda en null:** "3 days ago" no es una fecha y "Over 100 applicants" no es un número (§0.20). La ubicación va en `region_hint`, sin traducir a `eligibility`: dice dónde se publicó, no quién puede aplicar.
 - **Tienen su propia lista, "Sent from LinkedIn"**, la última opción del selector de perfiles (`/?handpicked=1`), de la última mandada a la primera. Ningún perfil la filtra: el usuario eligió cada una. En las listas de los perfiles pasan por las reglas como cualquier otra y, sin fecha, quedan al final.
 - **"Remove" borra el avistamiento de LinkedIn, no la oferta** (§0.8): a la oferta apuntan sus CV, su gasto y su postulación. Si no la lista otra fuente queda huérfana y la cierra `close_orphans`, la misma regla de un sync (§5); si la lista otra, sigue abierta y desde ahí se cierra como las demás. Mandarla otra vez la reabre. Con una postulación el botón no sale, porque ya no está en ninguna lista.
+- **La extensión pide lo mínimo:** `activeTab` y `scripting` (leer la pestaña, solo al pulsar su icono) y `http://127.0.0.1:8000`. Sin content script ni service worker, y sin botón dentro de LinkedIn: ahí no corre nada hasta que el usuario la abre. El popup llama a la API directo, y por ese permiso la API no necesita CORS.
+- **Los tipos salen de `web/src/api/schema.d.ts`**, solo al compilar: si cambia lo que recibe la API, la extensión no compila.
+- **`readPosting` no usa nada de fuera de su cuerpo:** Chrome manda su código fuente a la página. Un test la corre desde su texto.
+- **No mira las clases, que LinkedIn genera en cada versión.** Se apoya en los ids que terminan en el de la oferta, el enlace a la empresa, `data-testid="expandable-text-box"` y el orden: empresa, título, ubicación, descripción. El título no se puede buscar por su enlace: lo tiene junto a una búsqueda, y no en la página propia de la oferta.
+- **Si ninguna parte de la página lleva el id de la dirección, no se lee:** al cambiar de oferta la dirección cambia antes que la página, y se mandaría la anterior con el id de la nueva.
+- **La modalidad sale de una lista de palabras en inglés y español**; otra queda en null. La descripción viaja sin atributos: ni clases ni direcciones de LinkedIn.
+
+*Listo:* abrir una oferta en LinkedIn, pulsar el icono y tenerla en "Sent from LinkedIn" con su descripción. Probado el 21-dic con la extensión compilada, en un Chromium aparte y sin red, sobre una copia de la base de desarrollo: una página que no es una oferta, las dos vistas, mandarla dos veces, abrirla en Job Radar y la API apagada. El lector se probó también con las dos páginas reales, guardadas por el autor con la interfaz en español. En inglés no se vio ninguna.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

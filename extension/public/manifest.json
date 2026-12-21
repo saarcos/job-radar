@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Job Radar: send from LinkedIn",
+  "version": "0.1.0",
+  "description": "Sends the LinkedIn job posting you have open to the Job Radar on your computer.",
+  "action": {
+    "default_title": "Send this posting to Job Radar",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1:8000/*"]
+}
