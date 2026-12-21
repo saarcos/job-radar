@@ -11,6 +11,7 @@ import {
 
 import {
   type ContentIn,
+  deleteHandpicked,
   type FactsDraft,
   type Filters,
   getApplications,
@@ -81,6 +82,28 @@ export function useSync() {
     onSettled: () =>
       Promise.all(
         [LISTS, ['job'], ['runs'], MATCHING].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
+  })
+}
+
+/**
+ * Take a posting out of those sent from LinkedIn. With no other source it is
+ * closed, and leaves every list.
+ *
+ * @param onRemoved - Runs before the lists are read again: by then, the posting
+ *   is not on screen, and nobody sees it turn into a closed one.
+ */
+export function useRemoveHandpicked(id: number, onRemoved: () => void) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => deleteHandpicked(id),
+    onSuccess: onRemoved,
+    // Failed or not: if it was refused, what is on screen may be old.
+    onSettled: () =>
+      Promise.all(
+        [LISTS, ['job', id], MATCHING].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey }),
         ),
       ),

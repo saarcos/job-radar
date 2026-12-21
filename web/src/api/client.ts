@@ -66,7 +66,8 @@ export type Item<S extends Section> = Sections[S]['item']
 export type ItemBody<S extends Section> = Sections[S]['body']
 
 /** What the list shows. An undefined profile is the default one. */
-export type Filters = { profile?: number; status?: JobStatus }
+/** `handpicked` is for the postings sent from LinkedIn, which no profile filters. */
+export type Filters = { profile?: number; handpicked?: true; status?: JobStatus }
 
 /** As many as the API sends at once; more than the list has ever had. */
 const EVERY_JOB = 2000
@@ -141,8 +142,9 @@ export function messageOf(error: Error): string {
 
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function getJobs({ profile, status }: Filters): Promise<JobPage> {
+export function getJobs({ profile, handpicked, status }: Filters): Promise<JobPage> {
   const params = new URLSearchParams()
+  if (handpicked) params.set('handpicked', 'true')
   if (profile !== undefined) params.set('profile_id', String(profile))
   if (status !== undefined) params.set('status', status)
   params.set('size', String(EVERY_JOB))
@@ -169,6 +171,10 @@ export const putVersion = (id: number, body: ContentIn) =>
   send<ResumeVersionDetail>('PUT', `/resume-versions/${id}`, body)
 
 /** Everything the user applied to, the latest first. */
+/** Take a posting out of those sent from LinkedIn. */
+export const deleteHandpicked = (id: number) =>
+  request<void>(`/jobs/${id}/linkedin`, { method: 'DELETE' })
+
 export const getApplications = () => request<ApplicationSummary[]>('/applications')
 
 export const postApplication = (jobId: number, body: ApplicationIn) =>

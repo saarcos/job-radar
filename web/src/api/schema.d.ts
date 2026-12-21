@@ -32,6 +32,7 @@ export interface paths {
          * Read Jobs
          * @description The open postings a search profile shows, the default one if none is given.
          *
+         *     With `handpicked`, those you sent from LinkedIn, which no profile filters.
          *     Dismissed postings are hidden; `status=dismissed` lists them.
          */
         get: operations["read_jobs_api_jobs_get"];
@@ -82,6 +83,28 @@ export interface paths {
          */
         post: operations["send_from_linkedin_api_jobs_linkedin_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/linkedin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove From Linkedin
+         * @description Take a posting out of those you sent from LinkedIn.
+         *
+         *     It is closed, not deleted, and stays open if another source lists it.
+         */
+        delete: operations["remove_from_linkedin_api_jobs__job_id__linkedin_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2230,6 +2253,7 @@ export interface operations {
         parameters: {
             query?: {
                 profile_id?: number | null;
+                handpicked?: boolean;
                 status?: ("new" | "seen" | "dismissed") | null;
                 page?: number;
                 size?: number;
@@ -2356,6 +2380,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HandpickedOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_from_linkedin_api_jobs__job_id__linkedin_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such posting, or it was not sent from LinkedIn */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

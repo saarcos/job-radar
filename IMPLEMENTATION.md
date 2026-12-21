@@ -351,7 +351,7 @@ job-radar/
 │   │   ├── sync_jobs.py
 │   │   ├── list_jobs.py
 │   │   ├── job_detail.py         # get_job(), set_status()
-│   │   ├── handpick.py           # guardar la oferta que el usuario manda desde LinkedIn
+│   │   ├── handpick.py           # guardar la oferta que el usuario manda desde LinkedIn, y quitarla
 │   │   ├── search_profiles.py    # CRUD; siempre hay exactamente un perfil por defecto
 │   │   ├── sources.py            # las fuentes habilitadas, para elegirlas en un perfil
 │   │   ├── spend.py              # lo que suman las llamadas al modelo
@@ -387,7 +387,7 @@ job-radar/
     ├── openapi.json              # el contrato de la API; de acá sale api/schema.d.ts
     └── src/
         ├── api/{client,queries}.ts, schema.d.ts (generado)
-        ├── filters.ts            # perfil y pestaña, leídos de la URL
+        ├── filters.ts            # perfil (o las mandadas desde LinkedIn) y pestaña, leídos de la URL
         ├── countries.ts          # los 249 países de ISO 3166-1; los nombres los da el navegador
         ├── marks.ts              # vista/descartada, a la vista antes de que la API responda
         ├── facts.ts              # listas que se editan, texto con comas, bullets pegados
@@ -973,11 +973,15 @@ GET    /api/sync/runs                    → las últimas 20 corridas, de todas 
 
 GET    /api/jobs?profile_id=&status=&page=&size=   → { items, total, page, size }, sin description_md;
                                             size hasta 2000: la pantalla pide la lista entera
+                                            Con handpicked=true, las mandadas desde LinkedIn (B26), sin
+                                            reglas de perfil; junto con profile_id es un 422
 GET    /api/jobs/{id}                    → con description_md y un link por avistamiento
 PATCH  /api/jobs/{id}                    → { status: 'seen' | 'dismissed' }
 POST   /api/jobs/linkedin                → la oferta que leyó la extensión (B26) → { id, new }:
                                             201 si es nueva, 200 si ya estaba, de cualquier fuente;
                                             422 si algo falta o no tiene sentido
+DELETE /api/jobs/{id}/linkedin           → la saca de las mandadas desde LinkedIn; se cierra si no la
+                                            lista otra fuente. 404 si no se mandó desde LinkedIn
 
 GET    /api/search-profiles
 POST   /api/search-profiles
@@ -1426,6 +1430,8 @@ Lo que se decidió al implementarlo:
 - **Mandarla otra vez es la misma oferta aunque LinkedIn le haya cambiado el título:** se busca primero por el id de LinkedIn. Con la clave de empresa y título se crearía otra, y el CV quedaría en la vieja.
 - **El link se arma con el id**, que son solo dígitos, y no viene en lo que manda la extensión: no puede llevar a otro sitio.
 - **Lo que la página no dice con exactitud queda en null:** "3 days ago" no es una fecha y "Over 100 applicants" no es un número (§0.20). La ubicación va en `region_hint`, sin traducir a `eligibility`: dice dónde se publicó, no quién puede aplicar.
+- **Tienen su propia lista, "Sent from LinkedIn"**, la última opción del selector de perfiles (`/?handpicked=1`), de la última mandada a la primera. Ningún perfil la filtra: el usuario eligió cada una. En las listas de los perfiles pasan por las reglas como cualquier otra y, sin fecha, quedan al final.
+- **"Remove" borra el avistamiento de LinkedIn, no la oferta** (§0.8): a la oferta apuntan sus CV, su gasto y su postulación. Si no la lista otra fuente queda huérfana y la cierra `close_orphans`, la misma regla de un sync (§5); si la lista otra, sigue abierta y desde ahí se cierra como las demás. Mandarla otra vez la reabre. Con una postulación el botón no sale, porque ya no está en ninguna lista.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

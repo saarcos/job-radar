@@ -1,6 +1,7 @@
 """The postings the user sends from LinkedIn, against a real Postgres."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,10 +11,14 @@ from sqlalchemy.orm import Session
 from jobradar.adapters.persistence.models import (
     JobPostingRow,
     JobPostingSourceRow,
+    ResumeVersionRow,
+    SearchProfileRow,
     SourceRow,
 )
+from jobradar.adapters.persistence.repositories.llm_calls import add_calls
 from jobradar.application.sync_jobs import sync
 from jobradar.domain.entities import JobData
+from jobradar.ports.llm import LLMUsage
 from tests.fakes import FakeSource
 
 READ = {
@@ -225,3 +230,205 @@ def test_a_posting_can_leave_out_the_place_and_the_workplace(client, session, mi
     response = send(client, **{missing: None})
 
     assert response.status_code == 201, response.text
+
+
+# The list of what was sent
+
+
+def titles(client: TestClient, **params) -> list[str]:
+    response = client.get("/api/jobs", params={"handpicked": True} | params)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total"] >= len(body["items"])
+    return [item["title"] for item in body["items"]]
+
+
+def send_all(client: TestClient, *titles: str) -> list[int]:
+    """Send one posting per title, in order, and return their ids."""
+    ids = []
+    for number, title in enumerate(titles, start=1):
+        response = send(client, job_id=str(number), title=title)
+        assert response.status_code == 201, response.text
+        ids.append(response.json()["id"])
+    return ids
+
+
+def test_the_postings_sent_are_listed_the_latest_first(client, session):
+    sync(session, [getonboard("Never sent")])
+    send_all(client, "First", "Second", "Third")
+    # Sending one again does not move it.
+    send(client, job_id="1", title="First")
+
+    assert titles(client) == ["Third", "Second", "First"]
+
+
+def test_no_rule_of_a_profile_hides_a_posting_sent(client, session):
+    profile = session.scalars(select(SearchProfileRow)).one()
+    profile.include_keywords = ["cobol"]
+    profile.languages = ["es"]
+    session.commit()
+    send_all(client, "Backend Engineer")
+
+    assert titles(client) == ["Backend Engineer"]
+    assert client.get("/api/jobs").json()["items"] == []
+
+
+def test_a_posting_also_on_another_source_says_both(client, session):
+    sync(session, [getonboard("Backend Engineer")])
+    send(client)
+
+    [item] = client.get("/api/jobs", params={"handpicked": True}).json()["items"]
+
+    assert item["sources"] == ["getonboard", "linkedin"]
+
+
+# LinkedIn often has the same opening once per city.
+def test_a_posting_sent_from_two_addresses_is_listed_once(client):
+    send(client, job_id="1")
+    send(client, job_id="2")
+
+    assert titles(client) == ["Backend Engineer"]
+
+
+def test_the_status_filters_the_postings_sent(client):
+    seen, dismissed, _ = send_all(client, "Seen", "Dismissed", "New")
+    client.patch(f"/api/jobs/{seen}", json={"status": "seen"})
+    client.patch(f"/api/jobs/{dismissed}", json={"status": "dismissed"})
+
+    assert titles(client) == ["New", "Seen"]
+    assert titles(client, status="new") == ["New"]
+    assert titles(client, status="seen") == ["Seen"]
+    assert titles(client, status="dismissed") == ["Dismissed"]
+
+
+def test_a_posting_applied_to_is_not_among_the_sent(client):
+    applied, _ = send_all(client, "Applied", "Not yet")
+    response = client.post(
+        f"/api/jobs/{applied}/application",
+        json={"status": "applied", "resume_version_id": None, "notes": None},
+    )
+    assert response.status_code == 201, response.text
+
+    assert titles(client) == ["Not yet"]
+
+
+def test_the_postings_sent_are_paged(client):
+    send_all(client, "First", "Second", "Third")
+
+    page = client.get(
+        "/api/jobs", params={"handpicked": True, "page": 2, "size": 2}
+    ).json()
+
+    assert [item["title"] for item in page["items"]] == ["First"]
+    assert page["total"] == 3
+
+
+def test_a_profile_and_the_postings_sent_cannot_be_asked_together(client):
+    response = client.get("/api/jobs", params={"handpicked": True, "profile_id": 1})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "profile_id and handpicked cannot go together: no profile filters"
+        " the postings sent by hand"
+    }
+
+
+# Removing one
+
+
+def remove(client: TestClient, posting_id: int):
+    return client.delete(f"/api/jobs/{posting_id}/linkedin")
+
+
+def test_a_posting_removed_is_closed_and_in_no_list(client, session):
+    removed, _ = send_all(client, "Removed", "Kept")
+
+    response = remove(client, removed)
+
+    assert response.status_code == 204, response.text
+    assert titles(client) == ["Kept"]
+    assert [item["title"] for item in client.get("/api/jobs").json()["items"]] == [
+        "Kept"
+    ]
+    # Closed and not deleted, as a sync does: its resumes point to it.
+    stored = postings(session)[0]
+    assert not stored.is_open
+    assert stored.closed_at is not None
+    assert [id for id, _, _ in sightings(session)] == [stored.id + 1]
+
+
+def test_removing_takes_out_every_address_it_was_sent_from(client, session):
+    posting_id = send(client, job_id="1").json()["id"]
+    send(client, job_id="2")
+
+    assert remove(client, posting_id).status_code == 204
+
+    assert sightings(session) == []
+    assert not postings(session)[0].is_open
+
+
+def test_a_posting_removed_stays_open_while_another_source_lists_it(client, session):
+    others = ("Data Engineer", "QA Engineer")
+    sync(session, [getonboard("Backend Engineer", *others)])
+    posting_id = send(client).json()["id"]
+
+    assert remove(client, posting_id).status_code == 204
+
+    assert postings(session)[0].is_open
+    assert titles(client) == []
+    # And from then on, it closes like any other.
+    assert sync(session, [getonboard(*others)]).closed_postings == 1
+    assert not postings(session)[0].is_open
+
+
+def test_removing_keeps_the_resume_the_application_and_the_cost(client, session):
+    posting_id = send(client).json()["id"]
+    session.add(
+        ResumeVersionRow(
+            job_posting_id=posting_id, language="en", content_json={}, facts_json={}
+        )
+    )
+    add_calls(
+        session, posting_id, [LLMUsage("model-a", 1000, 200, Decimal("0.07"), "0.4.0")]
+    )
+    session.commit()
+    client.post(
+        f"/api/jobs/{posting_id}/application",
+        json={"status": "applied", "resume_version_id": None, "notes": "By mail."},
+    )
+
+    assert remove(client, posting_id).status_code == 204
+
+    detail = client.get(f"/api/jobs/{posting_id}").json()
+    assert not detail["is_open"]
+    assert detail["application"]["notes"] == "By mail."
+    assert detail["spent_usd"] == "0.070000"
+    versions = client.get("/api/resume-versions", params={"job_posting_id": posting_id})
+    assert len(versions.json()) == 1
+
+
+def test_a_posting_removed_comes_back_if_it_is_sent_again(client, session):
+    posting_id = send(client).json()["id"]
+    remove(client, posting_id)
+
+    again = send(client)
+
+    assert again.status_code == 200, again.text
+    assert again.json() == {"id": posting_id, "new": False}
+    assert postings(session)[0].is_open
+    assert titles(client) == ["Backend Engineer"]
+
+
+def test_only_a_posting_sent_from_linkedin_can_be_removed(client, session):
+    sync(session, [getonboard("Backend Engineer")])
+    [stored] = postings(session)
+
+    never_sent, missing = remove(client, stored.id), remove(client, 999)
+
+    assert never_sent.status_code == 404
+    assert never_sent.json() == {
+        "detail": f"posting {stored.id} was not sent from LinkedIn"
+    }
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "posting 999 not found"}
+    assert postings(session)[0].is_open

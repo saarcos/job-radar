@@ -6,13 +6,16 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.repositories.postings import (
+    close_orphans,
+    remove_sightings,
     save_sightings,
     sighted_posting,
     source_id_of,
     upsert_postings,
 )
 from jobradar.adapters.sources import linkedin
-from jobradar.application.errors import UnusableInputError
+from jobradar.application.errors import NotFoundError, UnusableInputError
+from jobradar.application.job_detail import find_posting
 
 
 @dataclass(frozen=True)
@@ -59,3 +62,21 @@ def handpick_linkedin(
     save_sightings(session, [(source_id, raw, job)], {job.canonical_key: posting_id})
     session.commit()
     return Handpicked(posting_id, new=bool(new))
+
+
+def remove_linkedin(session: Session, posting_id: int) -> None:
+    """Take a posting out of those sent from LinkedIn, and commit.
+
+    What is deleted is that LinkedIn lists it, not the posting, which its resumes,
+    its cost and its application point to. With no other source it is closed, as
+    when a sync stops seeing one; with another, it goes on like any of that source.
+
+    Raises:
+        NotFoundError: No posting has this id, or it was not sent from LinkedIn.
+    """
+    find_posting(session, posting_id)
+    source_id = source_id_of(session, linkedin.SLUG)
+    if not remove_sightings(session, posting_id, source_id):
+        raise NotFoundError(f"posting {posting_id} was not sent from LinkedIn")
+    close_orphans(session)
+    session.commit()

@@ -33,7 +33,7 @@
           "jobs"
         ],
         "summary": "Read Jobs",
-        "description": "The open postings a search profile shows, the default one if none is given.\n\nDismissed postings are hidden; `status=dismissed` lists them.",
+        "description": "The open postings a search profile shows, the default one if none is given.\n\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nDismissed postings are hidden; `status=dismissed` lists them.",
         "operationId": "read_jobs_api_jobs_get",
         "parameters": [
           {
@@ -50,6 +50,16 @@
                 }
               ],
               "title": "Profile Id"
+            }
+          },
+          {
+            "name": "handpicked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Handpicked"
             }
           },
           {
@@ -253,6 +263,45 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/linkedin": {
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Remove From Linkedin",
+        "description": "Take a posting out of those you sent from LinkedIn.\n\nIt is closed, not deleted, and stays open if another source lists it.",
+        "operationId": "remove_from_linkedin_api_jobs__job_id__linkedin_delete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such posting, or it was not sent from LinkedIn"
           },
           "422": {
             "description": "Validation Error",

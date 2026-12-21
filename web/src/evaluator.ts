@@ -17,7 +17,7 @@ export const SCRIPT: readonly [Line, ...Line[]] = [
 ]
 
 /** What it answers to what the user does. Then it starts over: nothing has changed. */
-export const REPLIES: Record<ApplicationStatus | 'dismissed', string> = {
+export const REPLIES: Record<ApplicationStatus | 'dismissed' | 'removed', string> = {
   applied: 'Document received. Nothing has changed.',
   screening: 'Your file is being read by a machine.',
   interview: 'A person was involved. It will be corrected.',
@@ -25,6 +25,7 @@ export const REPLIES: Record<ApplicationStatus | 'dismissed', string> = {
   rejected: 'Rejection confirmed. It was already written.',
   ghosted: 'No reply is the reply.',
   dismissed: 'Dismissal recorded. The outcome is the same.',
+  removed: 'Posting removed. It was never here.',
 }
 
 export const REPLY_MS = 6000

@@ -8,6 +8,7 @@ from sqlalchemy import (
     ColumnElement,
     Exists,
     and_,
+    delete,
     exists,
     func,
     or_,
@@ -155,12 +156,29 @@ def sighted_posting(session: Session, source_id: int, external_id: str) -> int |
     )
 
 
+def remove_sightings(session: Session, posting_id: int, source_id: int) -> int:
+    """Delete what one source listed of a posting; return how many there were.
+
+    The posting stays, and open: close_orphans() closes it if none is left.
+    """
+    statement = (
+        delete(JobPostingSourceRow)
+        .where(
+            JobPostingSourceRow.job_posting_id == posting_id,
+            JobPostingSourceRow.source_id == source_id,
+        )
+        .returning(JobPostingSourceRow.id)
+    )
+    return len(session.execute(statement).all())
+
+
 def close_orphans(session: Session) -> int:
     """Close the open postings left without any sighting; return how many.
 
     A posting loses its last sighting when its source renames it: the sighting
-    moves to the posting of the new name. Nothing else would ever close it,
-    because closing by absence needs a sighting to judge.
+    moves to the posting of the new name. Or when the user removes one they sent
+    from LinkedIn. Nothing else would ever close it, because closing by absence
+    needs a sighting to judge.
     """
     statement = (
         update(JobPostingRow)

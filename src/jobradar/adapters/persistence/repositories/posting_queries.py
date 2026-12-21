@@ -4,7 +4,7 @@ from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import (
@@ -93,6 +93,41 @@ def open_postings(
         OpenPosting(row, _to_stored_posting(row, applied))
         for row, applied in session.execute(query)
     ]
+
+
+def postings_of(
+    session: Session, source_slug: str, *, status: Status | None
+) -> list[JobPostingRow]:
+    """The open postings of one source, the last one it listed first, with no filter.
+
+    Args:
+        status: Only postings with this status; None means any but the dismissed.
+            One the user applied to is in no list.
+    """
+    # Grouped: a source can list the same posting twice.
+    listed = (
+        select(
+            JobPostingSourceRow.job_posting_id,
+            func.max(JobPostingSourceRow.first_seen_at).label("at"),
+        )
+        .join(SourceRow, SourceRow.id == JobPostingSourceRow.source_id)
+        .where(SourceRow.slug == source_slug)
+        .group_by(JobPostingSourceRow.job_posting_id)
+        .subquery()
+    )
+    query = (
+        select(JobPostingRow)
+        .join(listed, listed.c.job_posting_id == JobPostingRow.id)
+        .where(
+            JobPostingRow.is_open,
+            JobPostingRow.status != "dismissed"
+            if status is None
+            else JobPostingRow.status == status,
+            ~exists().where(ApplicationRow.job_posting_id == JobPostingRow.id),
+        )
+        .order_by(listed.c.at.desc(), JobPostingRow.id.desc())
+    )
+    return list(session.scalars(query))
 
 
 def _to_stored_posting(row: JobPostingRow, applied: bool) -> StoredPosting:
