@@ -35,18 +35,42 @@ export function Columns({ children, side, loading = false }: Props) {
         {/* Some descriptions have addresses wider than the sheet. */}
         <div className="paper min-h-full bg-sheet wrap-break-word">{children}</div>
       </main>
-      <aside aria-label="Your side" className={`pt-[326px] ${SCROLLS}`}>
+      <Side>
         {!loading && (
-          <div className="carpet flex flex-col gap-2.5">
+          <>
             {side}
-            <Rejection />
-            <NoReply />
-          </div>
+            <AlwaysThere />
+          </>
         )}
-      </aside>
+      </Side>
     </>
   )
 }
+
+/** The same columns with no sheet in the middle: what is there stands on the floor. */
+export const BareColumns = ({ children }: { children: React.ReactNode }) => (
+  <>
+    <main aria-label="Open posting" className="overflow-hidden pt-[304px]">
+      {children}
+    </main>
+    <Side>
+      <AlwaysThere />
+    </Side>
+  </>
+)
+
+const Side = ({ children }: { children: React.ReactNode }) => (
+  <aside aria-label="Your side" className={`pt-[326px] ${SCROLLS}`}>
+    {children && <div className="carpet flex flex-col gap-2.5">{children}</div>}
+  </aside>
+)
+
+const AlwaysThere = () => (
+  <>
+    <Rejection />
+    <NoReply />
+  </>
+)
 
 /** A sheet of the side. */
 export function SideSheet({ className = '', ...section }: React.ComponentProps<'section'>) {
