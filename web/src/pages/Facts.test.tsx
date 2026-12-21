@@ -140,15 +140,23 @@ describe('the profile', () => {
       'English',
     )
     await user.click(button('Add a link'))
-    await user.type(await field('Label of link 1'), 'GitHub')
-    await user.type(await field('Address of link 1'), 'https://github.com')
+    // Only the address is printed: the label is not asked, and is its site.
+    expect(screen.queryByRole('textbox', { name: /^Label/ })).toBeNull()
+    expect(
+      screen.getByRole('group', {
+        name: 'Links',
+        description:
+          'Your profiles and your portfolio, such as https://github.com/ada. The resume prints them without https://.',
+      }),
+    ).toBeDefined()
+    await user.type(await field('Address of link 1'), 'https://www.github.com/ada')
     await user.click(button('Save'))
 
     expect((await screen.findByText('Saved')).getAttribute('role')).toBe('status')
     expect(api.saves).toEqual([
       {
         request: 'PUT /api/profile',
-        body: aboutUser({ links: [{ label: 'GitHub', url: 'https://github.com' }] }),
+        body: aboutUser({ links: [{ label: 'github.com', url: 'https://www.github.com/ada' }] }),
       },
     ])
     expect((await parts()).textContent).toContain('Ada Example')
@@ -168,6 +176,31 @@ describe('the profile', () => {
 
     await screen.findByText('Saved')
     expect(api.saves[0]?.body).toEqual(stored)
+  })
+
+  test('keeps the label of a link until its address changes', async () => {
+    api.facts.profile = aboutUser({
+      links: [
+        { label: 'GitHub', url: 'https://github.com/ada' },
+        { label: 'Blog', url: 'https://ada.example' },
+      ],
+    })
+    const { user } = renderScreen('/resume/profile')
+    const address = await field('Address of link 2')
+
+    await user.clear(address)
+    await user.type(address, 'https://blog.example/ada')
+    await user.click(button('Save'))
+
+    await screen.findByText('Saved')
+    expect(api.saves[0]?.body).toEqual(
+      aboutUser({
+        links: [
+          { label: 'GitHub', url: 'https://github.com/ada' },
+          { label: 'blog.example', url: 'https://blog.example/ada' },
+        ],
+      }),
+    )
   })
 
   test('can lose and reorder its links', async () => {
