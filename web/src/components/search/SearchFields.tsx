@@ -117,31 +117,48 @@ function withStored(options: [string, string][], stored: string[]): [string, str
 
 type Props = { draft: SearchDraft; onChange: (fields: Partial<SearchDraft>) => void }
 
-/** What someone is looking for, and from where. */
-export function SearchFields({
-  draft,
-  onChange: change,
-  offerSync = false,
-}: Props & {
+type WordsProps = Props & {
   /** Offer to fetch the postings if there are none: the page has no Check sources. */
   offerSync?: boolean
-}) {
+}
+
+/** What someone is looking for, and from where. */
+export function SearchFields({ draft, onChange, offerSync = false }: WordsProps) {
   return (
     <>
-      <TextField
-        label="Name"
-        name="name"
-        value={draft.name}
-        // Never only spaces: the browser asks for it, and the API has nothing to refuse.
-        onChange={(name) => change({ name: name.trimStart() })}
-      />
-      <WordPicker
-        words={draft.include_keywords}
-        onWords={(include_keywords) => change({ include_keywords })}
-        typed={draft.typed}
-        onTyped={(typed) => change({ typed })}
-        counter={<MatchCount filters={filtersOf(draft)} offerSync={offerSync} />}
-      />
+      <NameField draft={draft} onChange={onChange} />
+      <WordsField draft={draft} onChange={onChange} offerSync={offerSync} />
+      <WhereFields draft={draft} onChange={onChange} />
+    </>
+  )
+}
+
+/** What the profile is called. */
+export const NameField = ({ draft, onChange: change }: Props) => (
+  <TextField
+    label="Name"
+    name="name"
+    value={draft.name}
+    // Never only spaces: the browser asks for it, and the API has nothing to refuse.
+    onChange={(name) => change({ name: name.trimStart() })}
+  />
+)
+
+/** The words a posting has to mention, and how many postings they find. */
+export const WordsField = ({ draft, onChange: change, offerSync = false }: WordsProps) => (
+  <WordPicker
+    words={draft.include_keywords}
+    onWords={(include_keywords) => change({ include_keywords })}
+    typed={draft.typed}
+    onTyped={(typed) => change({ typed })}
+    counter={<MatchCount filters={filtersOf(draft)} offerSync={offerSync} />}
+  />
+)
+
+/** Where the postings are for: levels, places and languages. */
+export function WhereFields({ draft, onChange: change }: Props) {
+  return (
+    <>
       <Checkboxes
         label="Levels"
         name="seniority_levels"

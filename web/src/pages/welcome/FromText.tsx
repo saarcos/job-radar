@@ -55,7 +55,6 @@ export function FromText({
       problemId={ids.problem}
       onSubmit={() => (words < MIN_WORDS ? onShort(words) : onAsk(() => postTyped(text)))}
       onBack={onBack}
-      unsaved={text.trim() !== ''}
     >
       <div className="mt-4 grid grid-cols-[222px_minmax(0,1fr)] gap-5">
         <div>

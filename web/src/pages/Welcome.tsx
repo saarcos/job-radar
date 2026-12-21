@@ -3,14 +3,13 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 
 import type { FactsDraft } from '../api/client'
 import { useDraftFacts, useFacts, useModel, useProfiles, useRuns, useSync } from '../api/queries'
-import { LeaveQuestion } from '../components/form/DraftForm'
-import { Header } from '../components/Header'
+import { useLeaving } from '../components/form/DraftForm'
 import { MissingKey } from '../components/MissingKey'
 import { isNeutral } from '../components/search/SearchFields'
 import { formAt, isEmpty } from '../facts'
 import { FromPdf } from './welcome/FromPdf'
 import { FromText } from './welcome/FromText'
-import { type Failure, failureOf, LINES, tooShort } from './welcome/lines'
+import { type Failure, failureOf, LEAVING, LINES, tooShort, wordsIn } from './welcome/lines'
 import { Office } from './welcome/Office'
 import styles from './welcome/Office.module.css'
 import { Review } from './welcome/Review'
@@ -19,12 +18,9 @@ import { KEY, NOTICE, SHEET } from './welcome/sheet'
 import { StepTitle } from './welcome/StepTitle'
 
 type Step =
-  | { name: 'choose' | 'pdf' | 'text' | 'search' }
+  | { name: 'start' | 'search' }
   /** With what a model read; null to write it by hand. */
   | { name: 'review'; start: FactsDraft | null }
-
-/** A way of starting that the user is looking at: the terminal has a view on it. */
-type Looking = 'model' | 'hand' | null
 
 /**
  * Where a user without a resume starts: how to write the first one, its review
@@ -33,19 +29,11 @@ type Looking = 'model' | 'hand' | null
 export function Welcome() {
   const { data: facts } = useFacts()
   const { data: profiles } = useProfiles()
-  const { data: model } = useModel()
   const { data: runs } = useRuns()
   const sync = useSync()
-  const asking = useDraftFacts()
   const navigate = useNavigate()
   const form = formAt(useLocation())
-  const [step, setStep] = useState<Step>({ name: 'choose' })
-  const [looking, setLooking] = useState<Looking>(null)
-  // Here, so that looking at the other ways does not lose it.
-  const [text, setText] = useState('')
-  // How many words it had when it was not sent for being too short.
-  const [short, setShort] = useState<number | null>(null)
-  const ids = { alarm: useId(), problem: useId() }
+  const [step, setStep] = useState<Step>({ name: 'start' })
 
   // As the same form, so that leaving what was just stored does not ask.
   const leave = () => navigate('/', { state: { form } })
@@ -53,21 +41,38 @@ export function Welcome() {
   const afterResume = () => (profiles?.every(isNeutral) ? setStep({ name: 'search' }) : leave())
 
   if (step.name === 'review') return <Review start={step.start} onSaved={afterResume} />
-  // Still as it was: the office reaches it in the next step of the redesign.
-  if (step.name === 'search') {
-    return (
-      <div className="flex h-dvh flex-col">
-        <Header page="Resume" />
-        <main className="min-h-0 flex-1 overflow-y-auto px-5 py-6 [--scroll-pad:--spacing(6)] md:px-10">
-          <div className="max-w-3xl">
-            <Search onSaved={leave} />
-          </div>
-        </main>
-      </div>
-    )
-  }
+  if (step.name === 'search') return <Search />
   // As after saving and going back: there is one already, and it is changed there.
   if (facts && !isEmpty(facts)) return <Navigate to="/resume" replace />
+
+  return (
+    <Start
+      onReview={(start) => {
+        // The first time only, so that the search finds postings to count. From
+        // then on, the user checks the sources in Postings.
+        if (runs?.length === 0) sync.mutate()
+        setStep({ name: 'review', start })
+      }}
+    />
+  )
+}
+
+/** A way of starting that the user is looking at: the terminal has a view on it. */
+type Looking = 'model' | 'hand' | null
+
+/** How the resume is started: from a PDF, from what they write, or by hand. */
+function Start({ onReview }: { onReview: (start: FactsDraft | null) => void }) {
+  const { data: model } = useModel()
+  const asking = useDraftFacts()
+  const [step, setStep] = useState<'choose' | 'pdf' | 'text'>('choose')
+  const [looking, setLooking] = useState<Looking>(null)
+  // Here, so that looking at the other ways does not lose it.
+  const [text, setText] = useState('')
+  // How many words it had when it was not sent for being too short.
+  const [short, setShort] = useState<number | null>(null)
+  const ids = { alarm: useId(), problem: useId() }
+  // A model that is reading is paid for, whatever happens to what it reads.
+  const leaving = useLeaving(text.trim() !== '' || asking.isPending)
 
   // What was said about the last attempt does not hold for the next one.
   const forget = () => {
@@ -77,24 +82,18 @@ export function Welcome() {
   const go = (name: 'choose' | 'pdf' | 'text') => {
     forget()
     setLooking(null)
-    setStep({ name })
-  }
-  const review = (start: FactsDraft | null) => {
-    // The first time only, so that the search finds postings to count. From
-    // then on, the user checks the sources in Postings.
-    if (runs?.length === 0) sync.mutate()
-    setStep({ name: 'review', start })
+    setStep(name)
   }
   const ask = (draft: () => Promise<FactsDraft>) => {
     setShort(null)
-    asking.mutate(draft, { onSuccess: review })
+    asking.mutate(draft, { onSuccess: onReview })
   }
 
   const noKey = model?.ready === false
   const line =
-    step.name === 'pdf'
+    step === 'pdf'
       ? LINES.pdf
-      : step.name === 'text'
+      : step === 'text'
         ? LINES.text
         : noKey
           ? LINES.noKey
@@ -103,62 +102,62 @@ export function Welcome() {
             : LINES.greeting
   const failure: Failure | null =
     short !== null ? tooShort(short) : asking.error ? failureOf(asking.error, line) : null
-  const says = asking.isPending
-    ? step.name === 'pdf'
-      ? LINES.reading
-      : LINES.writing
-    : (failure?.says ?? line)
+  let says = failure?.says ?? line
+  if (asking.isPending) says = step === 'pdf' ? LINES.reading : LINES.writing
+  if (leaving) says = LEAVING.words
 
   return (
-    <div data-theme="relay" className="flex h-dvh flex-col">
-      <Header page="Resume" />
-      <Office
-        says={says}
-        alarm={failure?.alarm}
-        alarmId={ids.alarm}
-        received={failure?.scan ? 'File has no text.' : 'No file received.'}
-        telegram={failure?.scan}
-        exit={step.name === 'choose'}
-      >
-        {step.name === 'choose' && (
-          <>
-            <Ways
-              noKey={noKey}
-              onLook={(way) => setLooking(way)}
-              onChoose={go}
-              onByHand={() => review(null)}
-            />
-            <LeaveQuestion unsaved={text.trim() !== ''} />
-          </>
-        )}
-        {step.name === 'pdf' && (
-          <FromPdf
-            pending={asking.isPending}
-            failure={failure}
-            ids={ids}
-            onAsk={ask}
-            onChoose={forget}
-            onBack={() => go('choose')}
-          />
-        )}
-        {step.name === 'text' && (
-          <FromText
-            text={text}
-            onChange={(written) => {
-              setText(written)
-              forget()
-            }}
-            pending={asking.isPending}
-            failure={failure}
-            short={short !== null}
-            ids={ids}
-            onAsk={ask}
-            onShort={setShort}
-            onBack={() => go('choose')}
-          />
-        )}
-      </Office>
-    </div>
+    <Office
+      says={says}
+      alarm={failure?.alarm}
+      alarmId={ids.alarm}
+      evaluator={failure?.scan ? 'File has no text.' : 'No file received.'}
+      telegram={failure?.scan}
+      exit={
+        step === 'choose' ? 'Nothing is lost. It is under Resume whenever you want it.' : undefined
+      }
+      leaving={
+        leaving && {
+          about: asking.isPending ? LEAVING.reading : LEAVING.wrote(wordsIn(text)),
+          ...leaving,
+        }
+      }
+    >
+      {step === 'choose' && (
+        <Ways
+          noKey={noKey}
+          onLook={(way) => setLooking(way)}
+          onChoose={go}
+          onByHand={() => onReview(null)}
+        />
+      )}
+      {step === 'pdf' && (
+        <FromPdf
+          pending={asking.isPending}
+          failure={failure}
+          ids={ids}
+          onAsk={ask}
+          onChoose={forget}
+          onBack={() => go('choose')}
+        />
+      )}
+      {step === 'text' && (
+        <FromText
+          text={text}
+          onChange={(written) => {
+            setText(written)
+            forget()
+          }}
+          pending={asking.isPending}
+          failure={failure}
+          short={short !== null}
+          ids={ids}
+          onAsk={ask}
+          onShort={setShort}
+          onBack={() => go('choose')}
+        />
+      )}
+    </Office>
   )
 }
 
@@ -222,7 +221,7 @@ type WayProps = {
   about: string
   /** What it takes, as a machine would put it. */
   plate: string[]
-  /** Switched off, for want of a key. */
+  /** Switched off, for want of a key: it only says so. */
   off: boolean
   /** Looked at, with the mouse or the keyboard. */
   onLook: () => void
@@ -233,7 +232,7 @@ const Way = ({ name, about, plate, off, onLook, onClick }: WayProps) => (
   <div
     onMouseEnter={off ? undefined : onLook}
     onFocus={off ? undefined : onLook}
-    className="mt-5 grid grid-cols-[240px_minmax(0,1fr)] items-center gap-x-[18px]"
+    className={`grid grid-cols-[240px_minmax(0,1fr)] items-center gap-x-[18px] ${off ? 'mt-3.5' : 'mt-5'}`}
   >
     <button
       type="button"
@@ -243,14 +242,17 @@ const Way = ({ name, about, plate, off, onLook, onClick }: WayProps) => (
     >
       {name}
     </button>
-    <p className="text-[#3c3f34]">
-      {about}
-      {off && <b className="block">Switched off: it needs the key.</b>}
-    </p>
-    <p className={off ? `${styles.plate} ${styles.off}` : styles.plate}>
-      {plate.map((what) => (
-        <span key={what}>{what}</span>
-      ))}
-    </p>
+    {off ? (
+      <p className="font-bold text-[#3c3f34]">Switched off: it needs the key.</p>
+    ) : (
+      <>
+        <p className="text-[#3c3f34]">{about}</p>
+        <p className={styles.plate}>
+          {plate.map((what) => (
+            <span key={what}>{what}</span>
+          ))}
+        </p>
+      </>
+    )}
   </div>
 )

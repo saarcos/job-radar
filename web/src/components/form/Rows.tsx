@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { moved, type Row, toRow } from '../../facts'
 
 /** Where in its text to go on writing. */
-type Caret = 'start' | 'end'
+export type Caret = 'start' | 'end'
 
 type Props<T> = {
   /** What one of them is called: 'link'. */
@@ -21,8 +21,11 @@ type Props<T> = {
   ) => React.ReactNode
 }
 
-/** A list edited inside a form: its rows are added, removed and moved. */
-export function Rows<T>({ item, rows, onChange, blank, children }: Props<T>) {
+/**
+ * What a list edited inside a form does to its rows, wherever they are laid
+ * out: the row added last is where the user goes on writing.
+ */
+export function useRows<T>(rows: Row<T>[], onChange: (rows: Row<T>[]) => void) {
   /** The last row added, to go on writing in it. */
   const [added, setAdded] = useState<{ key: number | undefined; caret: Caret }>()
 
@@ -32,54 +35,59 @@ export function Rows<T>({ item, rows, onChange, blank, children }: Props<T>) {
     onChange(rows.toSpliced(at, count, ...others))
   }
 
+  return {
+    /** Where to go on writing in a row: only in the one added last. */
+    caretOf: (row: Row<T>) => (row.key === added?.key ? added.caret : undefined),
+    change: (index: number, fields: Partial<T>) =>
+      onChange(rows.map((row, at) => (at === index ? { ...row, ...fields } : row))),
+    replace: (index: number, [first, ...rest]: [T, ...T[]], caret: Caret) => {
+      const others = [{ ...first, key: rows[index]!.key }, ...rest.map((value) => toRow(value))]
+      put(index, 1, others, caret)
+    },
+    move: (index: number, to: number) => onChange(moved(rows, index, to)),
+    remove: (index: number) => onChange(rows.toSpliced(index, 1)),
+    add: (blank: T) => put(rows.length, 0, [toRow(blank)], 'start'),
+  }
+}
+
+/** A list edited inside a form: its rows are added, removed and moved. */
+export function Rows<T>({ item, rows, onChange, blank, children }: Props<T>) {
+  const list = useRows(rows, onChange)
   return (
     <div>
       <ol className="space-y-3">
         {rows.map((row, index) => (
-          <Item key={row.key} caret={row.key === added?.key ? added.caret : undefined}>
+          <RowItem key={row.key} caret={list.caretOf(row)} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               {children(
                 row,
                 index,
-                (fields) => onChange(rows.with(index, { ...row, ...fields })),
-                ([first, ...rest], caret) => {
-                  const others = [{ ...first, key: row.key }, ...rest.map((value) => toRow(value))]
-                  put(index, 1, others, caret)
-                },
+                (fields) => list.change(index, fields),
+                (values, caret) => list.replace(index, values, caret),
               )}
             </div>
             <MoveButtons
               name={`${item} ${index + 1}`}
               index={index}
               count={rows.length}
-              onMove={(to) => onChange(moved(rows, index, to))}
+              onMove={(to) => list.move(index, to)}
             />
-            <button
-              type="button"
-              aria-label={`Remove ${item} ${index + 1}`}
-              onClick={() => onChange(rows.toSpliced(index, 1))}
-              className="rounded px-2 py-1 text-muted hover:bg-hover hover:text-danger"
-            >
-              ×
-            </button>
-          </Item>
+            <RemoveButton name={`${item} ${index + 1}`} onRemove={() => list.remove(index)} />
+          </RowItem>
         ))}
       </ol>
-      {blank !== undefined && (
-        <button
-          type="button"
-          onClick={() => put(rows.length, 0, [toRow(blank)], 'start')}
-          className="mt-3 rounded border border-muted/50 px-3 py-1.5 text-sm font-medium hover:bg-pane"
-        >
-          Add a {item}
-        </button>
-      )}
+      {blank !== undefined && <AddButton item={item} onAdd={() => list.add(blank)} />}
     </div>
   )
 }
 
 /** A row; with a caret, its first field is focused. */
-function Item({ caret, children }: { caret: Caret | undefined; children: React.ReactNode }) {
+export function RowItem({
+  caret,
+  className,
+  children,
+  ...item
+}: { caret: Caret | undefined } & React.ComponentProps<'li'>) {
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => {
     const field = row.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
@@ -91,11 +99,15 @@ function Item({ caret, children }: { caret: Caret | undefined; children: React.R
     field.setSelectionRange(at, at)
   }, [caret])
   return (
-    <li ref={row} className="flex items-start gap-2">
+    <li ref={row} className={className} {...item}>
       {children}
     </li>
   )
 }
+
+// On the paper of the relay, as the keys of a typewriter: square, and drawn.
+const SMALL =
+  'office:mt-1 office:h-[38px] office:w-[30px] office:border office:border-sheet-ink office:p-0 office:font-bold office:text-sheet-ink'
 
 /**
  * Arrows to move something one place up or down its list.
@@ -127,7 +139,7 @@ export function MoveButtons({
           aria-label={`Move ${name} ${direction}`}
           aria-disabled={atTheEnd}
           onClick={() => atTheEnd || onMove(to)}
-          className="rounded px-2 py-1 text-muted not-aria-disabled:hover:bg-hover not-aria-disabled:hover:text-ink aria-disabled:opacity-30"
+          className={`rounded px-2 py-1 text-muted not-aria-disabled:hover:bg-hover not-aria-disabled:hover:text-ink aria-disabled:opacity-30 ${SMALL} office:aria-disabled:border-dashed office:aria-disabled:border-[#6d7060] office:aria-disabled:text-[#3f4237] office:aria-disabled:opacity-100`}
         >
           {symbol}
         </button>
@@ -135,3 +147,24 @@ export function MoveButtons({
     </div>
   )
 }
+
+export const RemoveButton = ({ name, onRemove }: { name: string; onRemove: () => void }) => (
+  <button
+    type="button"
+    aria-label={`Remove ${name}`}
+    onClick={onRemove}
+    className={`rounded px-2 py-1 text-muted hover:bg-hover hover:text-danger ${SMALL}`}
+  >
+    ×
+  </button>
+)
+
+export const AddButton = ({ item, onAdd }: { item: string; onAdd: () => void }) => (
+  <button
+    type="button"
+    onClick={onAdd}
+    className="mt-3 rounded border border-muted/50 px-3 py-1.5 text-sm font-medium hover:bg-pane office:min-h-[34px] office:border-2 office:border-sheet-ink office:px-3 office:pt-0 office:pb-px office:text-sm office:font-bold office:text-sheet-ink"
+  >
+    Add a {item}
+  </button>
+)

@@ -1,6 +1,7 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 
 import { type Reply, REPLY_MS, SCRIPT } from '../evaluator'
+import { useReducedMotion } from '../motion'
 import styles from './Scene.module.css'
 
 type Props = {
@@ -93,15 +94,3 @@ export function EvaluatorWindow({
     </section>
   )
 }
-
-const REDUCED = '(prefers-reduced-motion: reduce)'
-
-const useReducedMotion = () =>
-  useSyncExternalStore(
-    (onChange) => {
-      const query = matchMedia(REDUCED)
-      query.addEventListener('change', onChange)
-      return () => query.removeEventListener('change', onChange)
-    },
-    () => matchMedia(REDUCED).matches,
-  )

@@ -1,8 +1,11 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router'
 
+import duct from '../../components/Duct.module.css'
 import { EvaluatorWindow } from '../../components/Evaluator'
+import { Header } from '../../components/Header'
 import styles from './Office.module.css'
+import { KEY, OUTLINED } from './sheet'
 
 type Props = {
   /** What the terminal says. A new line is typed again, word by word. */
@@ -10,44 +13,79 @@ type Props = {
   /** An error in red above it, announced as one. */
   alarm?: string
   /** Its id, so that the field it is about is described by it. */
-  alarmId: string
-  /** What the evaluator has received. */
-  received: string
+  alarmId?: string
+  /** What the evaluator says, under its glass. */
+  evaluator: string
   /** Whether it sends a telegram: only about a scan. */
   telegram?: boolean
-  /** Whether the way out is on the wall. */
-  exit?: boolean
-  /** The sheet on the desk. */
+  /** What the way out on the wall says; without it, there is none. */
+  exit?: string
+  /** Where the user is, on a bar above the sheets, which then start below it. */
+  bar?: { says: string; id: string }
+  /** How many lengths of duct are laid, of 6, and whether the last one was just laid. */
+  laid?: { count: number; fresh: boolean }
+  /** What leaving would lose, while it is asked. */
+  leaving?: Leaving | null
+  /** The sheets on the desk. */
   children: React.ReactNode
 }
+
+type Leaving = { about: string; leave: () => void; stay: () => void }
 
 /**
  * Where the welcome happens: the terminal of the applicant, which guides
  * them, the sheets they fill in, and the evaluator behind its glass. Only the
  * sheets scroll.
  */
-export function Office({ says, alarm, alarmId, received, telegram, exit, children }: Props) {
+export function Office({
+  says,
+  alarm,
+  alarmId,
+  evaluator,
+  telegram,
+  exit,
+  bar,
+  laid,
+  leaving,
+  children,
+}: Props) {
   return (
-    <div className={styles.room}>
-      <div className={styles.scene}>
-        <div aria-hidden="true" className={styles.counter} />
-        <div className={`${styles.grid} ${styles.stage}`}>
-          <div aria-hidden="true" className={styles.hall} />
-          <div aria-hidden="true" className={styles.side} />
-          <div aria-hidden="true" className={styles.post} />
-          <Terminal says={says} alarm={alarm} alarmId={alarmId} />
-          <div className={styles.evaluator}>
-            <EvaluatorWindow small says={received} />
+    <div data-theme="relay" data-office className="flex h-dvh flex-col">
+      <Header page="Resume" />
+      <div className={bar ? `${styles.room} ${styles.withBar}` : styles.room}>
+        <div className={styles.scene}>
+          <div aria-hidden="true" className={styles.counter} />
+          <div className={`${styles.grid} ${styles.stage}`}>
+            <div aria-hidden="true" className={styles.hall} />
+            <div aria-hidden="true" className={styles.side} />
+            <div aria-hidden="true" className={styles.post} />
+            {laid && <Duct {...laid} />}
+            <Terminal says={says} alarm={alarm} alarmId={alarmId} />
+            <div className={styles.evaluator}>
+              <EvaluatorWindow small says={evaluator} />
+            </div>
+            {telegram && <Telegram />}
           </div>
-          {telegram && <Telegram />}
         </div>
+        <main>
+          {bar && (
+            <div className={styles.barRow}>
+              <div className={styles.grid}>
+                <p id={bar.id} className={styles.bar}>
+                  {bar.says}
+                </p>
+              </div>
+            </div>
+          )}
+          <div className={styles.sheets}>
+            <div className={`${styles.grid} ${styles.page}`}>
+              <div className={styles.column}>{children}</div>
+            </div>
+          </div>
+        </main>
+        {exit && <WayOut about={exit} />}
+        {leaving && <LeaveQuestion {...leaving} />}
       </div>
-      <main className={styles.sheets}>
-        <div className={`${styles.grid} ${styles.page}`}>
-          <div className={styles.column}>{children}</div>
-        </div>
-      </main>
-      {exit && <WayOut />}
     </div>
   )
 }
@@ -101,6 +139,36 @@ function Terminal({ says, alarm, alarmId }: Pick<Props, 'says' | 'alarm' | 'alar
   )
 }
 
+/**
+ * The duct, from the terminal towards the evaluator: a length for each step
+ * done, and the 18% that Postings says is missing.
+ */
+function Duct({ count, fresh }: { count: number; fresh: boolean }) {
+  const lengths = [0, 1, 2, 3, 4, 5]
+  return (
+    <>
+      <div aria-hidden="true" className={`${duct.drop} ${styles.down}`} />
+      <div aria-hidden="true" className={styles.strip}>
+        <span className={`${duct.elbow} ${styles.turned}`} />
+        {lengths.map((at) =>
+          at < count ? (
+            <span
+              key={at}
+              className={`${duct.pipe} ${styles.length} ${fresh && at === count - 1 ? styles.fresh : ''}`}
+            />
+          ) : (
+            <span key={at} className={`${styles.hole} ${at === count ? styles.next : ''}`} />
+          ),
+        )}
+        <span className={styles.missing}>
+          <span>18% to go</span>
+        </span>
+        <span className={`${duct.pipe} ${styles.end}`} />
+      </div>
+    </>
+  )
+}
+
 const TELEGRAM = [
   'FILE RECEIVED STOP',
   'FILE IS A PHOTOGRAPH STOP',
@@ -129,13 +197,66 @@ const Telegram = () => (
   </section>
 )
 
-/** Out to Postings, without a resume. */
-function WayOut() {
-  const about = useId()
+/** Out to Postings, whatever is not done yet. */
+function WayOut({ about }: { about: string }) {
+  const id = useId()
   return (
-    <Link to="/" aria-label="Skip for now" aria-describedby={about} className={styles.exit}>
+    <Link to="/" aria-label="Skip for now" aria-describedby={id} className={styles.exit}>
       <b>Skip for now</b>
-      <span id={about}>Nothing is lost. It is under Resume whenever you want it.</span>
+      <span id={id}>{about}</span>
     </Link>
+  )
+}
+
+/**
+ * Whoever leaves with something unsaved is asked first, on a sheet over the
+ * others. It takes the focus, and gives it back.
+ */
+function LeaveQuestion({ about, leave, stay }: Leaving) {
+  const id = useId()
+  const keep = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const before = document.activeElement
+    keep.current?.focus()
+    return () => {
+      if (before instanceof HTMLElement) before.focus()
+    }
+  }, [])
+  return (
+    <div className={styles.leaving}>
+      <div className={styles.grid}>
+        <div
+          role="alertdialog"
+          aria-labelledby={`${id}-title`}
+          aria-describedby={`${id}-about`}
+          onKeyDown={(event) => event.key === 'Escape' && stay()}
+          className="paper pointer-events-auto col-start-2 mx-[-8px] mb-3.5 border-[3px] border-sheet-ink bg-[#b4b59c] px-5 pt-4 pb-[18px] shadow-[0_0_0_3px_#b4b59c]"
+        >
+          <h2 id={`${id}-title`} className="text-[28px]">
+            Your changes are not saved
+          </h2>
+          <p id={`${id}-about`} className="mt-1.5">
+            {about}
+          </p>
+          <div className="mt-3.5 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={leave}
+              className={`${OUTLINED} min-h-10 px-[18px] pb-0.5`}
+            >
+              Leave without saving
+            </button>
+            <button
+              ref={keep}
+              type="button"
+              onClick={stay}
+              className={`${KEY} min-h-10 px-[18px] pb-0.5`}
+            >
+              Keep editing
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }

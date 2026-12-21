@@ -130,24 +130,12 @@
   display: flex;
   align-items: flex-start;
 }
+/* Its pieces are in Duct.module.css. */
 .pipe {
-  position: relative;
   flex: 1 1 0;
-  height: 40px;
-  margin-top: 3px;
-  background: url('../assets/relay/duct.webp') 0 0 / 54px 40px repeat-x;
 }
 .pipe:first-child {
   flex: 0 0 22px;
-}
-.pipe::before {
-  content: '';
-  position: absolute;
-  top: -3px;
-  left: -4px;
-  width: 16px;
-  height: 46px;
-  background: url('../assets/relay/duct-ring.webp');
 }
 .pipe:first-child::before {
   left: 3px;
@@ -169,20 +157,10 @@
   padding: 3px 6px;
   background: #151811;
 }
-.elbow {
-  flex: none;
-  width: 56px;
-  height: 56px;
-  margin-top: 3px;
-  background: url('../assets/relay/duct-elbow.webp');
-}
 .drop {
-  position: absolute;
   top: 67px;
   left: calc(50% + 23px);
-  width: 40px;
   height: 34px;
-  background: url('../assets/relay/duct-down.webp') 0 0 / 40px 54px repeat-y;
 }
 
 .terminal {

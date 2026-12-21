@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { type FactsDraft, sentence } from '../api/client'
 import {
@@ -22,9 +22,15 @@ import { Review } from './welcome/Review'
 
 let api: FakeApi
 
+// A stamp takes a moment to fall, and a stored resume another to be told: none
+// here, unless a test waits for one.
+const pauses = vi.hoisted(() => ({ stamp: 0, stillStamp: 0, saved: 0 }))
+vi.mock('./welcome/pauses', () => ({ PAUSES: pauses }))
+
 beforeEach(() => {
   api = new FakeApi()
   api.facts = noFacts()
+  Object.assign(pauses, { stamp: 0, stillStamp: 0, saved: 0 })
 })
 
 const field = (name: string | RegExp) => screen.getByRole<HTMLInputElement>('textbox', { name })
@@ -54,6 +60,19 @@ const evaluator = () =>
   within(screen.getByRole('region', { name: 'Evaluator' })).getByTestId('evaluator-line')
     .textContent
 
+/** What is pressed at the foot of each step of the review. */
+const press = () => button(/^(Next|Save my resume|Saving)$/)
+/** Press Next, and wait for its stamp to fall: the next step comes after it. */
+async function pressNext(user: UserEvent, times = 1) {
+  for (let i = 0; i < times; i++) {
+    await user.click(button('Next'))
+    await waitFor(() => expect(press().disabled).toBe(false))
+  }
+}
+/** What asks before leaving, with what it says would be lost. */
+const leaving = (description: string) =>
+  screen.getByRole('alertdialog', { name: 'Your changes are not saved', description })
+
 /** The review of something a model read, on its own: what comes after it is not here. */
 function review(draft: Partial<FactsDraft> = {}) {
   const start: FactsDraft = { facts: importedFacts(), doubts: [], ...draft }
@@ -61,9 +80,7 @@ function review(draft: Partial<FactsDraft> = {}) {
   const { user, ...screen } = renderScreen('/review', [
     { path: '/review', element: <Review start={start} onSaved={onSaved} /> },
   ])
-  const next = async (times = 1) => {
-    for (let i = 0; i < times; i++) await user.click(button('Next'))
-  }
+  const next = (times = 1) => pressNext(user, times)
   return { user, next, onSaved, ...screen }
 }
 
@@ -193,6 +210,10 @@ describe('without the key of the model', () => {
     expect(button('Import a PDF').disabled).toBe(true)
     expect(button('Tell it in your own words').disabled).toBe(true)
     expect(screen.getAllByText('Switched off: it needs the key.')).toHaveLength(2)
+    // Nothing else of what they would do, so that the one that works is in sight.
+    expect(screen.queryByText(/You have one already/)).toBeNull()
+    expect(screen.queryByText('Input: 1 PDF, 5 MB')).toBeNull()
+    expect(screen.getByText('Input: 6 forms')).toBeDefined()
     expect(says()).toBe("No key found. By hand is available. I'd say 'by choice', but I'd be lying.")
     await user.hover(button('Fill it in by hand'))
     expect(says()).toBe("No key found. By hand is available. I'd say 'by choice', but I'd be lying.")
@@ -329,7 +350,10 @@ describe('a resume in PDF', () => {
     expect(button('Reading').disabled).toBe(true)
     expect(button('Back').disabled).toBe(true)
     await user.click(postings())
-    expect(screen.getByRole('alertdialog')).toBeDefined()
+    expect(
+      leaving('The model is already reading, and the call is charged either way.'),
+    ).toBeDefined()
+    expect(says()).toBe('Nothing is stored yet. Leave now and I forget every word of it.')
     await user.click(button('Keep editing'))
     act(() => finish())
 
@@ -433,12 +457,14 @@ describe('a resume told in their own words', () => {
     await user.type(field('What you have done'), 'I fix the billing.')
 
     await user.click(postings())
-    expect(screen.getByRole('alertdialog')).toBeDefined()
+    expect(leaving('You wrote 4 words, and nobody has read them yet.')).toBeDefined()
+    expect(says()).toBe('Nothing is stored yet. Leave now and I forget every word of it.')
     await user.click(button('Keep editing'))
+    expect(says()).toBe(LINE)
     await user.click(button('Back'))
     await user.click(postings())
 
-    expect(screen.getByRole('alertdialog')).toBeDefined()
+    expect(leaving('You wrote 4 words, and nobody has read them yet.')).toBeDefined()
   })
 })
 
@@ -458,7 +484,7 @@ describe('a resume written by hand', () => {
     await user.type(field('Location'), 'Lima, Peru')
     await user.type(field('Email'), 'ada@example.com')
     await user.selectOptions(screen.getByLabelText('Language you write it in'), 'English')
-    await user.click(button('Next'))
+    await pressNext(user)
 
     expect(step()).toBe('Experience')
     await user.click(button('Add a job'))
@@ -468,17 +494,17 @@ describe('a resume written by hand', () => {
     await user.click(screen.getByRole('checkbox', { name: 'I work here now' }))
     await user.click(button('Add a bullet'))
     await user.type(field('Bullet 1'), 'Built the billing service.')
-    await user.click(button('Next'))
+    await pressNext(user)
 
     expect(step()).toBe('Projects')
-    await user.click(button('Next'))
+    await pressNext(user)
     expect(step()).toBe('Education')
-    await user.click(button('Next'))
+    await pressNext(user)
     expect(step()).toBe('Skills')
     await user.click(button('Add a group'))
     await user.type(field('Title of group 1'), 'Languages')
     await user.type(field('Skills of group 1'), 'Python, Go')
-    await user.click(button('Next'))
+    await pressNext(user)
     expect(step()).toBe('Certifications')
     expect(api.saves).toEqual([])
     await user.click(button('Save my resume'))
@@ -528,7 +554,7 @@ describe('a resume written by hand', () => {
     const { user, start } = byHand()
     await start()
 
-    await user.click(button('Next'))
+    await pressNext(user)
 
     expect(step()).toBe('Profile')
   })
@@ -539,7 +565,8 @@ describe('a resume written by hand', () => {
 
     await user.type(field('Full name'), 'Ada')
     await user.click(postings())
-    expect(screen.getByRole('alertdialog')).toBeDefined()
+    expect(leaving('None of the 6 forms is stored until you save the last one.')).toBeDefined()
+    expect(says()).toBe('Nothing is stored yet. Leave now and I forget all 6 forms.')
     await user.click(button('Keep editing'))
     await user.clear(field('Full name'))
     await user.click(postings())
@@ -661,7 +688,7 @@ describe('a resume that was imported', () => {
     await next(5)
     await user.click(button('Save my resume'))
 
-    expect(onSaved).toHaveBeenCalledOnce()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
   })
 
   test('is asked about before leaving, although nothing was changed', async () => {
@@ -669,7 +696,131 @@ describe('a resume that was imported', () => {
 
     await user.click(screen.getByRole('link', { name: 'Postings' }))
 
-    expect(screen.getByRole('alertdialog')).toBeDefined()
+    const question = leaving(
+      'The model was already paid to read your resume. Leaving loses what it read, and what you corrected.',
+    )
+    expect(document.activeElement).toBe(
+      within(question).getByRole('button', { name: 'Keep editing' }),
+    )
+    expect(says()).toBe('Nothing is stored yet. Leave now and I forget all 6 forms.')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(says()).toBe('The headline is read first. Say what you do, not what you aspire to.')
+  })
+})
+
+describe('the review, in the office', () => {
+  const ADVICE = [
+    'The headline is read first. Say what you do, not what you aspire to.',
+    "One verb, one technology, one number. 'Helped with the API' does not survive the evaluator.",
+    'Say who uses it, and how many. A project nobody uses still counts as 1 project.',
+    'The degree and the date. The evaluator spends even less here. So can we.',
+    "Anything you list here is something your resume may claim. List what you'd defend out loud.",
+    'Last form. Add the address where each one can be checked, if it has one.',
+  ]
+  /** The step before, on record above this one: it is only seen. */
+  const onRecord = () => screen.queryByTestId('on-record')?.textContent
+  /** The stamp of the applicant, once it falls in its box: it is only seen. */
+  const stamped = () =>
+    within(screen.getByTestId('stamp-box')).queryByRole('img', {
+      hidden: true,
+      name: 'Stamp: on record',
+    })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('has advice at each step, and the evaluator finds the file incomplete', async () => {
+    const { next } = review()
+
+    for (const advice of ADVICE.slice(0, -1)) {
+      expect(says()).toBe(advice)
+      expect(evaluator()).toBe('File incomplete.')
+      await next()
+    }
+    expect(says()).toBe(ADVICE.at(-1))
+  })
+
+  test('each step done is on record above the next one', async () => {
+    const { next } = review()
+
+    expect(onRecord()).toBeUndefined()
+    await next()
+    expect(onRecord()).toBe('Profile')
+    await next()
+    expect(onRecord()).toBe('Experience')
+  })
+
+  test('Next stamps the sheet before going on, and cannot be pressed again meanwhile', async () => {
+    pauses.stamp = 60_000
+    const { user } = review()
+
+    expect(stamped()).toBeNull()
+    await user.click(button('Next'))
+
+    expect(stamped()).not.toBeNull()
+    expect(step()).toBe('Profile')
+    expect(button('Next').disabled).toBe(true)
+  })
+
+  test('with reduced motion, the stamp is not watched as it falls', async () => {
+    pauses.stamp = 60_000
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    const { next } = review()
+
+    await next()
+
+    expect(step()).toBe('Experience')
+  })
+
+  test('is saved in one go, and the terminal says that it is fast', async () => {
+    let stored = () => {}
+    api.beforeSaving = () =>
+      new Promise<void>((resolve) => {
+        stored = resolve
+      })
+    const { user, next } = review()
+    await next(5)
+
+    await user.click(button('Save my resume'))
+
+    expect(says()).toBe('Saving 6 forms as 1 file. This part is fast.')
+    expect(button('Saving').disabled).toBe(true)
+    await act(async () => stored())
+  })
+
+  test('saved, the terminal and the evaluator say so before going on', async () => {
+    pauses.saved = 60_000
+    const { user, next, onSaved } = review()
+    await next(5)
+
+    await user.click(button('Save my resume'))
+
+    await waitFor(() =>
+      expect(says()).toBe('Saved. Your file now exists. The evaluator has been informed.'),
+    )
+    expect(evaluator()).toBe('File received.')
+    expect(stamped()).not.toBeNull()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  test('each job is a sheet of its own, that can be moved and removed', async () => {
+    const experiences = [importedJob({ company: 'Acme' }), importedJob({ company: 'Globex' })]
+    const { user, next } = review({ facts: importedFacts({ experiences }) })
+    await next()
+
+    await user.click(button('Move job 2 up'))
+    const companies = screen.getAllByRole<HTMLInputElement>('textbox', { name: 'Company' })
+    expect(companies.map(({ value }) => value)).toEqual(['Globex', 'Acme'])
+    await user.click(button('Remove job 1'))
+    expect(screen.getAllByRole('group', { name: /^Job \d$/ })).toHaveLength(1)
+    await user.click(button('Add a job'))
+
+    expect(screen.getAllByRole('group', { name: /^Job \d$/ })).toHaveLength(2)
+    expect(document.activeElement).toBe(screen.getAllByRole('textbox', { name: 'Role' })[1])
   })
 })
 
@@ -710,6 +861,7 @@ describe('the steps', () => {
     await next()
     expect(step()).toBe('Projects')
     expect(screen.getByRole('alert').textContent).toBe(message)
+    expect(says()).toBe('One job or one project. I can word almost anything, but not nothing.')
     await user.click(button('Add a project'))
     expect(screen.queryByRole('alert')).toBeNull()
     await user.type(field('Name'), 'Radar')
@@ -733,6 +885,7 @@ describe('when it cannot be saved', () => {
     await user.click(button('Save my resume'))
 
     expect((await screen.findByRole('alert')).textContent).toBe('Not saved. Fields to change: 2')
+    expect(says()).toBe('Not saved yet. Fields to change: 2. I kept the rest.')
     expect(button('Profile (1)')).toBeDefined()
     await user.click(button('Experience (1)'))
 
@@ -755,10 +908,11 @@ describe('when it cannot be saved', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Not saved. You already have a resume: edit it instead',
     )
+    expect(says()).toBe('Not saved yet. I kept the rest.')
     expect(onSaved).not.toHaveBeenCalled()
     api.beforeSaving = () => {}
     await user.click(button('Save my resume'))
-    expect(onSaved).toHaveBeenCalledOnce()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
   })
 })
 
@@ -770,7 +924,7 @@ describe('what they are looking for', () => {
     await tell(user)
     await user.click(button('Write my resume'))
     await waitFor(() => expect(step()).toBe('Profile'))
-    for (let i = 0; i < 5; i++) await user.click(button('Next'))
+    await pressNext(user, 5)
     await user.click(button('Save my resume'))
     return { user, ...screens }
   }
@@ -817,6 +971,7 @@ describe('what they are looking for', () => {
     await user.click(box('English'))
     await user.click(button('Save'))
 
+    await user.click(await screen.findByRole('link', { name: 'Open it now' }))
     await waitFor(() => expect(currentAddress()).toBe('/'))
     expect(api.saves.at(-1)).toEqual({
       request: CREATE,
@@ -846,8 +1001,9 @@ describe('what they are looking for', () => {
 
   test('starts at the new step, for whoever uses a keyboard or a screen reader', async () => {
     await saveResume()
+    const title = await asked()
 
-    expect(document.activeElement).toBe(await asked())
+    expect(document.activeElement).toBe(title)
   })
 
   test('is only the essential: the rest is in the profile, next to the list', async () => {
@@ -876,7 +1032,12 @@ describe('what they are looking for', () => {
     await user.click(box('Junior'))
 
     await user.click(screen.getByRole('link', { name: 'Skip for now' }))
-    expect(screen.getByRole('alertdialog')).toBeDefined()
+    expect(
+      leaving(
+        'The words and the rest of this search are stored only when you save it. Your resume stays.',
+      ),
+    ).toBeDefined()
+    expect(says()).toBe('Your resume is saved. This search is not. Leave now and I forget it.')
     await user.click(button('Keep editing'))
     await user.click(box('Junior'))
     await user.click(screen.getByRole('link', { name: 'Skip for now' }))
@@ -938,9 +1099,80 @@ describe('what they are looking for', () => {
     api.beforeSaving = () => {}
     await user.click(button('Save'))
 
+    await user.click(await screen.findByRole('link', { name: 'Open it now' }))
     await waitFor(() => expect(currentAddress()).toBe('/'))
     expect(sent().filter((request) => request === CONFIRM)).toHaveLength(1)
     expect(api.profiles).toHaveLength(2)
+  })
+
+  test('is asked in the office, with the way out still on the wall', async () => {
+    await saveResume()
+    await asked()
+
+    expect(screen.getByText('Resume saved. One search to go.')).toBeDefined()
+    expect(evaluator()).toBe('File evaluated in 0.4 seconds.')
+    expect(
+      screen.getByRole('link', {
+        name: 'Skip for now',
+        description: 'Your resume stays saved. You will see every posting.',
+      }),
+    ).toBeDefined()
+  })
+
+  test('the terminal says what the count means', async () => {
+    api.suggestions = () => ({
+      body: suggestions({
+        roles: [
+          { name: 'Backend', marked: true, words: ['backend', 'back-end'] },
+          { name: 'QA', marked: false, words: ['QA', 'tester'] },
+        ],
+      }),
+    })
+    api.preview = () => ({ body: { matching: 283, total: 912 } })
+    const { user } = await saveResume()
+    await asked()
+    const counted = (count: number, line: string) => {
+      api.preview = () => ({ body: { matching: count, total: 912 } })
+      return waitFor(() => expect(says()).toBe(line))
+    }
+
+    await waitFor(() =>
+      expect(says()).toBe(
+        "The filter reads 'backend' and 'back-end' as different words. I added both. This is the part I'm for.",
+      ),
+    )
+    let said = counted(0, 'Zero. The filter is exact. Check the spellings.')
+    await user.click(button('Backend, 2 spellings'))
+    await said
+    said = counted(12, '12 of 912. Few, and you can read them all. For more, add a spelling.')
+    await user.click(button('QA, 2 spellings'))
+    await said
+    said = counted(600, '600 of 912. The evaluator has seen all of them.')
+    await user.click(button('Backend, 2 spellings'))
+    await said
+    said = counted(300, 'One of these words is enough. Every spelling counts as a different word.')
+    await user.click(button('Backend, 2 spellings'))
+    await said
+  })
+
+  test('saved, it says so and waits: the list opens with it', async () => {
+    api.preview = () => ({ body: { matching: 1, total: 2 } })
+    const { user, currentAddress } = await saveResume()
+    await asked()
+
+    await user.click(button('Save'))
+
+    const title = await screen.findByRole('heading', { level: 2, name: 'Your search is saved' })
+    expect(document.activeElement).toBe(title)
+    expect(screen.getByText('Job Radar opens with My search: 1 of 2 postings match.')).toBeDefined()
+    expect(screen.getByText('Resume saved. Search saved.')).toBeDefined()
+    expect(says()).toBe("File opened. Go. I'll be here, as usual.")
+    expect(evaluator()).toBe('Result: rejected.')
+    expect(screen.queryByRole('link', { name: 'Skip for now' })).toBeNull()
+    expect(currentAddress()).toBe('/welcome')
+    await user.click(screen.getByRole('link', { name: 'Open it now' }))
+
+    expect(currentAddress()).toBe('/')
   })
 })
 
@@ -976,7 +1208,7 @@ describe('the postings', () => {
     await tell(user)
     await user.click(button('Write my resume'))
     await waitFor(() => expect(step()).toBe('Profile'))
-    for (let i = 0; i < 5; i++) await user.click(button('Next'))
+    await pressNext(user, 5)
     await user.click(button('Save my resume'))
     return { user }
   }
@@ -992,6 +1224,7 @@ describe('the postings', () => {
     await toTheSearch()
 
     expect(await screen.findByText('Fetching postings')).toBeDefined()
+    expect(says()).toBe('Fetching postings. The first time, the sources take a few seconds.')
     api.preview = () => ({ body: { matching: 1, total: 2 } })
     await act(async () => fetched())
 
@@ -1009,6 +1242,7 @@ describe('the postings', () => {
 
     expect(await screen.findByText('No postings yet.')).toBeDefined()
     expect(await screen.findByText('Get on Board failed: it did not answer')).toBeDefined()
+    expect(says()).toBe('No postings to count yet. Check sources asks for them again.')
     await user.click(button('Check sources'))
 
     await waitFor(() => expect(synced()).toHaveLength(2))

@@ -20,7 +20,7 @@ type Props = {
  * the last change.
  */
 export function MatchCount({ filters, offerSync = false }: Props) {
-  const { data, error, isFetching } = useMatching(useSettled(filters, 300))
+  const { data, error, isFetching } = useCount(filters)
   const syncing = useSyncing()
   const sync = useSync()
 
@@ -79,6 +79,12 @@ export function MatchCount({ filters, offerSync = false }: Props) {
 }
 
 const NONE = 'No postings yet. Check sources fetches them.'
+
+/**
+ * How many postings the filters show, counted a moment after they stop
+ * changing. Whatever else reads it reads the same count.
+ */
+export const useCount = (filters: SearchFilters) => useMatching(useSettled(filters, 300))
 
 /** The value as it was a moment ago, once it stopped changing. */
 function useSettled<T>(value: T, ms: number): T {

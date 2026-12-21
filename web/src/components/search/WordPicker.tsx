@@ -3,7 +3,7 @@ import { useContext, useId } from 'react'
 import { messageOf, sentence } from '../../api/client'
 import { useSuggestions } from '../../api/queries'
 import { splitList } from '../../facts'
-import { Problems } from '../form/Field'
+import { ON_PAPER, Problems } from '../form/Field'
 
 /** A word as the filter compares it: without accents nor capitals. */
 const key = (word: string) => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
@@ -47,8 +47,9 @@ export function WordPicker({ words, onWords, typed, onTyped, counter }: Props) {
 
   return (
     <fieldset aria-describedby={about} className="min-w-0 space-y-4">
-      <legend className="text-sm font-medium">
-        Words to look for <span className="font-normal text-muted">(optional)</span>
+      <legend className="text-sm font-medium office:font-display office:text-[27px] office:leading-none office:font-extrabold">
+        Words to look for{' '}
+        <span className="font-normal text-muted office:font-office office:text-sm">(optional)</span>
       </legend>
       <p id={about} className="text-sm">
         A posting has to mention one of them, in its title or its description, as a whole word.{' '}
@@ -84,7 +85,7 @@ export function WordPicker({ words, onWords, typed, onTyped, counter }: Props) {
                 onClick={() =>
                   onWords(on ? without(words, role.words) : withWords(words, role.words))
                 }
-                className={`${CHIP} font-semibold ${on ? PRESSED : RELEASED}`}
+                className={`${CHIP} font-semibold office:min-h-9 ${on ? ROLE_PRESSED : RELEASED}`}
               >
                 <span aria-hidden="true">{on ? '✓' : '+'}</span>
                 {role.name}
@@ -136,8 +137,13 @@ export function WordPicker({ words, onWords, typed, onTyped, counter }: Props) {
 }
 
 const CHIP = 'inline-flex min-h-8 items-center gap-2 rounded border-2 px-3 pb-px'
-const PRESSED = 'border-scope bg-scope text-white hover:bg-scope-light'
-const RELEASED = 'border-dashed border-muted/60 hover:bg-hover'
+// On paper, in its ink; a role, as a key that stays down.
+const PRESSED =
+  'border-scope bg-scope text-white hover:bg-scope-light office:border-sheet-ink office:bg-sheet-ink office:text-[#e6e6d5] office:hover:bg-[#3b4136]'
+const ROLE_PRESSED =
+  'border-scope bg-scope text-white hover:bg-scope-light office:border-sheet-ink office:bg-[#7f8878] office:text-[#0f110c] office:shadow-[inset_0_3px_0_#454c40] office:hover:bg-[#8d9685]'
+const RELEASED =
+  'border-dashed border-muted/60 hover:bg-hover office:border-[#55584a] office:hover:bg-[#b4b59c]'
 
 function Group({
   label,
@@ -151,8 +157,8 @@ function Group({
   const id = useId()
   return (
     <fieldset aria-describedby={id}>
-      <legend className="text-sm font-medium">{label}</legend>
-      <p id={id} className="text-sm text-muted">
+      <legend className="text-sm font-medium office:font-bold">{label}</legend>
+      <p id={id} className="text-sm text-muted office:text-[13px] office:text-[#3c3f34]">
         {hint}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">{children}</div>
@@ -198,7 +204,7 @@ function OtherWords({ typed, onTyped, others, onAdd, onRemove }: OtherProps) {
   const id = useId()
   return (
     <div role="group" aria-labelledby={`${id}-label`}>
-      <label id={`${id}-label`} htmlFor={id} className="text-sm font-medium">
+      <label id={`${id}-label`} htmlFor={id} className="text-sm font-medium office:font-bold">
         Any other word
       </label>
       <div className="mt-1 flex gap-2">
@@ -214,17 +220,20 @@ function OtherWords({ typed, onTyped, others, onAdd, onRemove }: OtherProps) {
             event.preventDefault()
             onAdd()
           }}
-          className="block min-w-0 flex-1 rounded border border-muted/50 bg-white px-3 py-2"
+          className={`block min-w-0 flex-1 rounded border border-muted/50 bg-white px-3 py-2 ${ON_PAPER}`}
         />
         <button
           type="button"
           onClick={onAdd}
-          className="rounded border border-muted/50 px-4 font-medium hover:bg-pane"
+          className="rounded border border-muted/50 px-4 font-medium hover:bg-pane office:border-2 office:border-sheet-ink office:font-bold office:text-sheet-ink"
         >
           Add
         </button>
       </div>
-      <p id={`${id}-hint`} className="mt-1 text-sm text-muted">
+      <p
+        id={`${id}-hint`}
+        className="mt-1 text-sm text-muted office:text-[13px] office:text-[#3c3f34]"
+      >
         Several at once, separated by commas.
       </p>
       {others.length > 0 && (

@@ -81,7 +81,7 @@ export function ProfileFields({
         onChange={(phone) => change({ phone })}
       />
       <fieldset>
-        <legend className="mb-2 text-sm font-medium">Links</legend>
+        <legend className="mb-2 text-sm font-medium office:font-bold">Links</legend>
         <Rows
           item="link"
           rows={draft.links}

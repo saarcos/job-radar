@@ -2,6 +2,7 @@ import type { Reply } from '../evaluator'
 import type { Marks } from '../marks'
 import { Assistant } from './Assistant'
 import { COLUMNS } from './Columns'
+import duct from './Duct.module.css'
 import { Evaluator } from './Evaluator'
 import styles from './Scene.module.css'
 
@@ -31,14 +32,14 @@ export function Scene({ posting, statusOf, reply }: Props) {
         <Evaluator reply={reply} posting={posting} />
         <section aria-label="Your drafting assistant" className={styles.assistant}>
           <div className={styles.duct}>
-            <span aria-hidden="true" className={styles.pipe} />
+            <span aria-hidden="true" className={`${duct.pipe} ${styles.pipe}`} />
             <span className={styles.missing}>
               <span>18% to go</span>
             </span>
-            <span aria-hidden="true" className={styles.pipe} />
-            <span aria-hidden="true" className={styles.elbow} />
+            <span aria-hidden="true" className={`${duct.pipe} ${styles.pipe}`} />
+            <span aria-hidden="true" className={duct.elbow} />
           </div>
-          <div aria-hidden="true" className={styles.drop} />
+          <div aria-hidden="true" className={`${duct.drop} ${styles.drop}`} />
           <div
             role="img"
             aria-label="A small, crooked terminal propped up with folded paper, with a finished resume sticking out of it"

@@ -1,5 +1,4 @@
 import { useModel } from '../../api/queries'
-import { LeaveQuestion } from '../../components/form/DraftForm'
 import { KEY, NOTICE, OUTLINED, PROBLEM, SHEET } from './sheet'
 import { StepTitle } from './StepTitle'
 
@@ -16,8 +15,6 @@ type Props = {
   problemId: string
   onSubmit: () => void
   onBack: () => void
-  /** Whether leaving would lose something. Leaving while it is asked always does. */
-  unsaved?: boolean
   children: React.ReactNode
 }
 
@@ -31,7 +28,6 @@ export function AskModel({
   problemId,
   onSubmit,
   onBack,
-  unsaved = false,
   children,
 }: Props) {
   const model = useModel()
@@ -71,7 +67,6 @@ export function AskModel({
           {pending ? action.pending : action.label}
         </button>
       </div>
-      <LeaveQuestion unsaved={unsaved || pending} />
     </form>
   )
 }

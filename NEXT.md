@@ -262,6 +262,20 @@ names, on file or not) and what the posting has cost. No migration. B24 in
 `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-19 in the browser, on
 a copy of the dev database and with no model key.
 
+**B25 · The welcome, in the office — done.** Whoever starts with no resume ends with
+it and their first search stored, guided by their terminal, in the office of
+Postings. The six steps of the review are sheets, each stamped before the next, and
+leaving with something unsaved is asked on a sheet that says what would be lost. The
+words of the search are picked: `GET /api/search-profiles/suggestions` offers the
+titles of the resume, the roles of `role_words.toml` and the technologies, and
+`POST /api/search-profiles/preview` counts what a draft would show, with the filter
+of the list. **Edit profile** uses the same picker, with nothing marked. The filter
+looks for every word of a profile in one expression: 20 words cost 0.87 s instead
+of 3.7. The shared fields change only inside the office (`office:` variant). No
+migration. §6, §7.4 and §8 of `IMPLEMENTATION.md` have the rules, and B25 what was
+decided. Checked on 2026-12-20 in the browser, on two copies of the dev database and
+with a fake model.
+
 ## Next
 
 **B24, the other screens**, in the same tone, after using the app from end to end to
@@ -404,8 +418,10 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **The match is not in the list.** To work it out for all the open postings takes
   over a second, on each load. It would have to be stored, and change with the facts.
 - **Once every screen is in the `relay` theme**, its values go up to `@theme`, and
-  the `relay:` variant, used only in `Header` and `Radar`, goes away with the logo
-  it hides.
+  the `relay:` variant goes away with the logo it hides. It is used in `Header`,
+  `Radar`, `PaneForm` and the title of a step of the welcome. The `office:` variant
+  of B25, for the fields that Postings shares, can go then too, if every screen
+  draws its forms on paper.
 - **Postings is made for 1280 px and up.** Its three columns do not stack on a
   narrower window (decided in B24: mobile does not matter).
 - **The names of the levels** of the customer card of B24 are not written. With a

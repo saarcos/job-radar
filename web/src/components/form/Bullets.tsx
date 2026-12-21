@@ -1,7 +1,7 @@
 import { useContext, useId } from 'react'
 
 import { bulletsFrom, type Row } from '../../facts'
-import { Doubt, Doubts } from './Field'
+import { Doubt, Doubts, ON_PAPER } from './Field'
 import { Rows } from './Rows'
 
 export type BulletRow = Row<{ text: string }>
@@ -14,8 +14,8 @@ export function Bullets({ rows, onChange }: Props) {
   const doubts = useContext(Doubts)
   return (
     <fieldset>
-      <legend className="text-sm font-medium">What you did</legend>
-      <p className="mb-2 text-sm text-muted">
+      <legend className="text-sm font-medium office:font-bold">What you did</legend>
+      <p className="mb-2 text-sm text-muted office:text-[13px] office:text-[#3c3f34]">
         Write numbers as digits: “2 years”, not “two years”. You can paste a whole list.
       </p>
       <Rows item="bullet" rows={rows} blank={{ text: '' }} onChange={onChange}>
@@ -33,7 +33,7 @@ export function Bullets({ rows, onChange }: Props) {
                 aria-label={`Bullet ${index + 1}`}
                 aria-describedby={doubt && doubtId}
                 rows={2}
-                className="block field-sizing-content w-full rounded border border-muted/50 bg-white px-3 py-2"
+                className={`block field-sizing-content w-full rounded border border-muted/50 bg-white px-3 py-2 ${ON_PAPER}`}
                 value={bullet.text}
                 onChange={(event) => change({ text: event.target.value })}
                 onKeyDown={(event) => {

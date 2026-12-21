@@ -171,6 +171,14 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #6b7365 transparent;
+  scrollbar-gutter: stable;
+}
+/* What lies over the sheets keeps the room of their scrollbar, to stay in line with them. */
+.barRow,
+.leaving {
+  overflow: hidden;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 .page {
   height: 100%;
@@ -215,10 +223,6 @@
   color: #dfe0c6;
   font-size: 13px;
   white-space: nowrap;
-}
-.off {
-  background-color: #8f907a;
-  color: #1b1d17;
 }
 
 /* ---- The way out: a sign on the wall, always in the same place ---- */
@@ -279,10 +283,167 @@
   color: #10160f;
 }
 
+/* ---- The duct: a length of it laid for each step done ---- */
+
+.strip {
+  position: absolute;
+  z-index: 2;
+  left: 284px;
+  right: 280px;
+  top: 8px;
+  display: flex;
+  align-items: flex-start;
+}
+.turned {
+  transform: scaleX(-1);
+}
+.length {
+  flex: 1 1 0;
+}
+.end {
+  flex: 0 0 18px;
+  margin: 3px 0 0 4px;
+}
+.strip .length::before,
+.strip .end::before {
+  left: -5px;
+}
+/* Where a length is still missing: drawn in dashes, as on a plan. */
+.hole,
+.missing {
+  height: 34px;
+  margin-top: 6px;
+  background:
+    repeating-linear-gradient(90deg, var(--r) 0 8px, transparent 8px 15px) 0 0 / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--r) 0 8px, transparent 8px 15px) 0 100% / 100% 2px
+      no-repeat,
+    repeating-linear-gradient(0deg, var(--r) 0 6px, transparent 6px 14px) 0 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(0deg, var(--r) 0 6px, transparent 6px 14px) 100% 0 / 2px 100%
+      no-repeat;
+}
+.hole {
+  --r: #8f917c;
+  flex: 1 1 0;
+  margin-right: 4px;
+  margin-left: 4px;
+  background-color: rgb(17 19 14 / 55%);
+}
+.next {
+  --r: #dfe0c6;
+}
+.missing {
+  --r: #c9cab0;
+  flex: 0 0 100px;
+  margin-left: 6px;
+  line-height: 34px;
+  text-align: center;
+  white-space: nowrap;
+}
+.missing span {
+  padding: 3px 6px;
+  background: #151811;
+}
+.down {
+  z-index: 1;
+  left: 284px;
+  top: 67px;
+  height: 155px;
+}
+.fresh {
+  animation: snap 0.28s steps(4) both;
+}
+@keyframes snap {
+  0% {
+    transform: translateY(-58px);
+  }
+  80% {
+    transform: translateY(3px);
+  }
+}
+
+/* ---- With a bar: where the user is, and the sheets below it ---- */
+
+.barRow {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.bar {
+  grid-column: 2;
+  box-sizing: border-box;
+  height: 32px;
+  margin-top: calc(60px + var(--b));
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  background: #151811;
+  border: 2px solid #4d5446;
+  color: #dfe0c6;
+  font-weight: 700;
+}
+.withBar .sheets {
+  top: calc(92px + var(--b));
+}
+.withBar .page {
+  height: auto;
+  grid-template-rows: none;
+}
+.withBar .column {
+  display: block;
+  height: auto;
+  padding: 12px 0 24px;
+}
+.withBar .column::before,
+.withBar .column::after {
+  content: none;
+}
+
+/* ---- The stamp of the applicant, and the sheet that takes the blow ---- */
+
+.fall {
+  animation: fall 0.34s steps(5) both;
+}
+@keyframes fall {
+  0% {
+    transform: translateY(-46px) scale(1.5) rotate(2deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.97) rotate(-7deg);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1.02) rotate(-5deg);
+  }
+}
+.jolt {
+  animation: jolt 0.3s 0.18s steps(2) backwards;
+}
+@keyframes jolt {
+  40% {
+    transform: translateY(4px) rotate(0.12deg);
+  }
+}
+
+/* ---- Leaving, asked on a sheet over the others ---- */
+
+.leaving {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .word,
   .cursor,
-  .telegram {
+  .telegram,
+  .fresh,
+  .fall,
+  .jolt {
     animation: none;
   }
 }

@@ -1,0 +1,35 @@
+/* The pieces of the duct that will join the two machines: Postings has it 82%
+   installed, and the welcome lays a length of it for each step done. Where
+   each piece goes is up to whoever lays it. */
+
+/* A length of pipe, with a ring where it starts. */
+.pipe {
+  position: relative;
+  height: 40px;
+  margin-top: 3px;
+  background: url('../assets/relay/duct.webp') 0 0 / 54px 40px repeat-x;
+}
+.pipe::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 16px;
+  height: 46px;
+  background: url('../assets/relay/duct-ring.webp');
+}
+
+.elbow {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  margin-top: 3px;
+  background: url('../assets/relay/duct-elbow.webp');
+}
+
+/* The pipe that goes down from the elbow. */
+.drop {
+  position: absolute;
+  width: 40px;
+  background: url('../assets/relay/duct-down.webp') 0 0 / 40px 54px repeat-y;
+}
