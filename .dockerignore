@@ -10,5 +10,6 @@
 tests
 web/node_modules
 web/dist
+extension
 IMPLEMENTATION.md
 NEXT.md

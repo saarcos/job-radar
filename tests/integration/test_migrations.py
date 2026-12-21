@@ -107,11 +107,11 @@ def test_upgrade_at_head_does_nothing(empty_database: URL):
     assert "Running upgrade" in first
     assert "Running upgrade" not in second
     with connect(empty_database) as conn:
-        assert conn.scalar(text("SELECT count(*) FROM sources")) == 3
+        assert conn.scalar(text("SELECT count(*) FROM sources")) == 4
         assert conn.scalar(text("SELECT count(*) FROM search_profiles")) == 1
 
 
-def test_seed_has_the_three_sources_and_the_default_profile(empty_database: URL):
+def test_seed_has_the_four_sources_and_the_default_profile(empty_database: URL):
     alembic(empty_database, "upgrade", "head")
 
     with connect(empty_database) as conn:
@@ -133,6 +133,8 @@ def test_seed_has_the_three_sources_and_the_default_profile(empty_database: URL)
         # Seeded enabled by 001, turned off by 003: evaluated and left out of
         # v1 (IMPLEMENTATION.md §1).
         ("remotive", "Remotive", False, 2),
+        # Disabled since 009 added it: the user sends its postings by hand.
+        ("linkedin", "LinkedIn", False, 3),
     ]
     # Neutral since 004 (IMPLEMENTATION.md §6): whoever clones the repo sees
     # every open posting until they write their own filters.

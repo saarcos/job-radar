@@ -116,6 +116,37 @@ starts uvicorn. Postgres data lives in the named volume `jobradar_pgdata`:
 
 Both services listen on localhost only: the API on port 8000, Postgres on port 5433.
 
+## Send a posting from LinkedIn
+
+A Chrome extension sends the LinkedIn posting you have open to Job Radar, one at a
+time, so that you can adapt your resume to it. It is not in the Chrome Web Store:
+you build it and load it yourself, with [Node 24](https://nodejs.org/).
+
+```bash
+cd extension
+npm ci
+npm run build
+```
+
+Then, once:
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Press **Load unpacked** and choose the folder `extension/dist`.
+3. Pin **Job Radar: send from LinkedIn** from the puzzle icon of the toolbar.
+
+With Job Radar running, open a posting on LinkedIn, on its own page or next to the
+results of a search, and press the icon. It shows what it read; **Send to Job
+Radar** stores it, and **Open in Job Radar** takes you to it. They are all under
+**Sent from LinkedIn**, the last option of the selector above the list. Checking the
+sources never closes them: **Remove** takes one out of there, and keeps the resumes
+you made for it.
+
+It reads the page only when you press its icon, asks LinkedIn for nothing, and
+sends what it read only to `http://127.0.0.1:8000`. LinkedIn changes its pages
+without notice: if the extension says it couldn't read something, it needs an
+update in `extension/src/read.ts`. After changing or updating the code, build it
+again and press the reload button of the extension in `chrome://extensions`.
+
 ## Use the API
 
 Everything on the screen works from `curl` too, or from the interactive docs.
@@ -223,5 +254,7 @@ npm run lint
 npm test
 npm run build
 ```
+
+The same four commands check the extension, in `extension/`.
 
 Unit tests (`tests/unit/`) need neither the network nor a database.

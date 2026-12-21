@@ -19,6 +19,15 @@ export function JobList({ filters, page, error, arrivedAt }: Props) {
 
   if (error) return <Message alert>{messageOf(error)}</Message>
   if (!page) return <Message>Loading</Message>
+  if (page.items.length === 0 && filters.handpicked) {
+    return (
+      <Message>
+        {filters.status
+          ? `No ${filters.status} postings sent from LinkedIn.`
+          : 'Nothing sent from LinkedIn yet.'}
+      </Message>
+    )
+  }
   if (page.items.length === 0) {
     if (runs.data?.length === 0) {
       return <Message>No postings yet. Press Check sources to fetch them.</Message>

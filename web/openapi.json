@@ -33,7 +33,7 @@
           "jobs"
         ],
         "summary": "Read Jobs",
-        "description": "The open postings a search profile shows, the default one if none is given.\n\nDismissed postings are hidden; `status=dismissed` lists them.",
+        "description": "The open postings a search profile shows, the default one if none is given.\n\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nDismissed postings are hidden; `status=dismissed` lists them.",
         "operationId": "read_jobs_api_jobs_get",
         "parameters": [
           {
@@ -50,6 +50,16 @@
                 }
               ],
               "title": "Profile Id"
+            }
+          },
+          {
+            "name": "handpicked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Handpicked"
             }
           },
           {
@@ -201,6 +211,97 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/linkedin": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Send From Linkedin",
+        "description": "Store the posting you have open on LinkedIn, sent by the extension.",
+        "operationId": "send_from_linkedin_api_jobs_linkedin_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedInPostingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandpickedOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "It was stored already, from LinkedIn or another source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandpickedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/linkedin": {
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Remove From Linkedin",
+        "description": "Take a posting out of those you sent from LinkedIn.\n\nIt is closed, not deleted, and stays open if another source lists it.",
+        "operationId": "remove_from_linkedin_api_jobs__job_id__linkedin_delete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such posting, or it was not sent from LinkedIn"
           },
           "422": {
             "description": "Validation Error",
@@ -2787,6 +2888,25 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HandpickedOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "new": {
+            "type": "boolean",
+            "title": "New"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "new"
+        ],
+        "title": "HandpickedOut",
+        "description": "Where a posting sent by hand is, and whether it was not stored before."
+      },
       "ImportedCertification": {
         "properties": {
           "name": {
@@ -3634,6 +3754,67 @@
           "url"
         ],
         "title": "LinkIn"
+      },
+      "LinkedInPostingIn": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "pattern": "^[0-9]{1,20}$",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Company"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "workplace_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workplace Type"
+          },
+          "description_html": {
+            "type": "string",
+            "maxLength": 200000,
+            "minLength": 1,
+            "title": "Description Html"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "title",
+          "company",
+          "description_html"
+        ],
+        "title": "LinkedInPostingIn",
+        "description": "A posting as the browser extension reads it on LinkedIn."
       },
       "Match": {
         "properties": {

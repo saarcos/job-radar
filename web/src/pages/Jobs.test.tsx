@@ -146,6 +146,87 @@ describe('the filters', () => {
   })
 })
 
+describe('the postings sent from LinkedIn', () => {
+  const selector = () => screen.findByRole<HTMLSelectElement>('combobox', { name: 'Profile' })
+
+  beforeEach(() => {
+    api.profiles = [profile(1, 'All postings', true), profile(2, 'Backend')]
+    api.jobs = [
+      posting({ id: 1, title: 'Fetched one' }),
+      posting({ id: 2, title: 'Sent one', sources: ['linkedin'] }),
+      posting({ id: 3, title: 'Sent and seen', status: 'seen', sources: ['getonboard', 'linkedin'] }),
+    ]
+  })
+
+  test('are listed apart, last among the profiles', async () => {
+    const { user, currentAddress } = renderScreen('/?profile=2&status=new')
+    await rows()
+    expect([...(await selector()).options].map((option) => option.text)).toEqual([
+      'All postings',
+      'Backend',
+      'Sent from LinkedIn',
+    ])
+
+    await user.selectOptions(await selector(), 'Sent from LinkedIn')
+
+    expect(currentAddress()).toBe('/?handpicked=1&status=new')
+    await waitFor(async () => expect(await rows()).toHaveLength(1))
+    expect((await rows())[0]).toContain('Sent one')
+    expect(api.requests).toContain('GET /api/jobs?handpicked=true&status=new&size=2000')
+  })
+
+  test('have the same tabs, and no profile to edit', async () => {
+    const { user, currentAddress } = renderScreen('/?handpicked=1')
+    expect(await rows()).toHaveLength(2)
+    expect((await selector()).selectedOptions[0]?.text).toBe('Sent from LinkedIn')
+    expect(screen.queryByRole('link', { name: 'Edit profile' })).toBeNull()
+
+    await user.click(screen.getByRole('link', { name: 'Seen' }))
+
+    expect(currentAddress()).toBe('/?handpicked=1&status=seen')
+    await waitFor(async () => expect(await rows()).toHaveLength(1))
+    expect((await rows())[0]).toContain('Sent and seen')
+  })
+
+  test('are left by choosing a profile', async () => {
+    const { user, currentAddress } = renderScreen('/?handpicked=1&status=new')
+    await rows()
+
+    await user.selectOptions(await selector(), 'Backend')
+
+    expect(currentAddress()).toBe('/?profile=2&status=new')
+  })
+
+  test('win over a profile in the same address', async () => {
+    renderScreen('/?handpicked=1&profile=2')
+
+    expect(await rows()).toHaveLength(2)
+    expect((await selector()).selectedOptions[0]?.text).toBe('Sent from LinkedIn')
+  })
+
+  test('stay in the address of the one that is open', async () => {
+    const { user, currentAddress } = renderScreen('/?handpicked=1')
+    await rows()
+
+    await user.click(screen.getByRole('link', { name: /Sent one/ }))
+
+    expect(currentAddress()).toBe('/jobs/2?handpicked=1')
+    expect(await rows()).toHaveLength(2)
+  })
+
+  test('are none until one is sent, whatever was fetched', async () => {
+    api.jobs = []
+    // Check sources brings nothing here.
+    api.runs = []
+    const { user } = renderScreen('/?handpicked=1')
+    expect(await screen.findByText('Nothing sent from LinkedIn yet.')).toBeDefined()
+
+    await user.click(screen.getByRole('link', { name: 'Dismissed' }))
+
+    expect(await screen.findByText('No dismissed postings sent from LinkedIn.')).toBeDefined()
+  })
+})
+
 describe('syncing', () => {
   test('disables the button, then shows what changed and the new postings', async () => {
     let finish = () => {}

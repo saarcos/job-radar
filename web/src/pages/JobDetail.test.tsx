@@ -360,6 +360,73 @@ describe('dismissing', () => {
   })
 })
 
+describe('removing a posting sent from LinkedIn', () => {
+  beforeEach(() => {
+    api.jobs = [
+      posting({ id: 1, title: 'First', sources: ['linkedin'] }),
+      posting({ id: 2, title: 'Second', sources: ['getonboard', 'linkedin'] }),
+      posting({ id: 3, title: 'Third' }),
+    ]
+  })
+
+  test('goes back to the list, without it and with a reply from the evaluator', async () => {
+    const { user, currentAddress } = renderScreen('/jobs/1?handpicked=1')
+    await open('First')
+
+    await user.click(await button('Remove'))
+
+    expect(await screen.findByText('Open a posting to read it here.')).toBeDefined()
+    expect(currentAddress()).toBe('/?handpicked=1')
+    await waitFor(() => expect(titles()).toEqual(['Second*']))
+    expect(api.saves).toEqual([{ request: 'DELETE /api/jobs/1/linkedin' }])
+    const evaluator = within(screen.getByRole('region', { name: 'Evaluator' }))
+    expect(evaluator.getByRole('status').textContent).toBe('Posting removed. It was never here.')
+  })
+
+  test('leaves it with the postings of its other source', async () => {
+    const { user } = renderScreen('/jobs/2?handpicked=1')
+    await open('Second')
+    await user.click(await button('Remove'))
+    await waitFor(() => expect(titles()).toEqual(['First*']))
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), 'All postings')
+
+    await waitFor(() => expect(titles()).toEqual(['First*', 'Second', 'Third*']))
+  })
+
+  test('is not offered for one that a sync brought', async () => {
+    renderScreen('/jobs/3')
+
+    await button('Dismiss')
+
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+  })
+
+  // It is in no list: there is nothing to remove it from.
+  test('is not offered once it has an application', async () => {
+    api.jobs = [
+      posting({ id: 1, title: 'First', sources: ['linkedin'], application: application() }),
+    ]
+    renderScreen('/jobs/1')
+
+    await button('Marked as applied')
+
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+  })
+
+  test('shows why it could not be removed, and keeps it open', async () => {
+    api.beforeSaving = () => ({ status: 503, body: { detail: 'the database is not available' } })
+    const { user, currentAddress } = renderScreen('/jobs/1?handpicked=1')
+    await open('First')
+
+    await user.click(await button('Remove'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('The database is not available')
+    expect(currentAddress()).toBe('/jobs/1?handpicked=1')
+    expect(titles()).toEqual(['First', 'Second*'])
+  })
+})
+
 describe('the Dismissed tab', () => {
   test('opening a posting just dismissed does not bring it back', async () => {
     const { user } = renderScreen('/jobs/1')

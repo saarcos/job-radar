@@ -8,6 +8,7 @@ from sqlalchemy import (
     ColumnElement,
     Exists,
     and_,
+    delete,
     exists,
     func,
     or_,
@@ -18,7 +19,11 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import JobPostingRow, JobPostingSourceRow
+from jobradar.adapters.persistence.models import (
+    JobPostingRow,
+    JobPostingSourceRow,
+    SourceRow,
+)
 from jobradar.domain.entities import JobData, RawJob
 
 # The fields of JobData stored as they are, one column each.
@@ -44,13 +49,16 @@ _REFRESHED = (*_AS_IS, "eligible_regions", "eligible_countries")
 
 
 def upsert_postings(
-    session: Session, jobs: Sequence[JobData]
+    session: Session, jobs: Sequence[JobData], *, refresh: bool = True
 ) -> tuple[dict[str, int], int]:
     """Insert or refresh one posting per job, and reopen any that was closed.
 
     Args:
         jobs: Already merged: one per canonical key. Postgres refuses an
             INSERT that would update the same row twice.
+        refresh: Whether a posting stored before takes what its job says. A
+            sync has already chosen the best source; a posting sent by hand
+            has not been compared with what is stored, which stays.
 
     Returns:
         The id of each posting by canonical key, and how many were new.
@@ -60,7 +68,7 @@ def upsert_postings(
     rows = insert(JobPostingRow).values([_columns(job) for job in jobs])
     statement = rows.on_conflict_do_update(
         index_elements=[JobPostingRow.canonical_key],
-        set_={column: rows.excluded[column] for column in _REFRESHED}
+        set_={column: rows.excluded[column] for column in _REFRESHED if refresh}
         | {"last_seen_at": func.now(), "is_open": true(), "closed_at": None},
     ).returning(
         JobPostingRow.canonical_key,
@@ -133,12 +141,44 @@ def save_sightings(
     )
 
 
+def source_id_of(session: Session, slug: str) -> int:
+    """The id of a source the migrations seed."""
+    return session.scalars(select(SourceRow.id).where(SourceRow.slug == slug)).one()
+
+
+def sighted_posting(session: Session, source_id: int, external_id: str) -> int | None:
+    """The id of the posting a source lists with this id; None if it lists none."""
+    return session.scalar(
+        select(JobPostingSourceRow.job_posting_id).where(
+            JobPostingSourceRow.source_id == source_id,
+            JobPostingSourceRow.external_id == external_id,
+        )
+    )
+
+
+def remove_sightings(session: Session, posting_id: int, source_id: int) -> int:
+    """Delete what one source listed of a posting; return how many there were.
+
+    The posting stays, and open: close_orphans() closes it if none is left.
+    """
+    statement = (
+        delete(JobPostingSourceRow)
+        .where(
+            JobPostingSourceRow.job_posting_id == posting_id,
+            JobPostingSourceRow.source_id == source_id,
+        )
+        .returning(JobPostingSourceRow.id)
+    )
+    return len(session.execute(statement).all())
+
+
 def close_orphans(session: Session) -> int:
     """Close the open postings left without any sighting; return how many.
 
     A posting loses its last sighting when its source renames it: the sighting
-    moves to the posting of the new name. Nothing else would ever close it,
-    because closing by absence needs a sighting to judge.
+    moves to the posting of the new name. Or when the user removes one they sent
+    from LinkedIn. Nothing else would ever close it, because closing by absence
+    needs a sighting to judge.
     """
     statement = (
         update(JobPostingRow)

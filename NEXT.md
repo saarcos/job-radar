@@ -276,6 +276,15 @@ migration. §6, §7.4 and §8 of `IMPLEMENTATION.md` have the rules, and B25 wha
 decided. Checked on 2026-12-20 in the browser, on two copies of the dev database and
 with a fake model.
 
+**B26 · Postings from LinkedIn, sent by hand — done.** An unpacked Chrome extension,
+in `extension/`, reads the posting that is open on LinkedIn and sends it to
+`POST /api/jobs/linkedin`. They have a list of their own, **Sent from LinkedIn**
+(`/?handpicked=1`), and **Remove** takes one out of it without deleting the posting.
+Migration 009 adds the source `linkedin`, disabled: no sync asks it for anything nor
+closes what came from it. CI has a third job, `extension`. B26 in
+`IMPLEMENTATION.md` has what was decided. Checked on 2026-12-21 with the built
+extension in a Chromium of its own, on a copy of the dev database.
+
 ## Next
 
 **B24, the other screens**, in the same tone, after using the app from end to end to
@@ -297,6 +306,12 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **The required check is the job id.** Renaming the `backend` or `frontend`
   job leaves every PR waiting for a check that never reports; change the
   ruleset with it.
+- **The extension reads LinkedIn as it was on 2026-12-21.** When it stops reading
+  something, save the page and cut it down to a new fixture in
+  `extension/tests/fixtures/`, with nothing personal in it. Only the interface in
+  Spanish has been seen: for others, the words of the workplace are a guess
+  (`WORKPLACES` in `read.ts`), and an unknown one is stored as null.
+- **`extension` is not a required check either.** Same as `frontend`, below.
 - **`frontend` is not a required check yet.** Add it to the ruleset: until
   then, a PR that breaks the screen can be merged. It ran on B10's PR, so the
   ruleset picker already offers it.

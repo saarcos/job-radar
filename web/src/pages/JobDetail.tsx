@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { useOutletContext, useParams } from 'react-router'
+import { useNavigate, useOutletContext, useParams } from 'react-router'
 
 import { type JobDetail as Job, type Match, messageOf, sentence } from '../api/client'
-import { useJob } from '../api/queries'
+import { useJob, useRemoveHandpicked } from '../api/queries'
 import { type Applying, useApplying } from '../applying'
 import { Columns } from '../components/Columns'
 import { Description } from '../components/Description'
@@ -198,14 +198,20 @@ function Original({ job }: { job: Job }) {
 
 /** What the user can do with the posting, always in sight. */
 function Actions({ job, applying }: { job: Job; applying: Applying }) {
-  const { mark, statusOf, dismiss } = useOutletContext<JobsContext>()
+  const { mark, statusOf, dismiss, say, search } = useOutletContext<JobsContext>()
+  const navigate = useNavigate()
+  const removing = useRemoveHandpicked(job.id, () => {
+    say('removed')
+    navigate(`/${search}`)
+  })
   const dismissed = statusOf(job) === 'dismissed'
   const [best] = listings(job)
+  const error = applying.error ?? removing.error
   return (
     <div className="paper sticky bottom-0 border-t-2 border-ink bg-sheet px-[22px] pt-[5px] pb-2">
-      {applying.error && (
+      {error && (
         <p role="alert" className="pb-1 text-danger">
-          {messageOf(applying.error)}
+          {messageOf(error)}
         </p>
       )}
       <div className="flex items-end gap-3.5">
@@ -220,6 +226,12 @@ function Actions({ job, applying }: { job: Job; applying: Applying }) {
         {!job.application && (
           <Press onClick={() => (dismissed ? mark(job, 'seen') : dismiss(job))}>
             {dismissed ? 'Restore' : 'Dismiss'}
+          </Press>
+        )}
+        {/* No sync closes what was sent by hand: without this, it would stay forever. */}
+        {!job.application && job.sources.includes('linkedin') && (
+          <Press disabled={removing.isPending} onClick={() => removing.mutate()}>
+            Remove
           </Press>
         )}
         {best && <Listing {...best} className="mb-2.5 ml-auto text-right" />}

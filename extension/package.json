@@ -1,0 +1,21 @@
+{
+  "name": "jobradar-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/copy-static.mjs && tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "lint": "oxlint --deny-warnings",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^24.19.5",
+    "jsdom": "^31.3.0",
+    "oxlint": "^1.98.0",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

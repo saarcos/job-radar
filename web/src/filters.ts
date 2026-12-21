@@ -10,19 +10,23 @@ export function useFilters(): Filters {
   const [params] = useSearchParams()
   const profile = params.get('profile') ?? ''
   const status = params.get('status')
+  // No profile filters what was sent from LinkedIn: with both, that one is ignored.
+  const handpicked = params.get('handpicked') === '1' ? true : undefined
   return {
-    profile: /^\d+$/.test(profile) ? Number(profile) : undefined,
+    profile: !handpicked && /^\d+$/.test(profile) ? Number(profile) : undefined,
+    handpicked,
     status: isStatus(status) ? status : undefined,
   }
 }
 
 /** The address of the form of a profile, next to the postings it shows. */
-export const formOfProfile = (id: number, filters: Filters): string =>
-  `/searches/${id}${searchFor({ ...filters, profile: id })}`
+export const formOfProfile = (id: number, { status }: Filters): string =>
+  `/searches/${id}${searchFor({ profile: id, status })}`
 
 /** The end of an address that keeps these filters. */
-export function searchFor({ profile, status }: Filters): string {
+export function searchFor({ profile, handpicked, status }: Filters): string {
   const params = new URLSearchParams()
+  if (handpicked) params.set('handpicked', '1')
   if (profile !== undefined) params.set('profile', String(profile))
   if (status !== undefined) params.set('status', status)
   return params.size > 0 ? `?${params}` : ''

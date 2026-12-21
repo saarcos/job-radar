@@ -3,13 +3,16 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
+from jobradar.adapters.persistence.models import JobPostingRow
 from jobradar.adapters.persistence.repositories.posting_queries import (
     open_postings,
+    postings_of,
     sightings_by_posting,
 )
 from jobradar.adapters.persistence.repositories.search_profiles import (
     to_search_profile,
 )
+from jobradar.adapters.sources import linkedin
 from jobradar.application.job_detail import Job
 from jobradar.application.search_profiles import find_default_profile, find_profile
 from jobradar.domain import prefilter
@@ -18,11 +21,11 @@ from jobradar.domain.entities import Status
 
 @dataclass(frozen=True)
 class JobPage:
-    """One page of the postings a profile shows.
+    """One page of a list of postings.
 
     Attributes:
         jobs: The postings of this page.
-        total: How many postings the profile shows, over every page.
+        total: How many postings the list has, over every page.
     """
 
     jobs: list[Job]
@@ -72,9 +75,30 @@ def list_jobs(
         for candidate in candidates
         if prefilter.matches(candidate.stored, profile, now, ignore=ignore)
     ]
-    shown = matched[(page - 1) * size : page * size]
+    return _page_of(session, matched, page, size)
+
+
+def list_handpicked(
+    session: Session, *, status: Status | None, page: int, size: int
+) -> JobPage:
+    """The postings the user sent from LinkedIn, the last one sent first.
+
+    No profile filters them: the user chose each one.
+
+    Args:
+        status: Only postings with this status; None means any but the dismissed.
+        page: From 1. A page past the end is empty.
+    """
+    sent = postings_of(session, linkedin.SLUG, status=status)
+    return _page_of(session, sent, page, size)
+
+
+def _page_of(
+    session: Session, postings: list[JobPostingRow], page: int, size: int
+) -> JobPage:
+    shown = postings[(page - 1) * size : page * size]
     sightings = sightings_by_posting(session, [posting.id for posting in shown])
     return JobPage(
         jobs=[Job(posting, sightings.get(posting.id, [])) for posting in shown],
-        total=len(matched),
+        total=len(postings),
     )

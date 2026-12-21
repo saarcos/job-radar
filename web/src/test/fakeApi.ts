@@ -330,6 +330,8 @@ export const noFacts = (): Facts => ({
   certifications: [],
 })
 
+const isHandpicked = (job: JobDetail) => job.sources.includes('linkedin')
+
 /** How the API says that a field is wrong. */
 export function refusal(...problems: { loc: (string | number)[]; type: string; msg: string }[]) {
   return { status: 422, body: { detail: problems } }
@@ -445,6 +447,10 @@ export class FakeApi {
       return this.save(method, url, init, (body: ApplicationIn) =>
         this.apply(Number(appliedTo), body),
       )
+    }
+    const sent = /^\/api\/jobs\/(\d+)\/linkedin$/.exec(url.pathname)?.[1]
+    if (sent && method === 'DELETE') {
+      return this.save(method, url, init, () => this.removeHandpicked(Number(sent)))
     }
     const applicationId = /^\/api\/applications\/(\d+)$/.exec(url.pathname)?.[1]
     if (applicationId) {
@@ -634,17 +640,34 @@ export class FakeApi {
   }
 
   private list(params: URLSearchParams): Answer {
+    if (params.get('handpicked') === 'true') return this.listOf(params, isHandpicked)
     const id = Number(params.get('profile_id') ?? this.profiles.find((p) => p.is_default)?.id)
     if (!this.profiles.some((p) => p.id === id)) {
       return { status: 404, body: { detail: `search profile ${id} not found` } }
     }
+    return this.listOf(params, (job) => this.shownBy[id]?.includes(job.id) ?? true)
+  }
+
+  private listOf(params: URLSearchParams, belongs: (job: JobDetail) => boolean): Answer {
     const status = params.get('status') as JobStatus | null
     const items = this.jobs
-      .filter((job) => this.shownBy[id]?.includes(job.id) ?? true)
-      .filter((job) => job.application === null)
+      .filter(belongs)
+      .filter((job) => job.is_open && job.application === null)
       .filter((job) => (status ? job.status === status : job.status !== 'dismissed'))
     const page: JobPage = { items, total: this.total ?? items.length, page: 1, size: 2000 }
     return { body: page }
+  }
+
+  private removeHandpicked(id: number): Answer {
+    if (!this.jobs.some((job) => job.id === id && isHandpicked(job))) {
+      return { status: 404, body: { detail: `posting ${id} was not sent from LinkedIn` } }
+    }
+    this.jobs = this.jobs.map((job) => {
+      if (job.id !== id) return job
+      const sources = job.sources.filter((source) => source !== 'linkedin')
+      return { ...job, sources, is_open: sources.length > 0 }
+    })
+    return { status: 204, body: null }
   }
 
   private apply(jobId: number, body: ApplicationIn): Answer {

@@ -16,6 +16,7 @@ export const APPLICATION_STATUSES: Record<ApplicationStatus, string> = {
 const SOURCES: Record<string, string> = {
   getonboard: 'Get on Board',
   weworkremotely: 'We Work Remotely',
+  linkedin: 'LinkedIn',
 }
 
 /** A source's own value as words: 'semi_senior' is 'semi senior'. */

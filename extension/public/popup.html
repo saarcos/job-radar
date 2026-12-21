@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Job Radar</title>
+    <style>
+      /* The colors of the relay, in web/src/index.css. */
+      body {
+        width: 340px;
+        margin: 0;
+        background: #151811;
+        color: #c9cab0;
+        font: 13px/1.45 Consolas, monospace;
+      }
+      main {
+        padding: 14px 16px 16px;
+      }
+      h1,
+      p {
+        margin: 0 0 8px;
+        overflow-wrap: anywhere;
+      }
+      h1 {
+        color: #dfe0c6;
+        font-size: 17px;
+        line-height: 1.2;
+      }
+      .excerpt {
+        padding-top: 8px;
+        border-top: 2px solid #4d5446;
+        color: #a7a991;
+      }
+      [role='alert'] {
+        color: #e0a3b1;
+      }
+      main > :last-child {
+        margin-bottom: 0;
+      }
+      button {
+        width: 100%;
+        padding: 9px;
+        border: 0;
+        background: #dfe0c6;
+        color: #1b1d17;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:disabled {
+        background: #6b7365;
+        cursor: default;
+      }
+      a {
+        color: #dfe0c6;
+      }
+      :focus-visible {
+        outline: 2px solid #dfe0c6;
+        outline-offset: 2px;
+      }
+    </style>
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main></main>
+  </body>
+</html>
