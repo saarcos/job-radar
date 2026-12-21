@@ -1,0 +1,50 @@
+# A throwaway Job Radar, next to the one you use and apart from it: its own
+# project, port and database, which lives in memory.
+#
+#   docker compose -f testbed/compose.yml up -d --build --wait
+#   docker compose -f testbed/compose.yml down
+name: jobradar-testbed
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: jobradar
+      POSTGRES_PASSWORD: testbed
+      POSTGRES_DB: jobradar_testbed_test
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, as in docker-compose.yml.
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "jobradar", "-d", "jobradar_testbed_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+      start_interval: 1s
+
+  api:
+    # The same image people run, with the fakes mounted: they are not in it.
+    build: ..
+    entrypoint: ["sh", "-c", "alembic upgrade head && exec uvicorn testbed.app:testbed --host 0.0.0.0 --port 8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://jobradar:testbed@db:5432/jobradar_testbed_test
+      # Not a key: without one, the screen does not offer to adapt a resume.
+      # No request leaves with it, because the model is a fake.
+      LLM_MODEL: anthropic:testbed
+      ANTHROPIC_API_KEY: testbed
+      MODEL_SECONDS: ${MODEL_SECONDS:-3}
+    volumes:
+      - .:/app/testbed:ro
+      - ../tests/fakes.py:/app/tests/fakes.py:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8100:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+      start_interval: 1s
