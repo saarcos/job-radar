@@ -1,6 +1,6 @@
 import { useModel } from '../../api/queries'
-import { KEY, NOTICE, OUTLINED, PROBLEM, SHEET } from './sheet'
-import { StepTitle } from './StepTitle'
+import { KEY, NOTICE, OUTLINED, PROBLEM, SHEET } from '../../components/office/paper'
+import { StepTitle } from '../../components/office/StepTitle'
 
 type Props = {
   title: string

@@ -1,4 +1,4 @@
-/** What the welcome puts on a desk of the office: pale paper, dark ink. */
+/** A sheet on a desk of the office: pale paper, dark ink. */
 export const SHEET =
   'paper relative bg-sheet px-6 pt-[22px] pb-6 shadow-[0_3px_0_#9c9d87] [&_code]:[font-family:inherit] [&_code]:font-bold'
 

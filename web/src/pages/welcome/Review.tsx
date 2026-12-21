@@ -11,6 +11,8 @@ import { SkillsFields } from '../../components/facts/SkillsFields'
 import { explain, useLeaving } from '../../components/form/DraftForm'
 import { Doubts, Problems, Within } from '../../components/form/Field'
 import { AddButton, MoveButtons, RemoveButton, RowItem, useRows } from '../../components/form/Rows'
+import { OUTLINED, PROBLEM, SHEET } from '../../components/office/paper'
+import { StepTitle } from '../../components/office/StepTitle'
 import { Press } from '../../components/Press'
 import { Stamp } from '../../components/Stamp'
 import type { Row } from '../../facts'
@@ -20,8 +22,6 @@ import { ADVICE, LEAVING, REVIEW } from './lines'
 import { Office } from './Office'
 import styles from './Office.module.css'
 import { PAUSES } from './pauses'
-import { OUTLINED, PROBLEM, SHEET } from './sheet'
-import { StepTitle } from './StepTitle'
 
 const STEPS: { part: keyof ResumeDraft; title: string; about: string }[] = [
   { part: 'profile', title: 'Profile', about: 'Who you are: the top of your resume.' },

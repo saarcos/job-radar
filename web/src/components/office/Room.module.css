@@ -1,0 +1,49 @@
+/* What every room of the office has: its size, the scene behind the sheets and
+   the counter. By day it is the welcome; by night, the resume. */
+
+/* In a tall window, the whole scene goes down towards the middle: --b is how
+   much. A sheet that needs the room takes it back. */
+.room {
+  --b: 0px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+@media (min-width: 1367px) {
+  .room {
+    --b: clamp(0px, (100dvh - 740px) / 2, 360px);
+  }
+}
+
+/* As wide as anything gets, for the scene and for what is over it. */
+.frame {
+  box-sizing: border-box;
+  position: relative;
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.scene {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  image-rendering: pixelated;
+}
+.stage {
+  top: var(--b);
+  height: 100%;
+}
+.counter {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  top: calc(502px + var(--b));
+  height: 72px;
+  background: url('../../assets/relay/counter.webp') center top repeat-x;
+}

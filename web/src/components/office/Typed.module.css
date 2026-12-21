@@ -1,0 +1,33 @@
+/* Word by word: each one waits its turn, hidden, and then stays. */
+.word {
+  animation: appear 0.01s backwards;
+}
+.cursor {
+  display: inline-block;
+  width: 9px;
+  height: 15px;
+  margin-left: 1px;
+  vertical-align: -1px;
+  background: #cfe8c6;
+  animation:
+    appear 0.01s backwards,
+    blink 1.1s steps(1) infinite;
+}
+@keyframes appear {
+  0%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word,
+  .cursor {
+    animation: none;
+  }
+}
