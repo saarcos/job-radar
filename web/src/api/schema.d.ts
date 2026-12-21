@@ -1445,7 +1445,9 @@ export interface components {
          * @description A link printed next to the contact details.
          *
          *     Attributes:
-         *         label: What is printed ('GitHub').
+         *         label: What it is called ('GitHub'), or its site ('github.com') if
+         *             the user typed only the address. It is not printed: the address
+         *             is, without its scheme.
          *         url: Where it goes.
          */
         Link: {

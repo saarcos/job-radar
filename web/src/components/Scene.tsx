@@ -1,5 +1,6 @@
 import type { Reply } from '../evaluator'
 import type { Marks } from '../marks'
+import { useWorks } from '../works'
 import { Assistant } from './Assistant'
 import { COLUMNS } from './Columns'
 import duct from './Duct.module.css'
@@ -18,6 +19,8 @@ type Props = {
  * for the user, and the duct that will soon join them without the user.
  */
 export function Scene({ posting, statusOf, reply }: Props) {
+  // It can be read, but it is not announced: it would never stop.
+  const installed = useWorks()
   return (
     <div className={styles.scene}>
       <div aria-hidden="true" className={styles.counter} />
@@ -27,14 +30,16 @@ export function Scene({ posting, statusOf, reply }: Props) {
           className="mt-2 max-w-[304px] self-start justify-self-start border-2 border-line bg-scope px-3.5 pt-2 pb-2.5"
         >
           <h2 className="text-[23px]">Notice of works</h2>
-          <p className="mt-1">The duct is 82% installed. After that, you need not come in.</p>
+          <p className="mt-1">
+            {`The duct is ${installed}% installed. After that, you need not come in.`}
+          </p>
         </section>
         <Evaluator reply={reply} posting={posting} />
         <section aria-label="Your drafting assistant" className={styles.assistant}>
           <div className={styles.duct}>
             <span aria-hidden="true" className={`${duct.pipe} ${styles.pipe}`} />
             <span className={styles.missing}>
-              <span>18% to go</span>
+              <span>{`${100 - installed}% to go`}</span>
             </span>
             <span aria-hidden="true" className={`${duct.pipe} ${styles.pipe}`} />
             <span aria-hidden="true" className={duct.elbow} />

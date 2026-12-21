@@ -42,7 +42,7 @@ const marked = ({ titles, roles }: WordSuggestions) => [
   ...roles.filter((role) => role.marked).flatMap((role) => role.words),
 ]
 
-/** The office as the search sees it: the resume is stored, and the duct is laid. */
+/** The office as the search sees it: the resume is stored, and only its length of duct is left. */
 type SearchOfficeProps = {
   says: string
   /** Whether the search is stored too. */
@@ -61,7 +61,7 @@ function SearchOffice({ says, done = false, leaving, children }: SearchOfficePro
         says: done ? 'Resume saved. Search saved.' : 'Resume saved. One search to go.',
         id: bar,
       }}
-      laid={{ count: 6, fresh: false }}
+      laid={{ count: done ? 7 : 6, fresh: done }}
       exit={done ? undefined : 'Your resume stays saved. You will see every posting.'}
       leaving={leaving}
     >

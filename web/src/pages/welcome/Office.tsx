@@ -22,7 +22,7 @@ type Props = {
   exit?: string
   /** Where the user is, on a bar above the sheets, which then start below it. */
   bar?: { says: string; id: string }
-  /** How many lengths of duct are laid, of 6, and whether the last one was just laid. */
+  /** How many lengths of duct are laid, of 7, and whether the last one was just laid. */
   laid?: { count: number; fresh: boolean }
   /** What leaving would lose, while it is asked. */
   leaving?: Leaving | null
@@ -139,30 +139,34 @@ function Terminal({ says, alarm, alarmId }: Pick<Props, 'says' | 'alarm' | 'alar
   )
 }
 
+// One for each step of the resume, and the last one for the search.
+const LENGTHS = [0, 1, 2, 3, 4, 5, 6]
+
 /**
  * The duct, from the terminal towards the evaluator: a length for each step
- * done, and the 18% that Postings says is missing.
+ * done. The last one says how much that is.
  */
 function Duct({ count, fresh }: { count: number; fresh: boolean }) {
-  const lengths = [0, 1, 2, 3, 4, 5]
   return (
     <>
       <div aria-hidden="true" className={`${duct.drop} ${styles.down}`} />
       <div aria-hidden="true" className={styles.strip}>
         <span className={`${duct.elbow} ${styles.turned}`} />
-        {lengths.map((at) =>
-          at < count ? (
-            <span
-              key={at}
-              className={`${duct.pipe} ${styles.length} ${fresh && at === count - 1 ? styles.fresh : ''}`}
-            />
+        {LENGTHS.map((at) => {
+          const look =
+            at < count
+              ? `${duct.pipe} ${styles.length} ${fresh && at === count - 1 ? styles.fresh : ''}`
+              : `${styles.hole} ${at === count ? styles.next : ''}`
+          return at < LENGTHS.length - 1 ? (
+            <span key={at} className={look} />
           ) : (
-            <span key={at} className={`${styles.hole} ${at === count ? styles.next : ''}`} />
-          ),
-        )}
-        <span className={styles.missing}>
-          <span>18% to go</span>
-        </span>
+            <span key={at} className={`${look} ${styles.last}`}>
+              <span data-testid="duct-done">
+                {`${Math.round((count / LENGTHS.length) * 100)}% done`}
+              </span>
+            </span>
+          )
+        })}
         <span className={`${duct.pipe} ${styles.end}`} />
       </div>
     </>

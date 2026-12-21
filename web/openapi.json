@@ -3612,7 +3612,7 @@
           "url"
         ],
         "title": "Link",
-        "description": "A link printed next to the contact details.\n\nAttributes:\n    label: What is printed ('GitHub').\n    url: Where it goes."
+        "description": "A link printed next to the contact details.\n\nAttributes:\n    label: What it is called ('GitHub'), or its site ('github.com') if\n        the user typed only the address. It is not printed: the address\n        is, without its scheme.\n    url: Where it goes."
       },
       "LinkIn": {
         "properties": {

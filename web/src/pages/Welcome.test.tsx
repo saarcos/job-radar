@@ -59,6 +59,8 @@ const says = () => within(terminal()).getByRole('status').textContent
 const evaluator = () =>
   within(screen.getByRole('region', { name: 'Evaluator' })).getByTestId('evaluator-line')
     .textContent
+/** How much of the welcome is done, on the last length of its duct. */
+const duct = () => screen.getByTestId('duct-done').textContent
 
 /** What is pressed at the foot of each step of the review. */
 const press = () => button(/^(Next|Save my resume|Saving)$/)
@@ -825,6 +827,24 @@ describe('the review, in the office', () => {
 })
 
 describe('the steps', () => {
+  test('lay the duct, which says how much is done', async () => {
+    pauses.saved = 60_000
+    const { user, next } = review()
+
+    for (const done of ['0% done', '14% done', '29% done', '43% done', '57% done']) {
+      expect(duct()).toBe(done)
+      await next()
+    }
+    expect(duct()).toBe('71% done')
+    await user.click(button('Back'))
+    expect(duct()).toBe('57% done')
+    await next()
+    await user.click(button('Save my resume'))
+
+    // The search is what is left.
+    await waitFor(() => expect(duct()).toBe('86% done'))
+  })
+
   test('keep what was written when going back', async () => {
     const { user, next } = review()
 
@@ -1111,6 +1131,7 @@ describe('what they are looking for', () => {
 
     expect(screen.getByText('Resume saved. One search to go.')).toBeDefined()
     expect(evaluator()).toBe('File evaluated in 0.4 seconds.')
+    expect(duct()).toBe('86% done')
     expect(
       screen.getByRole('link', {
         name: 'Skip for now',
@@ -1166,6 +1187,7 @@ describe('what they are looking for', () => {
     expect(document.activeElement).toBe(title)
     expect(screen.getByText('Job Radar opens with My search: 1 of 2 postings match.')).toBeDefined()
     expect(screen.getByText('Resume saved. Search saved.')).toBeDefined()
+    expect(duct()).toBe('100% done')
     expect(says()).toBe("File opened. Go. I'll be here, as usual.")
     expect(evaluator()).toBe('Result: rejected.')
     expect(screen.queryByRole('link', { name: 'Skip for now' })).toBeNull()
