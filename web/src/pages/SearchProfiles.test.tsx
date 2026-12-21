@@ -133,7 +133,8 @@ describe('a new profile', () => {
     expect(api.saves).toEqual([{ request: 'POST /api/search-profiles', body }])
     await waitFor(() => expect(currentAddress()).toBe('/searches/3?profile=3'))
     expect(await screen.findByText('Saved')).toBeDefined()
-    expect(chosen()).toBe('Frontend')
+    // The router moves in a transition: "Saved" can be on screen before the filters change.
+    await waitFor(() => expect(chosen()).toBe('Frontend'))
     await waitFor(() => expect(titles()).toEqual(['One', 'Two']))
 
     await user.type(await field('Name'), '!')
