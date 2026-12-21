@@ -20,7 +20,7 @@ export function Header({ page, children }: Props) {
     <header className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-scope px-5 py-3 text-white relay:h-12 relay:shrink-0 relay:flex-nowrap relay:gap-6 relay:border-b-2 relay:border-line relay:px-4 relay:py-0 relay:text-ink">
       <h1 className="flex items-center gap-2.5 text-lg font-semibold relay:shrink-0 relay:text-[26px] relay:leading-none relay:font-extrabold">
         <Radar />
-        <Pawn />
+        <Hook />
         Job Radar
       </h1>
       <nav aria-label="Main" className="flex gap-4 relay:gap-1 relay:self-stretch">
@@ -41,15 +41,17 @@ export function Header({ page, children }: Props) {
   )
 }
 
-/** The logo of the relay: what the user is in it. */
-const Pawn = () => (
-  <svg
-    viewBox="0 0 12 16"
-    aria-hidden="true"
-    fill="currentColor"
-    shapeRendering="crispEdges"
-    className="hidden h-6 w-[18px] relay:block"
-  >
-    <path d="M4 0h4v1h-4zM3 1h6v1h-6zM3 2h6v1h-6zM3 3h6v1h-6zM4 4h4v1h-4zM3 5h6v1h-6zM4 6h4v1h-4zM4 7h4v1h-4zM4 8h4v1h-4zM4 9h4v1h-4zM3 10h6v1h-6zM2 11h8v1h-8zM2 12h8v1h-8zM1 13h10v1h-10zM0 14h12v1h-12zM0 15h12v1h-12z" />
+/**
+ * The logo of the relay, that of public/favicon.svg without its ground: a J that
+ * is a fishhook, hanging on its line. The posting is the bait.
+ */
+const Hook = () => (
+  // One unit of the favicon is one pixel here.
+  <svg viewBox="6 0 20 28" aria-hidden="true" className="hidden h-7 w-5 relay:block">
+    <path d="M22 0h2v6h-2z" className="fill-metal" />
+    <path
+      d="M20 6h6v12a10 10 0 0 1-20 0v-8l6 6v2a4 4 0 0 0 8 0zM12 16l3 4h-3z"
+      fill="currentColor"
+    />
   </svg>
 )

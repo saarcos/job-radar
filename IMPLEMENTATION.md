@@ -383,7 +383,6 @@ job-radar/
 │   ├── unit/<paquete>/test_*.py  # espeja src/; sin red ni base de datos
 │   └── integration/test_*.py     # contra el Postgres de compose y el de CI
 ├── extension/                    # la extensión de Chrome (B26): TS compilado con tsc, sin bundler
-│   ├── icon.svg                  # el anzuelo; public/icons/ tiene sus PNG
 │   ├── public/                   # manifest.json, popup.html e iconos, que se copian a dist/ como están
 │   ├── src/read.ts               # readPosting(): la oferta abierta, leída dentro de la página
 │   ├── src/popup.ts              # muestra lo leído y lo manda a la API
@@ -1445,7 +1444,7 @@ Lo que se decidió al implementarlo:
 - **No mira las clases, que LinkedIn genera en cada versión.** Se apoya en los ids que terminan en el de la oferta, el enlace a la empresa, `data-testid="expandable-text-box"` y el orden: empresa, título, ubicación, descripción. El título no se puede buscar por su enlace: lo tiene junto a una búsqueda, y no en la página propia de la oferta.
 - **Si ninguna parte de la página lleva el id de la dirección, no se lee:** al cambiar de oferta la dirección cambia antes que la página, y se mandaría la anterior con el id de la nueva.
 - **La modalidad sale de una lista de palabras en inglés y español**; otra queda en null. La descripción viaja sin atributos: ni clases ni direcciones de LinkedIn.
-- **El icono es el anzuelo del autor**, una J que cuelga de su sedal: la oferta es la carnada. Chrome no acepta SVG como icono de una extensión, así que `icon.svg` se exportó a PNG de 16, 32, 48 y 128 px, en `public/icons/`. Si cambia el SVG, hay que volver a exportarlos; un test comprueba que existe cada archivo que nombra el manifest.
+- **El icono es el anzuelo del autor**, una J que cuelga de su sedal: la oferta es la carnada. Es también el favicon de la app (`web/public/favicon.svg`), y reemplaza al peón en el header del relay. Chrome no acepta SVG como icono de una extensión, así que ese SVG se exportó a PNG de 16, 32, 48 y 128 px, en `extension/public/icons/`. Si cambia, hay que volver a exportarlos; un test comprueba que existe cada archivo que nombra el manifest.
 
 *Listo:* abrir una oferta en LinkedIn, pulsar el icono y tenerla en "Sent from LinkedIn" con su descripción. Probado el 21-dic con la extensión compilada, en un Chromium aparte y sin red, sobre una copia de la base de desarrollo: una página que no es una oferta, las dos vistas, mandarla dos veces, abrirla en Job Radar y la API apagada. El lector se probó también con las dos páginas reales, guardadas por el autor con la interfaz en español. En inglés no se vio ninguna.
 
