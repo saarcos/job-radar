@@ -1,9 +1,13 @@
-import type { Content, Facts, Issue, ResumeVersion } from './api/client'
+import type { Content, Facts, Issue, Language, ResumeVersion } from './api/client'
 
 /** What the screen says of each field of a resume besides its text. */
 export type Review = {
-  /** What the validator found, by field. */
+  /** What the validator found in what is stored, by field. */
   issues: Map<string, Issue[]>
+  /** The language of the facts, and so of the originals. */
+  language: Language | undefined
+  /** Whether the user edited it by hand: what is in it may be theirs, and not the model's. */
+  edited: boolean
   /** Since the version before; null if there is none to compare with. */
   changes: Changes | null
 }
@@ -101,36 +105,47 @@ export function fieldsShown(facts: Facts, content: Content): Set<string> {
   ])
 }
 
-/** The issues by the field they are about, and apart those of fields not shown. */
-export function placeIssues(
-  issues: Issue[],
-  shown: Set<string>,
-): { at: Map<string, Issue[]>; elsewhere: Issue[] } {
+/** The issues by the field they are about, without those of fields not shown. */
+export function issuesAt(issues: Issue[], shown: Set<string>): Map<string, Issue[]> {
   const at = new Map<string, Issue[]>()
-  const elsewhere: Issue[] = []
   for (const issue of issues) {
     if (shown.has(issue.field)) at.set(issue.field, [...(at.get(issue.field) ?? []), issue])
-    else elsewhere.push(issue)
   }
-  return { at, elsewhere }
+  return at
 }
 
+/** Which bullets a resume has, and in what order: stored, or as it is being edited. */
+export type Chosen = Record<
+  'experiences' | 'projects',
+  { id: number; bullets: { source_id: string }[] }[]
+>
+
 /** Where an issue is, in words: its field is 'headline', 'exp:12', 'skill:7'... */
-export function place(field: string): string {
+export function place(field: string, facts: Facts, chosen: Chosen): string {
   const [kind, ...rest] = field.split(':')
   const what = rest.join(':')
+  const jobs = facts.experiences.map((job) => ({ ...job, name: job.company }))
   switch (kind) {
     case 'headline':
       return 'Headline'
     case 'summary':
       return 'Summary'
     case 'exp':
-    case 'proj':
-      return `Bullet ${field}`
+    case 'proj': {
+      const [owners, entries] =
+        kind === 'exp' ? [jobs, chosen.experiences] : [facts.projects, chosen.projects]
+      const owner = owners.find(({ bullets }) =>
+        bullets.some(({ id }) => sourceId(kind, id) === field),
+      )
+      if (!owner) return `Bullet with id ${what}`
+      const bullets = entries.find(({ id }) => id === owner.id)?.bullets ?? []
+      const at = bullets.findIndex(({ source_id }) => source_id === field)
+      return `${at < 0 ? 'Bullet left out' : `Bullet ${at + 1}`}, ${owner.name}`
+    }
     case 'experience':
-      return `Job ${what}`
+      return jobs.find(({ id }) => String(id) === what)?.name ?? `Job ${what}`
     case 'project':
-      return `Project ${what}`
+      return facts.projects.find(({ id }) => String(id) === what)?.name ?? `Project ${what}`
     case 'skill':
       return `Skill ${what}`
     case 'translation':

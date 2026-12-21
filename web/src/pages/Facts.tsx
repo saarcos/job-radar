@@ -28,7 +28,7 @@ export function Facts() {
   }, [nothingOpen])
 
   return (
-    <NightOffice columns="grid-cols-[392px_minmax(0,1fr)]">
+    <NightOffice page="Resume" columns="grid-cols-[392px_minmax(0,1fr)]">
       {facts ? (
         <>
           <div className={`${COLUMN} pt-5 pb-6`}>

@@ -75,7 +75,8 @@ export function Rows<T>({
                 (values, caret) => list.replace(index, values, caret),
               )}
             </div>
-            <div className={`flex gap-2 ${labelled ? 'office:mt-[1lh]' : ''}`}>
+            {/* In a form that is only read there is nothing to do with it, nor room to keep. */}
+            <div className={`flex gap-2 in-[fieldset:disabled]:hidden ${labelled ? 'office:mt-[1lh]' : ''}`}>
               <MoveButtons
                 name={`${item} ${index + 1}`}
                 index={index}

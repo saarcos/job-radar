@@ -65,7 +65,7 @@ export function Office({
             {laid && <Duct {...laid} />}
             <Terminal says={says} alarm={alarm} alarmId={alarmId} />
             <div className={styles.evaluator}>
-              <EvaluatorWindow small says={evaluator} />
+              <EvaluatorWindow size="small" says={evaluator} />
             </div>
             {telegram && <Telegram />}
           </div>

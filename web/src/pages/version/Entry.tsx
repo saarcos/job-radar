@@ -2,15 +2,16 @@ import { useId } from 'react'
 
 import { TextArea } from '../../components/form/Field'
 import { Rows } from '../../components/form/Rows'
-import { type Row, toRow } from '../../facts'
+import { OUTLINED } from '../../components/office/paper'
+import { toRow } from '../../facts'
 import { type Kind, type Review, sourceId } from '../../resume'
-import { below, Notes, notesOf } from './Notes'
-
-/** A bullet of the resume being edited. */
-export type BulletRow = Row<{ source_id: string; text: string }>
+import type { BulletRow } from './draft'
+import { below, Change, Doubts, Marked } from './Notes'
 
 type Props = {
   title: string
+  /** What the user did there, for a job. */
+  role?: string
   kind: Kind
   /** Where its bullets are in what is sent, such as 'experiences.0': errors are found by it. */
   name: string
@@ -29,51 +30,103 @@ type Props = {
  * left out. A bullet removed is left out, and Add puts it back at the end
  * with the user's own text.
  */
-export function Entry({ title, kind, name, bullets, rows, onChange, review, about }: Props) {
-  const heading = useId()
+export function Entry({ title, role, kind, name, bullets, rows, onChange, review, about }: Props) {
+  const id = useId()
   const originals = new Map(bullets.map(({ id, text }) => [sourceId(kind, id), text]))
   const chosen = new Set(rows.map(({ source_id }) => source_id))
   const left = bullets.filter(({ id }) => !chosen.has(sourceId(kind, id)))
 
   return (
-    <section aria-labelledby={heading} className="space-y-3">
-      <h4 id={heading} className="font-semibold">
-        {title}
-      </h4>
+    <section
+      aria-labelledby={role ? `${id}-title ${id}-role` : `${id}-title`}
+      className="mt-5 border-t border-[#6d7060] pt-3.5"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5">
+        <h4 id={`${id}-title`} className="text-[17px] font-bold">
+          {title}
+        </h4>
+        {role && <p id={`${id}-role`}>{role}</p>}
+      </div>
       {about}
-      <Rows item="bullet" rows={rows} onChange={onChange}>
-        {(row, index, change) => (
-          <TextArea
-            label={`Bullet ${index + 1}`}
-            name={`${name}.bullets.${index}.text`}
-            value={row.text}
-            onChange={(text) => change({ text })}
-            hint={below(originals.get(row.source_id), notesOf(row.source_id, review))}
-          />
-        )}
-      </Rows>
+      {bullets.length === 0 && (
+        <p className="mt-1.5 text-[13px] text-[#3c3f34]">
+          Your file has no bullets for this {kind === 'exp' ? 'job' : 'project'}, so the resume
+          prints none.
+        </p>
+      )}
+      {rows.length > 0 && (
+        <div className="mt-4">
+          <Rows item="bullet" rows={rows} onChange={onChange} labelled>
+            {(row, index, change) => (
+              <Marked field={row.source_id} review={review}>
+                <TextArea
+                  label={`Bullet ${index + 1}`}
+                  name={`${name}.bullets.${index}.text`}
+                  value={row.text}
+                  onChange={(text) => change({ text })}
+                  grows={2}
+                  hint={below({
+                    original: originals.get(row.source_id),
+                    field: row.source_id,
+                    where: `Line ${index + 1}`,
+                    review,
+                  })}
+                />
+              </Marked>
+            )}
+          </Rows>
+        </div>
+      )}
       {left.length > 0 && (
-        <div>
-          <p className="text-sm font-medium">Left out</p>
-          <ul aria-label="Left out" className="mt-1 space-y-2 text-muted">
+        <div className="mt-[18px] border-2 border-dashed border-[#6d7060] px-3.5 pt-[11px] pb-[13px]">
+          <p className="font-bold">Left out</p>
+          <ul aria-label="Left out">
             {left.map(({ id, text }) => (
-              <li key={id} className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <p>{text}</p>
-                  <Notes notes={notesOf(sourceId(kind, id), review, true)} />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onChange([...rows, toRow({ source_id: sourceId(kind, id), text })])}
-                  className="rounded border border-muted/50 px-3 py-1 text-sm font-medium text-ink hover:bg-pane"
-                >
-                  Add
-                </button>
-              </li>
+              <LeftOut
+                key={id}
+                field={sourceId(kind, id)}
+                text={text}
+                review={review}
+                onAdd={() => onChange([...rows, toRow({ source_id: sourceId(kind, id), text })])}
+              />
             ))}
           </ul>
         </div>
       )}
     </section>
+  )
+}
+
+type LeftOutProps = {
+  /** The bullet, as the validator names it. */
+  field: string
+  text: string
+  review: Review
+  onAdd: () => void
+}
+
+/** A bullet of the facts that the resume does not print. */
+function LeftOut({ field, text, review: { issues, changes, language }, onAdd }: LeftOutProps) {
+  // Only what is about its place: the rest was about what the resume said, and
+  // this is what the user wrote.
+  const misplaced = (issues.get(field) ?? []).filter(({ code }) => code === 'misplaced_bullet')
+  return (
+    <li className="mt-2 flex items-center gap-4">
+      <div className="min-w-0 flex-1">
+        <Marked field={field}>
+          <p lang={language}>{text}</p>
+          {misplaced.length > 0 && <Doubts field={field} warnings={misplaced} />}
+          {changes?.dropped.has(field) && <Change>In the previous version</Change>}
+        </Marked>
+      </div>
+      <button
+        type="button"
+        aria-label={`Add: ${text}`}
+        onClick={onAdd}
+        className={`${OUTLINED} min-h-[34px] px-3 pb-px`}
+      >
+        Add
+      </button>
+    </li>
   )
 }

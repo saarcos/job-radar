@@ -5,7 +5,7 @@ import { DraftForm } from './DraftForm'
 
 export type PaneFormProps<Stored, Draft, Body, Saved extends Stored> = Omit<
   ComponentProps<typeof DraftForm<Stored, Draft, Body, Saved>>,
-  'className' | 'locked'
+  'className'
 > & {
   title: string
   /** Where the list is: on a narrow window, the form takes its place. */

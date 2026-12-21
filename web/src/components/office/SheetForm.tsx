@@ -2,12 +2,12 @@ import type { ComponentProps } from 'react'
 import { useLocation } from 'react-router'
 
 import { ApiError } from '../../api/client'
-import { type DraftForm, explain, useDraft, useLeaving } from '../form/DraftForm'
+import { type DraftForm, useDraft, useLeaving } from '../form/DraftForm'
 import { Problems } from '../form/Field'
-import { Press } from '../Press'
 import { LeaveSheet } from './LeaveSheet'
 import { COLUMN } from './NightOffice'
-import { PROBLEM, SHEET } from './paper'
+import { SHEET } from './paper'
+import { SaveFoot } from './SaveFoot'
 import { StepTitle } from './StepTitle'
 import { TerminalStrip } from './TerminalStrip'
 
@@ -16,7 +16,7 @@ export const TO_TITLE = { toTitle: true }
 
 type Props<Stored, Draft, Body, Saved extends Stored> = Omit<
   ComponentProps<typeof DraftForm<Stored, Draft, Body, Saved>>,
-  'className' | 'locked'
+  'className'
 > & {
   title: string
   /** What the terminal advises about it. */
@@ -33,7 +33,7 @@ export function SheetForm<Stored, Draft, Body, Saved extends Stored>({
 }: Props<Stored, Draft, Body, Saved>) {
   const { state } = useLocation()
   const { draft, change, submit, unsaved } = useDraft(drafting)
-  const { isPending, isSuccess, error } = drafting.saving
+  const { error } = drafting.saving
   const leaving = useLeaving(unsaved)
 
   return (
@@ -47,19 +47,7 @@ export function SheetForm<Stored, Draft, Body, Saved extends Stored>({
               <div className="mt-[18px] space-y-4">{children(draft, change)}</div>
             </Problems>
             <div className="mt-6 flex flex-wrap items-end gap-x-[18px] border-t-2 border-sheet-ink pt-[18px]">
-              <Press type="submit" disabled={isPending} className="min-w-[124px]">
-                {isPending ? 'Saving' : 'Save'}
-              </Press>
-              {isSuccess && !unsaved && (
-                <p role="status" className="pb-[9px] font-bold">
-                  Saved
-                </p>
-              )}
-              {error && (
-                <p role="alert" className={`${PROBLEM} mt-0 min-w-0 flex-1 pb-[9px]`}>
-                  Not saved. {explain(error)}
-                </p>
-              )}
+              <SaveFoot saving={drafting.saving} unsaved={unsaved} />
               {actions?.(unsaved)}
             </div>
           </form>

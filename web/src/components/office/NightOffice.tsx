@@ -3,6 +3,8 @@ import styles from './NightOffice.module.css'
 import room from './Room.module.css'
 
 type Props = {
+  /** Where in the app it is. */
+  page: 'Postings' | 'Resume'
   /** The columns, as a grid. */
   columns: string
   /** What is on the desk: each column scrolls by itself. */
@@ -10,9 +12,9 @@ type Props = {
 }
 
 /** The office after hours, where the applicant works on their resume alone. */
-export const NightOffice = ({ columns, children }: Props) => (
+export const NightOffice = ({ page, columns, children }: Props) => (
   <div data-theme="relay" data-office className="flex h-dvh flex-col">
-    <Header page="Resume" />
+    <Header page={page} />
     <div className={room.room}>
       <div aria-hidden="true" className={room.scene}>
         <div className={`${room.counter} ${styles.dark}`} />

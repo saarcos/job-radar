@@ -4,7 +4,7 @@ import { Link, NavLink } from 'react-router'
 import { type Facts, messageOf, putOrder, type Section } from '../../api/client'
 import { useSaveFacts } from '../../api/queries'
 import { MoveButtons } from '../../components/form/Rows'
-import { KEY } from '../../components/office/paper'
+import { DownloadPdf } from '../../components/office/DownloadPdf'
 import { TO_TITLE } from '../../components/office/SheetForm'
 import { Stamp } from '../../components/Stamp'
 import { groupSkills, moved } from '../../facts'
@@ -99,24 +99,7 @@ function Download({ ready }: { ready: boolean }) {
   const why = useId()
   return (
     <div className="paper sticky top-0 z-2 flex items-center gap-3.5 border-b-2 border-sheet-ink bg-[#b4b59c] px-4 py-3">
-      {ready ? (
-        <a
-          href="/api/resume-versions/base.pdf"
-          download
-          className={`${KEY} min-h-10 shrink-0 px-[18px] pb-0.5 hover:bg-[#8d9685]`}
-        >
-          Download PDF
-        </a>
-      ) : (
-        <span
-          role="link"
-          aria-disabled="true"
-          aria-describedby={why}
-          className="inline-flex min-h-10 shrink-0 items-center border-2 border-dashed border-[#6d7060] px-[18px] pb-0.5 font-bold text-[#3f4237]"
-        >
-          Download PDF
-        </span>
-      )}
+      <DownloadPdf href={ready ? '/api/resume-versions/base.pdf' : null} about={why} />
       <p id={why} className="text-[13px] leading-[1.35]">
         {ready ? 'It prints what is saved.' : 'Nothing to print yet. It starts with your name.'}
       </p>
