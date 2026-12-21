@@ -18,7 +18,11 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import JobPostingRow, JobPostingSourceRow
+from jobradar.adapters.persistence.models import (
+    JobPostingRow,
+    JobPostingSourceRow,
+    SourceRow,
+)
 from jobradar.domain.entities import JobData, RawJob
 
 # The fields of JobData stored as they are, one column each.
@@ -44,13 +48,16 @@ _REFRESHED = (*_AS_IS, "eligible_regions", "eligible_countries")
 
 
 def upsert_postings(
-    session: Session, jobs: Sequence[JobData]
+    session: Session, jobs: Sequence[JobData], *, refresh: bool = True
 ) -> tuple[dict[str, int], int]:
     """Insert or refresh one posting per job, and reopen any that was closed.
 
     Args:
         jobs: Already merged: one per canonical key. Postgres refuses an
             INSERT that would update the same row twice.
+        refresh: Whether a posting stored before takes what its job says. A
+            sync has already chosen the best source; a posting sent by hand
+            has not been compared with what is stored, which stays.
 
     Returns:
         The id of each posting by canonical key, and how many were new.
@@ -60,7 +67,7 @@ def upsert_postings(
     rows = insert(JobPostingRow).values([_columns(job) for job in jobs])
     statement = rows.on_conflict_do_update(
         index_elements=[JobPostingRow.canonical_key],
-        set_={column: rows.excluded[column] for column in _REFRESHED}
+        set_={column: rows.excluded[column] for column in _REFRESHED if refresh}
         | {"last_seen_at": func.now(), "is_open": true(), "closed_at": None},
     ).returning(
         JobPostingRow.canonical_key,
@@ -129,6 +136,21 @@ def save_sightings(
             ],
             set_={column: rows.excluded[column] for column in refreshed}
             | {"last_seen_at": func.now()},
+        )
+    )
+
+
+def source_id_of(session: Session, slug: str) -> int:
+    """The id of a source the migrations seed."""
+    return session.scalars(select(SourceRow.id).where(SourceRow.slug == slug)).one()
+
+
+def sighted_posting(session: Session, source_id: int, external_id: str) -> int | None:
+    """The id of the posting a source lists with this id; None if it lists none."""
+    return session.scalar(
+        select(JobPostingSourceRow.job_posting_id).where(
+            JobPostingSourceRow.source_id == source_id,
+            JobPostingSourceRow.external_id == external_id,
         )
     )
 

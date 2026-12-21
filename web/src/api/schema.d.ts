@@ -67,6 +67,26 @@ export interface paths {
         patch: operations["mark_job_api_jobs__job_id__patch"];
         trace?: never;
     };
+    "/api/jobs/linkedin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send From Linkedin
+         * @description Store the posting you have open on LinkedIn, sent by the extension.
+         */
+        post: operations["send_from_linkedin_api_jobs_linkedin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -1158,6 +1178,16 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HandpickedOut
+         * @description Where a posting sent by hand is, and whether it was not stored before.
+         */
+        HandpickedOut: {
+            /** Id */
+            id: number;
+            /** New */
+            new: boolean;
+        };
         /** ImportedCertification */
         ImportedCertification: {
             /** Name */
@@ -1462,6 +1492,24 @@ export interface components {
             label: string;
             /** Url */
             url: string;
+        };
+        /**
+         * LinkedInPostingIn
+         * @description A posting as the browser extension reads it on LinkedIn.
+         */
+        LinkedInPostingIn: {
+            /** Job Id */
+            job_id: string;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /** Location */
+            location?: string | null;
+            /** Workplace Type */
+            workplace_type?: string | null;
+            /** Description Html */
+            description_html: string;
         };
         /**
          * Match
@@ -2265,6 +2313,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_from_linkedin_api_jobs_linkedin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInPostingIn"];
+            };
+        };
+        responses: {
+            /** @description It was stored already, from LinkedIn or another source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandpickedOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandpickedOut"];
                 };
             };
             /** @description Validation Error */

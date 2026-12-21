@@ -1,9 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response, status
 
 from jobradar.api.dependencies import DbSession
-from jobradar.api.schemas import JobDetailOut, JobPageOut, JobStatusIn
+from jobradar.api.schemas import (
+    HandpickedOut,
+    JobDetailOut,
+    JobPageOut,
+    JobStatusIn,
+    LinkedInPostingIn,
+)
+from jobradar.application.handpick import handpick_linkedin
 from jobradar.application.job_detail import get_job, set_status
 from jobradar.application.list_jobs import list_jobs
 from jobradar.domain.entities import Status
@@ -41,3 +48,24 @@ def read_job(session: DbSession, job_id: int) -> JobDetailOut:
 def mark_job(session: DbSession, job_id: int, body: JobStatusIn) -> JobDetailOut:
     """Mark a posting as seen or dismissed; `seen` undoes a dismissal."""
     return JobDetailOut.of(set_status(session, job_id, body.status))
+
+
+@router.post(
+    "/linkedin",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_200_OK: {
+            "model": HandpickedOut,
+            "description": "It was stored already, from LinkedIn or another source",
+        }
+    },
+)
+def send_from_linkedin(
+    session: DbSession, body: LinkedInPostingIn, response: Response
+) -> HandpickedOut:
+    """Store the posting you have open on LinkedIn, sent by the extension."""
+    posting = body.model_dump()
+    handpicked = handpick_linkedin(session, posting.pop("job_id"), posting)
+    if not handpicked.new:
+        response.status_code = status.HTTP_200_OK
+    return HandpickedOut.model_validate(handpicked)

@@ -29,13 +29,13 @@ No se rediscuten durante la implementación. Si algo no funciona, se anota y se 
 | 15 | Validador rechaza | Se muestra al usuario; reintento **manual** | El usuario firma el CV, no el sistema |
 | 16 | Dedupe entre idiomas | No se resuelve | Una oferta en ES y EN se ve dos veces. Aceptado |
 | 17 | Frontend | React + Vite + TypeScript | |
-| 18 | Scraping | No | Las tres fuentes elegidas tienen API o RSS |
+| 18 | Scraping | No. De LinkedIn entra solo la oferta que el usuario tiene abierta y manda a mano, de a una (B26) | Las fuentes que consulta un sync tienen API o RSS. A LinkedIn no se le pide nada: la extensión lee lo que el navegador ya cargó, y solo al abrir su popup |
 | 19 | Campos que solo publican algunas fuentes | Primer valor **no nulo** en orden de prioridad, no el del ganador del merge | `expires_at` lo da WWR, que pierde el merge contra Get on Board: con "gana todo el ganador" se perdería el dato |
 | 20 | Datos derivados | No se persisten como si fueran de la fuente | `posted_at` es el `pubDate` crudo, nunca `expires_at − 30`. Lo derivado se calcula al leer |
 
 ### No-goals
 
-Cron / scheduler · deploy en la nube · multiusuario · auth · scoring de ofertas con LLM · evals · auto-apply · LinkedIn / Indeed · notificaciones.
+Cron / scheduler · deploy en la nube · multiusuario · auth · scoring de ofertas con LLM · evals · auto-apply · LinkedIn / Indeed como fuentes de un sync (a mano, desde LinkedIn, sí: B26) · notificaciones.
 
 ---
 
@@ -118,10 +118,10 @@ El costo no es técnico: hay que **armar la lista** de 20-30 empresas. Ese traba
 ```
 sources
   id            int pk identity
-  slug          text unique        -- 'getonboard' | 'weworkremotely' | 'remotive'
+  slug          text unique        -- 'getonboard' | 'weworkremotely' | 'remotive' | 'linkedin'
   name          text
-  enabled       bool default true
-  priority      int unique         -- menor gana el merge: getonboard 0, wwr 1, remotive 2
+  enabled       bool default true  -- si un sync la consulta; 'linkedin' no: sus ofertas se mandan a mano (B26)
+  priority      int unique         -- menor gana el merge: getonboard 0, wwr 1, remotive 2, linkedin 3
 
 sync_runs
   id            bigint pk identity
@@ -351,6 +351,7 @@ job-radar/
 │   │   ├── sync_jobs.py
 │   │   ├── list_jobs.py
 │   │   ├── job_detail.py         # get_job(), set_status()
+│   │   ├── handpick.py           # guardar la oferta que el usuario manda desde LinkedIn
 │   │   ├── search_profiles.py    # CRUD; siempre hay exactamente un perfil por defecto
 │   │   ├── sources.py            # las fuentes habilitadas, para elegirlas en un perfil
 │   │   ├── spend.py              # lo que suman las llamadas al modelo
@@ -363,7 +364,7 @@ job-radar/
 │   │   ├── generate_resume.py    # pedir un CV al modelo, o que revise uno con una nota
 │   │   └── resume_prompt.py      # lo que se le dice al modelo, con su PROMPT_VERSION
 │   ├── adapters/
-│   │   ├── sources/{getonboard,weworkremotely,remotive}.py
+│   │   ├── sources/{getonboard,weworkremotely}.py; linkedin.py traduce lo que lee la extensión
 │   │   ├── llm/{anthropic_client,openai_client}.py
 │   │   ├── pdf_text.py           # el texto de un PDF y las direcciones de sus links
 │   │   ├── persistence/{db,models,repositories/}.py
@@ -974,6 +975,9 @@ GET    /api/jobs?profile_id=&status=&page=&size=   → { items, total, page, siz
                                             size hasta 2000: la pantalla pide la lista entera
 GET    /api/jobs/{id}                    → con description_md y un link por avistamiento
 PATCH  /api/jobs/{id}                    → { status: 'seen' | 'dismissed' }
+POST   /api/jobs/linkedin                → la oferta que leyó la extensión (B26) → { id, new }:
+                                            201 si es nueva, 200 si ya estaba, de cualquier fuente;
+                                            422 si algo falta o no tiene sentido
 
 GET    /api/search-profiles
 POST   /api/search-profiles
@@ -1250,6 +1254,8 @@ Lo que se decidió al implementarlo, además de §4.3:
 
 **B25 (20-dic)** entró entre la prueba de B24 y el resto de sus pantallas, con un diseño del autor para la bienvenida.
 
+**B26 (21-dic)** entró después de B25: adaptar el CV también a las ofertas que se encuentran en LinkedIn.
+
 **B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + un adaptador para Anthropic y otro para OpenAI (§4.2). Ningún test llama a un modelo real. El `FakeLLMClient` vive en `tests/fakes.py`, como `FakeSource`. Elegir el adaptador según `LLM_MODEL` se cablea en B17, con su primer usuario. Un selector de modelo en pantalla, si hace falta, va en B19.
 
 **B16 · La entrada, con import** — una bienvenida para quien no tiene CV: importar un PDF, contarlo con sus palabras o llenarlo a mano, con la misma revisión antes de guardar. Las reglas están en §7.4.
@@ -1410,6 +1416,16 @@ Lo que se decidió al implementarlo, además de §6, §7.4 y §8:
 - **A 1280x650, 1366x650, 1920x945 y 1920x1080** no hay scroll lateral y solo suben las hojas. Las tres formas de empezar se ven sin scroll, con key y sin ella; sin key, en 1280x650 la hoja baja 37 px, solo su margen.
 - **Las otras pantallas no cambiaron:** Postings (también con una oferta abierta y con Edit profile), Resume, el CV adaptado, Applications e Investment, a tres tamaños, idénticas píxel a píxel a las del paso anterior.
 - **No se probó en el navegador** una key rechazada, que pide llamar al proveedor, ni una fuente que falla: quedan en los tests.
+
+**B26 · Ofertas de LinkedIn, mandadas a mano** — una extensión de Chrome que lee la oferta abierta en LinkedIn y la manda a Job Radar, para adaptarle el CV. No se publica: vive en `extension/` y se carga descomprimida.
+
+Lo que se decidió al implementarlo:
+- **No es una fuente de un sync.** `linkedin` es una fila de `sources` deshabilitada, sin adaptador en `SOURCES`: `enabled` sigue diciendo si un sync la consulta. `adapters/sources/linkedin.py` solo traduce lo que leyó la extensión.
+- **Ningún sync cierra estas ofertas.** `close_missing` da por vivo el avistamiento de una fuente que no evaluó. Vale también para una de Get on Board que se mandó desde LinkedIn.
+- **Una oferta que ya estaba se queda como estaba:** se le agrega el avistamiento y se reabre si estaba cerrada (`upsert_postings` con `refresh=False`). Un sync ya eligió la mejor fuente; una oferta mandada a mano no se comparó con nada.
+- **Mandarla otra vez es la misma oferta aunque LinkedIn le haya cambiado el título:** se busca primero por el id de LinkedIn. Con la clave de empresa y título se crearía otra, y el CV quedaría en la vieja.
+- **El link se arma con el id**, que son solo dígitos, y no viene en lo que manda la extensión: no puede llevar a otro sitio.
+- **Lo que la página no dice con exactitud queda en null:** "3 days ago" no es una fecha y "Over 100 applicants" no es un número (§0.20). La ubicación va en `region_hint`, sin traducir a `eligibility`: dice dónde se publicó, no quién puede aplicar.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

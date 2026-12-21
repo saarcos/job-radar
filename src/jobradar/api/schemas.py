@@ -166,6 +166,42 @@ class JobStatusIn(BaseModel):
     status: Literal["seen", "dismissed"]
 
 
+# The most a real posting takes, and room to spare. What goes over it is not a
+# posting: the extension read something else.
+_Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+]
+
+
+class LinkedInPostingIn(BaseModel):
+    """A posting as the browser extension reads it on LinkedIn."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The link is made from it. [0-9] and not \d, which takes digits of any script.
+    job_id: Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
+    title: _Name
+    company: _Name
+    location: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None
+    ) = None
+    workplace_type: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] | None
+    ) = None
+    description_html: Annotated[
+        str, StringConstraints(min_length=1, max_length=200_000)
+    ]
+
+
+class HandpickedOut(BaseModel):
+    """Where a posting sent by hand is, and whether it was not stored before."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    new: bool
+
+
 class SyncRunOut(BaseModel):
     """One attempt to fetch one source."""
 
