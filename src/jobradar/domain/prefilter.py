@@ -8,7 +8,7 @@ never the source's HTML.
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator
 from datetime import datetime, timedelta
-from functools import cache
+from functools import cache, lru_cache
 from typing import Literal, NamedTuple
 
 from jobradar.domain.entities import SENIORITIES, SearchProfile, StoredPosting
@@ -90,8 +90,8 @@ def _failures(
         ("status", lambda: _status(posting)),
         ("applied", lambda: _applied(posting)),
         ("seniority", lambda: _seniority(posting, profile)),
-        ("title_seniority", lambda: _first_mention(title, profile.exclude_seniority)),
-        ("excluded_keyword", lambda: _first_mention(title, profile.exclude_keywords)),
+        ("title_seniority", lambda: first_mention(title, profile.exclude_seniority)),
+        ("excluded_keyword", lambda: first_mention(title, profile.exclude_keywords)),
         ("include_keyword", lambda: _no_keyword(posting, profile)),
         ("language", lambda: _language(posting, profile)),
     ]
@@ -151,7 +151,8 @@ def _no_keyword(posting: StoredPosting, profile: SearchProfile) -> str | None:
     if not profile.include_keywords:
         return None
     text = f"{posting.title}\n{posting.description_md or ''}"
-    if _first_mention(text, profile.include_keywords) is not None:
+    pattern = _any_of(profile.include_keywords)
+    if pattern is not None and pattern.search(_comparable(text)):
         return None
     return "none in title or description"
 
@@ -162,13 +163,13 @@ def _language(posting: StoredPosting, profile: SearchProfile) -> str | None:
     return posting.language or "undetected"
 
 
-def _first_mention(text: str, words: Iterable[str]) -> str | None:
+def first_mention(text: str, words: Iterable[str]) -> str | None:
     """The first of the words that the text mentions, as the profile wrote it.
 
     Whole words, ignoring case and accents: "lider" matches "Líder", and
     "lead" does not match "Leading".
     """
-    folded = fold(_URL.sub(" ", text))
+    folded = _comparable(text)
     for word in words:
         pattern = _pattern(word)
         if pattern is not None and pattern.search(folded):
@@ -176,11 +177,31 @@ def _first_mention(text: str, words: Iterable[str]) -> str | None:
     return None
 
 
+def _comparable(text: str) -> str:
+    return fold(_URL.sub(" ", text))
+
+
 @cache
 def _pattern(word: str) -> re.Pattern[str] | None:
+    body = _body(word)
+    return None if body is None else re.compile(rf"(?<!\w){body}(?!\w)")
+
+
+# Every word in one expression, so a description is read once whatever the
+# number of words: a search with every spelling of three roles has some
+# twenty. Which word it was does not matter here. Not cached forever: the
+# screen counts every draft of a profile before it is saved.
+@lru_cache(maxsize=64)
+def _any_of(words: tuple[str, ...]) -> re.Pattern[str] | None:
+    bodies = [body for word in words if (body := _body(word)) is not None]
+    if not bodies:
+        return None
+    return re.compile(rf"(?<!\w)(?:{'|'.join(bodies)})(?!\w)")
+
+
+def _body(word: str) -> str | None:
     parts = fold(word).split()
     if not parts:
         return None
     # Any run of spaces between the parts: "head of" matches "Head  of".
-    body = r"\s+".join(re.escape(part) for part in parts)
-    return re.compile(rf"(?<!\w){body}(?!\w)")
+    return r"\s+".join(re.escape(part) for part in parts)

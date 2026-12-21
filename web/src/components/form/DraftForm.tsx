@@ -28,26 +28,25 @@ type Props<Stored, Draft, Body, Saved extends Stored> = {
   children: Fields<Draft>
 }
 
+type DraftProps<Stored, Draft, Body, Saved extends Stored> = Pick<
+  Props<Stored, Draft, Body, Saved>,
+  'stored' | 'toDraft' | 'toBody' | 'saving' | 'onSaved'
+>
+
 /**
- * Something the user edits and saves whole, around its fields.
- *
- * The draft is never mixed with what the API has: it is sent whole by Save,
- * and leaving with a draft that was not sent asks first.
+ * What a form that is saved whole keeps: the draft, never mixed with what the
+ * API has, and whether it differs from what was saved last.
  */
-export function DraftForm<Stored, Draft, Body, Saved extends Stored>({
+export function useDraft<Stored, Draft, Body, Saved extends Stored>({
   stored,
   toDraft,
   toBody,
   saving,
   onSaved,
-  actions,
-  locked = false,
-  className = '',
-  children,
-}: Props<Stored, Draft, Body, Saved>) {
+}: DraftProps<Stored, Draft, Body, Saved>) {
   const [draft, setDraft] = useState(() => toDraft(stored))
   const [last, setLast] = useState(draft)
-  const { mutate, reset, isPending, isSuccess, error } = saving
+  const { mutate, reset, isPending } = saving
 
   // The bodies and not the drafts: an empty bullet is not sent, so it is not
   // a change.
@@ -72,6 +71,29 @@ export function DraftForm<Stored, Draft, Body, Saved extends Stored>({
       },
     })
   }
+
+  return { draft, change, submit, unsaved }
+}
+
+/**
+ * Something the user edits and saves whole, around its fields.
+ *
+ * The draft is sent whole by Save, and leaving with a draft that was not sent
+ * asks first.
+ */
+export function DraftForm<Stored, Draft, Body, Saved extends Stored>({
+  stored,
+  toDraft,
+  toBody,
+  saving,
+  onSaved,
+  actions,
+  locked = false,
+  className = '',
+  children,
+}: Props<Stored, Draft, Body, Saved>) {
+  const { draft, change, submit, unsaved } = useDraft({ stored, toDraft, toBody, saving, onSaved })
+  const { isPending, isSuccess, error } = saving
 
   return (
     <form onSubmit={submit} className={className}>
@@ -120,8 +142,11 @@ export function explain(error: Error): string {
   return whole.map(({ message }) => sentence(message)).join('. ')
 }
 
-/** Holds back whoever leaves with unsaved changes until they choose. */
-export function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
+/**
+ * Holds back whoever leaves with unsaved changes until they choose: null
+ * unless they are leaving.
+ */
+export function useLeaving(unsaved: boolean) {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       unsaved && formAt(currentLocation) !== formAt(nextLocation),
@@ -137,6 +162,13 @@ export function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
 
   // They may have been saved with the question still open.
   if (blocker.state !== 'blocked' || !unsaved) return null
+  return { leave: blocker.proceed, stay: blocker.reset }
+}
+
+/** Asks whoever leaves with unsaved changes, at the foot of the screen. */
+export function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
+  const leaving = useLeaving(unsaved)
+  if (!leaving) return null
   return (
     <div
       role="alertdialog"
@@ -148,7 +180,7 @@ export function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
       </p>
       <button
         type="button"
-        onClick={blocker.proceed}
+        onClick={leaving.leave}
         className="rounded px-3 py-1.5 font-medium hover:bg-white/10"
       >
         Leave without saving
@@ -156,7 +188,7 @@ export function LeaveQuestion({ unsaved }: { unsaved: boolean }) {
       <button
         type="button"
         autoFocus
-        onClick={blocker.reset}
+        onClick={leaving.stay}
         className="rounded bg-white px-3 py-1.5 font-medium text-scope"
       >
         Keep editing

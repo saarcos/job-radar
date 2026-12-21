@@ -41,6 +41,10 @@
    goes away. */
 @custom-variant relay (&:where([data-theme='relay'], [data-theme='relay'] *));
 
+/* The office of the welcome, inside the relay: the forms that Postings shares
+   are drawn there on paper, and only there. Its root has data-office. */
+@custom-variant office (&:where([data-office], [data-office] *));
+
 @layer base {
   body {
     @apply bg-white text-[15px] text-ink;

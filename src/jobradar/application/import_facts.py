@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.pdf_text import UnreadablePdfError, read_pdf
+from jobradar.adapters.pdf_text import NoTextError, UnreadablePdfError, read_pdf
 from jobradar.application.ask_model import ask_model
 from jobradar.application.errors import UnusableInputError
 from jobradar.application.facts import refuse_if_there_are_facts
@@ -47,7 +47,8 @@ def draft_from_pdf(session: Session, llm: LLMClient, data: bytes) -> FactsDraft:
 
     Raises:
         ConflictError: There are facts already.
-        UnusableInputError: The file has nothing to read, or too much.
+        UnusableInputError: The file has nothing to read, or too much. Its
+            code is 'no_text' for a PDF with no text, as a scan.
         LLMError: The model gave no usable answer.
     """
     refuse_if_there_are_facts(session)
@@ -56,7 +57,10 @@ def draft_from_pdf(session: Session, llm: LLMClient, data: bytes) -> FactsDraft:
     try:
         text = read_pdf(data)
     except UnreadablePdfError as error:
-        raise UnusableInputError(f"the PDF cannot be read: {error}") from error
+        code = "no_text" if isinstance(error, NoTextError) else None
+        raise UnusableInputError(
+            f"the PDF cannot be read: {error}", code=code
+        ) from error
     facts = _read(session, llm, PDF_SYSTEM, text)
     return FactsDraft(facts, not_as_in_the_pdf(facts, text))
 

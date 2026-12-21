@@ -21,6 +21,16 @@ export function Within({ path, children }: { path: string; children: React.React
   return <Problems value={inside}>{children}</Problems>
 }
 
+/**
+ * A box to write in, on the paper of the office: drawn, and paler than the
+ * sheet. Elsewhere it changes nothing.
+ */
+export const ON_PAPER =
+  'office:min-h-[38px] office:border-2 office:border-[#55584a] office:bg-[#e6e6d5] office:px-[9px] office:py-[7px]'
+
+/** What a field says below it, on paper. */
+const HINT = 'text-sm text-muted office:text-[13px] office:text-[#3c3f34]'
+
 /** What is wrong with a value of each kind when its shape is. */
 const SHAPES = {
   text: undefined,
@@ -148,7 +158,7 @@ export function Checkbox({
     <label className="flex w-fit items-center gap-2">
       <input
         type="checkbox"
-        className="size-4 accent-scope"
+        className="size-4 accent-scope office:size-5 office:accent-sheet-ink"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
@@ -176,7 +186,7 @@ export function Checkboxes({ label, name, options, values, onChange, hint }: Che
   const about = [hint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean)
   return (
     <fieldset aria-describedby={about.join(' ') || undefined}>
-      <legend className="text-sm font-medium">{label}</legend>
+      <legend className="text-sm font-medium office:font-bold">{label}</legend>
       <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
         {options.map(([value, text]) => (
           <Checkbox
@@ -232,14 +242,13 @@ function Field({
 
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="text-sm font-medium office:font-bold">
         {label} {optional && <span className="font-normal text-muted">(optional)</span>}
       </label>
       {children({
         id,
         required: !optional,
-        className:
-          'mt-1 block w-full rounded border border-muted/50 bg-white px-3 py-2 disabled:bg-pane aria-invalid:border-danger',
+        className: `mt-1 block w-full rounded border border-muted/50 bg-white px-3 py-2 disabled:bg-pane aria-invalid:border-danger ${ON_PAPER} office:aria-invalid:border-[3px] office:aria-invalid:border-[#6f2a3d] office:aria-invalid:px-2 office:aria-invalid:py-1.5`,
         'aria-invalid': problem ? true : undefined,
         'aria-describedby': about.join(' ') || undefined,
       })}
@@ -266,21 +275,28 @@ type AboutProps = {
 const About = ({ id, hint, problem, kind = 'text', children }: AboutProps) => (
   <>
     {hint && (
-      <div id={`${id}-hint`} className="mt-1 text-sm text-muted">
+      <div id={`${id}-hint`} className={`mt-1 ${HINT}`}>
         {hint}
       </div>
     )}
     {children}
     {problem && (
-      <p id={`${id}-problem`} className="mt-1 text-sm text-danger">
+      <p
+        id={`${id}-problem`}
+        className="mt-1 text-sm text-danger office:font-bold office:before:content-['!_']"
+      >
         {explain(problem, kind)}
       </p>
     )}
   </>
 )
 
+/** On paper, a strip of tape printed by the terminal: it is the one that doubts. */
 export const Doubt = ({ id, children }: { id: string; children: React.ReactNode }) => (
-  <p id={id} className="mt-1 text-sm text-danger">
+  <p
+    id={id}
+    className="mt-1 text-sm text-danger office:mt-1.5 office:table office:bg-[#10160f] office:px-2.5 office:pt-[3px] office:pb-1 office:font-screen office:text-xl office:leading-5 office:text-balance office:text-[#cfe8c6] office:[font-stretch:normal]"
+  >
     {children}
   </p>
 )

@@ -46,7 +46,8 @@ app.include_router(spend.router, prefix="/api")
 
 
 # Here and not in each router: use cases raise these and know nothing of HTTP.
-# Their message is the answer's detail.
+# Their message is the answer's detail, and their code, if they have one, its
+# code: what the screen tells apart.
 STATUS_OF: dict[type[Exception], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
@@ -73,7 +74,9 @@ def log_failure(
 def answers(status_code: int) -> Callable[[Request, Exception], JSONResponse]:
     def handler(request: Request, error: Exception) -> JSONResponse:
         log_failure(request, error, error.__cause__)
-        return JSONResponse({"detail": str(error)}, status_code)
+        code = getattr(error, "code", None)
+        body = {"detail": str(error)} | ({"code": code} if code else {})
+        return JSONResponse(body, status_code)
 
     return handler
 

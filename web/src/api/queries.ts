@@ -1,7 +1,9 @@
 import {
+  keepPreviousData,
   QueryClient,
   type QueryKey,
   skipToken,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -20,12 +22,15 @@ import {
   getRuns,
   getSources,
   getSpend,
+  getSuggestions,
   getVersion,
   getVersions,
+  postPreview,
   postResume,
   postSync,
   putVersion,
   type ResumeIn,
+  type SearchFilters,
 } from './client'
 
 /** What other files read again after a change. */
@@ -33,6 +38,10 @@ export const FACTS: QueryKey = ['facts']
 export const PROFILES: QueryKey = ['profiles']
 /** The postings that each profile shows, in every tab. */
 export const LISTS: QueryKey = ['jobs']
+/** How many postings some filters show, before they are saved. */
+const MATCHING: QueryKey = ['matching']
+/** A sync, wherever it was started: one at a time, as the API allows. */
+const SYNC: QueryKey = ['sync']
 
 export function createQueryClient() {
   // The API is on this machine: it is there with no internet connection, when
@@ -66,16 +75,36 @@ export const useRuns = () =>
 export function useSync() {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: SYNC,
     mutationFn: postSync,
     // Failed or not: a refused sync means that another one is changing things.
     onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['jobs'] }),
-        queryClient.invalidateQueries({ queryKey: ['job'] }),
-        queryClient.invalidateQueries({ queryKey: ['runs'] }),
-      ]),
+      Promise.all(
+        [LISTS, ['job'], ['runs'], MATCHING].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   })
 }
+
+/** Whether a sync is running, started here or anywhere else on the screen. */
+export const useSyncing = () => useIsMutating({ mutationKey: SYNC }) > 0
+
+/** The words to offer for a search. They change only with the resume. */
+export const useSuggestions = () =>
+  useQuery({ queryKey: [...FACTS, 'suggestions'], queryFn: getSuggestions })
+
+/**
+ * How many postings the filters show. While the next count comes, the last
+ * one stays: the number does not blink at every click.
+ */
+export const useMatching = (filters: SearchFilters) =>
+  useQuery({
+    queryKey: [...MATCHING, filters],
+    queryFn: () => postPreview(filters),
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
+  })
 
 export const useFacts = () => useQuery({ queryKey: FACTS, queryFn: getFacts })
 
@@ -84,8 +113,12 @@ export const useModel = () => useQuery({ queryKey: ['model'], queryFn: getModel 
 
 export const useSpend = () => useQuery({ queryKey: ['spend'], queryFn: getSpend })
 
-/** Ask a model for a draft of the user's resume. It stores nothing. */
-export const useDraftFacts = (ask: () => Promise<FactsDraft>) => useMutation({ mutationFn: ask })
+/**
+ * Ask a model for a draft of the user's resume, from a PDF or from what they
+ * typed. It stores nothing.
+ */
+export const useDraftFacts = () =>
+  useMutation({ mutationFn: (ask: () => Promise<FactsDraft>) => ask() })
 
 /**
  * Store, change or delete something. It is done once what changes with it is

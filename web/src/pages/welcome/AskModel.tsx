@@ -1,6 +1,5 @@
-import { type FactsDraft, messageOf } from '../../api/client'
-import { useDraftFacts, useModel } from '../../api/queries'
-import { LeaveQuestion } from '../../components/form/DraftForm'
+import { useModel } from '../../api/queries'
+import { KEY, NOTICE, OUTLINED, PROBLEM, SHEET } from './sheet'
 import { StepTitle } from './StepTitle'
 
 type Props = {
@@ -9,12 +8,13 @@ type Props = {
   sent: string
   /** What the button does, and what it says meanwhile. */
   action: { label: string; pending: string }
-  /** Ask the model, which costs money. */
-  ask: () => Promise<FactsDraft>
-  onDraft: (draft: FactsDraft) => void
+  /** Whether the model is being asked, which costs money. */
+  pending: boolean
+  /** What went wrong, when it is said on the sheet and not by the terminal. */
+  problem?: string
+  problemId: string
+  onSubmit: () => void
   onBack: () => void
-  /** Whether leaving would lose something. Leaving while it is asked always does. */
-  unsaved?: boolean
   children: React.ReactNode
 }
 
@@ -23,54 +23,50 @@ export function AskModel({
   title,
   sent,
   action,
-  ask,
-  onDraft,
+  pending,
+  problem,
+  problemId,
+  onSubmit,
   onBack,
-  unsaved = false,
   children,
 }: Props) {
   const model = useModel()
-  const { mutate, isPending, error } = useDraftFacts(ask)
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    mutate(undefined, { onSuccess: onDraft })
+    onSubmit()
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form onSubmit={submit} className={SHEET}>
       <StepTitle>{title}</StepTitle>
       {children}
-      <p className="text-sm">
-        {sent} sent to {model.data?.name ?? 'the model'}, the one set in <code>.env</code>, and
-        the call is charged to your key. Nothing is stored until you review it.
+      <p className={NOTICE}>
+        <b>
+          {sent} sent to {model.data?.name ?? 'the model'}
+        </b>
+        , the one set in <code>.env</code>, and the call is charged to your key. Nothing is stored
+        until you review it.
       </p>
-      {isPending && (
-        <p className="text-sm text-muted">A model is reading it: this can take a minute.</p>
-      )}
-      {error && (
-        <p role="alert" className="text-danger">
-          {messageOf(error)}
+      {pending && <p className="mt-3.5">A model is reading it: this can take a minute.</p>}
+      {problem && (
+        <p role="alert" id={problemId} className={PROBLEM}>
+          {problem}
         </p>
       )}
-      <div className="flex gap-3">
+      <div className="mt-5 flex items-end gap-4">
         <button
           type="button"
-          disabled={isPending}
+          disabled={pending}
           onClick={onBack}
-          className="rounded border border-muted/50 px-5 py-2 font-medium hover:bg-pane disabled:opacity-60"
+          className={`${OUTLINED} min-h-10 px-[18px] pb-0.5`}
         >
           Back
         </button>
-        <button
-          type="submit"
-          disabled={isPending}
-          className="rounded bg-scope px-5 py-2 font-medium text-white hover:bg-scope-light disabled:opacity-60"
-        >
-          {isPending ? action.pending : action.label}
+        <button type="submit" disabled={pending} className={`${KEY} min-h-10 px-[18px] pb-0.5`}>
+          {pending ? action.pending : action.label}
         </button>
       </div>
-      <LeaveQuestion unsaved={unsaved || isPending} />
     </form>
   )
 }

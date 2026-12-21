@@ -55,7 +55,10 @@ router = APIRouter(tags=["facts"])
 
 _REFUSALS: dict[int | str, dict[str, Any]] = {
     status.HTTP_409_CONFLICT: {"description": "There are facts already"},
-    status.HTTP_502_BAD_GATEWAY: {"description": "The model gave no answer"},
+    status.HTTP_502_BAD_GATEWAY: {
+        "description": "The model gave no answer; `code` is refused_key if the"
+        " key was refused"
+    },
 }
 
 
@@ -73,7 +76,8 @@ def import_pdf(session: DbSession, model: Model, file: UploadFile) -> FactsDraft
     """Read the user's resume from a PDF, for them to review.
 
     Asks the model, which costs money and takes a while. Nothing is stored.
-    `doubts` has what the PDF does not say as the draft does.
+    `doubts` has what the PDF does not say as the draft does. A PDF with no
+    text, as a scan, is a 422 with `code` no_text.
     """
     return draft_from_pdf(session, model, file.file.read())
 

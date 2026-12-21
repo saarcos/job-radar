@@ -6,7 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import JobPostingRow
+from jobradar.adapters.persistence.models import ApplicationRow, JobPostingRow
+from tests.integration.test_jobs_api import add_posting, days_ago
 
 # What a profile is when only its name is given, and what the migrations seed.
 NEUTRAL = {
@@ -249,3 +250,134 @@ def test_the_error_names_the_sources_that_do_not_exist(client):
     )
 
     assert response.json() == {"detail": "unknown source_slugs: getonbord, wwr"}
+
+
+# The words a new search offers
+
+
+def test_without_a_resume_only_the_roles_are_offered(client):
+    response = client.get("/api/search-profiles/suggestions")
+
+    assert response.status_code == 200
+    suggestions = response.json()
+    assert (suggestions["titles"], suggestions["technologies"]) == ([], [])
+    assert [role["name"] for role in suggestions["roles"]][:3] == [
+        "Backend",
+        "Frontend",
+        "Full-stack",
+    ]
+    assert not any(role["marked"] for role in suggestions["roles"])
+
+
+def test_the_words_offered_come_from_the_stored_resume(client):
+    client.put(
+        "/api/profile",
+        json={
+            "full_name": "Ada Example",
+            "headline": "Backend developer",
+            "location": "Lima, Peru",
+            "email": "ada@example.com",
+            "phone": None,
+            "links": [],
+            "facts_language": "en",
+            "summary": None,
+        },
+    )
+    client.post(
+        "/api/experiences",
+        json={
+            "role": "Support engineer",
+            "company": "Globex",
+            "location": None,
+            "start_date": "2023-07",
+            "end_date": None,
+            "stack": ["PHP"],
+            "bullets": ["Fixed 30 bugs"],
+        },
+    )
+    client.put("/api/skills", json=[{"category": "Backend", "name": "Python"}])
+
+    suggestions = client.get("/api/search-profiles/suggestions").json()
+
+    assert suggestions["titles"] == ["Backend developer", "Support engineer"]
+    assert [role["name"] for role in suggestions["roles"] if role["marked"]] == [
+        "Backend"
+    ]
+    assert suggestions["roles"][0]["words"] == [
+        "backend",
+        "back-end",
+        "back end",
+        "server-side",
+        "lado del servidor",
+    ]
+    assert suggestions["technologies"] == ["Python", "PHP"]
+
+
+# Counting what a search would show, before it is saved
+
+
+@pytest.fixture
+def four_postings(session: Session) -> None:
+    add_posting(session, "Python developer")
+    add_posting(session, "React developer", description_md="We use React.")
+    add_posting(session, "Old Python developer", posted_at=days_ago(90))
+    add_posting(session, "Dismissed Python developer", status="dismissed")
+    applied = add_posting(session, "Applied Python developer")
+    session.add(ApplicationRow(job_posting_id=applied, status="applied"))
+    session.commit()
+
+
+def preview(client: TestClient, **filters) -> dict:
+    response = client.post("/api/search-profiles/preview", json=filters)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_preview_counts_what_the_search_would_show_out_of_all(
+    client, four_postings
+):
+    # All: what the same days would show with no other filter. Never what
+    # is dismissed or applied to, as in the list.
+    assert preview(client, include_keywords=["react"]) == {"matching": 1, "total": 2}
+    assert preview(client, include_keywords=["react"], max_age_days=120) == {
+        "matching": 1,
+        "total": 3,
+    }
+
+
+def test_the_preview_stores_nothing(client, four_postings):
+    before = profiles(client)
+
+    preview(client, include_keywords=["python"])
+
+    assert profiles(client) == before
+
+
+def test_the_preview_counts_only_the_sources_given(client, session: Session):
+    add_posting(session, "Python developer", sources=("getonboard",))
+    add_posting(session, "Python engineer", sources=("weworkremotely",))
+
+    counted = preview(client, source_slugs=["weworkremotely"])
+
+    assert counted == {"matching": 1, "total": 1}
+
+
+def test_the_list_shows_as_many_as_the_preview_counted(client, four_postings):
+    filters = {"include_keywords": ["python", "golang"], "exclude_keywords": ["old"]}
+    profile = create(client, **filters)
+
+    listed = client.get(f"/api/jobs?profile_id={profile}").json()["total"]
+
+    assert preview(client, **filters)["matching"] == listed == 1
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [{"max_age_days": 0}, {"regions": ["worldwide"]}, {"name": "Mine"}],
+    ids=str,
+)
+def test_the_preview_refuses_what_is_no_filter(client, wrong):
+    # A name or being the default says nothing of what a search shows.
+    response = client.post("/api/search-profiles/preview", json=wrong)
+
+    assert response.status_code == 422

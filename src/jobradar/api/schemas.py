@@ -183,8 +183,8 @@ class SyncRunOut(BaseModel):
 Word = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
-class SearchProfileIn(BaseModel):
-    """A whole search profile: a field left out takes its neutral value.
+class SearchFiltersIn(BaseModel):
+    """What a search profile shows: a field left out takes its neutral value.
 
     Strict on purpose. A wrong value here raises nothing when postings are
     filtered; it just hides or shows the wrong ones. The country is the
@@ -194,7 +194,6 @@ class SearchProfileIn(BaseModel):
     # A misspelled field would otherwise be dropped, and its rule left off.
     model_config = ConfigDict(extra="forbid")
 
-    name: Word
     include_keywords: list[Word] = []
     exclude_keywords: list[Word] = []
     exclude_seniority: list[Word] = []
@@ -204,7 +203,6 @@ class SearchProfileIn(BaseModel):
     source_slugs: list[str] | None = None
     country: Annotated[str, StringConstraints(pattern="^[A-Z]{2}$")] | None = None
     regions: list[Region] = []
-    is_default: bool = False
 
     @field_validator("regions")
     @classmethod
@@ -212,6 +210,13 @@ class SearchProfileIn(BaseModel):
         if "worldwide" in regions:
             raise ValueError("a user is not in 'worldwide': leave regions empty")
         return regions
+
+
+class SearchProfileIn(SearchFiltersIn):
+    """A whole search profile: its filters, and what it is called."""
+
+    name: Word
+    is_default: bool = False
 
 
 class SourceOut(BaseModel):

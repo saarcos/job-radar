@@ -1,0 +1,67 @@
+# The roles a search offers as one package of words, in the order shown.
+#
+# The filter reads 'backend' and 'back-end' as different words, so a role
+# brings every spelling, in English and in Spanish. A posting has to mention
+# any one of them, as a whole word, ignoring case and accents: a word written
+# with an accent here also matches one written without it.
+#
+#   [[role]]
+#   name = "..."     what the screen calls it
+#   words = [...]    every spelling; a word belongs to one role only
+
+[[role]]
+name = "Backend"
+words = ["backend", "back-end", "back end", "server-side", "lado del servidor"]
+
+[[role]]
+name = "Frontend"
+words = ["frontend", "front-end", "front end", "maquetador", "maquetadora"]
+
+[[role]]
+name = "Full-stack"
+words = ["full-stack", "fullstack", "full stack"]
+
+[[role]]
+name = "Data"
+words = [
+  "data engineer",
+  "data analyst",
+  "data scientist",
+  "ingeniero de datos",
+  "ingeniera de datos",
+  "analista de datos",
+  "científico de datos",
+  "científica de datos",
+]
+
+[[role]]
+name = "DevOps"
+words = [
+  "devops",
+  "dev ops",
+  "SRE",
+  "site reliability",
+  "platform engineer",
+  "ingeniero de plataforma",
+  "ingeniera de plataforma",
+]
+
+[[role]]
+name = "QA"
+words = [
+  "QA",
+  "quality assurance",
+  "test engineer",
+  "SDET",
+  "tester",
+  "control de calidad",
+  "aseguramiento de calidad",
+]
+
+[[role]]
+name = "Mobile"
+words = ["mobile", "Android", "iOS", "móvil", "móviles"]
+
+[[role]]
+name = "ML"
+words = ["ML", "MLOps", "machine learning", "aprendizaje automático", "aprendizaje de máquina"]

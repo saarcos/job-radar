@@ -1,13 +1,15 @@
 from fastapi import APIRouter, status
 
 from jobradar.api.dependencies import DbSession
-from jobradar.api.schemas import SearchProfileIn, SearchProfileOut
+from jobradar.api.schemas import SearchFiltersIn, SearchProfileIn, SearchProfileOut
+from jobradar.application.preview_profile import Preview, preview_profile
 from jobradar.application.search_profiles import (
     create_profile,
     delete_profile,
     list_profiles,
     replace_profile,
 )
+from jobradar.application.suggest_words import WordSuggestions, suggest_words
 
 router = APIRouter(prefix="/search-profiles", tags=["search profiles"])
 
@@ -15,6 +17,18 @@ router = APIRouter(prefix="/search-profiles", tags=["search profiles"])
 @router.get("")
 def read_profiles(session: DbSession) -> list[SearchProfileOut]:
     return [SearchProfileOut.model_validate(row) for row in list_profiles(session)]
+
+
+@router.get("/suggestions")
+def read_suggestions(session: DbSession) -> WordSuggestions:
+    """The words to offer for a new search: from the resume, and every role."""
+    return suggest_words(session)
+
+
+@router.post("/preview")
+def preview(session: DbSession, body: SearchFiltersIn) -> Preview:
+    """How many postings these filters would show, out of all. Stores nothing."""
+    return preview_profile(session, body.model_dump())
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

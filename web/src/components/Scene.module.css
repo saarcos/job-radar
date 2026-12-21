@@ -130,24 +130,12 @@
   display: flex;
   align-items: flex-start;
 }
+/* Its pieces are in Duct.module.css. */
 .pipe {
-  position: relative;
   flex: 1 1 0;
-  height: 40px;
-  margin-top: 3px;
-  background: url('../assets/relay/duct.webp') 0 0 / 54px 40px repeat-x;
 }
 .pipe:first-child {
   flex: 0 0 22px;
-}
-.pipe::before {
-  content: '';
-  position: absolute;
-  top: -3px;
-  left: -4px;
-  width: 16px;
-  height: 46px;
-  background: url('../assets/relay/duct-ring.webp');
 }
 .pipe:first-child::before {
   left: 3px;
@@ -169,20 +157,10 @@
   padding: 3px 6px;
   background: #151811;
 }
-.elbow {
-  flex: none;
-  width: 56px;
-  height: 56px;
-  margin-top: 3px;
-  background: url('../assets/relay/duct-elbow.webp');
-}
 .drop {
-  position: absolute;
   top: 67px;
   left: calc(50% + 23px);
-  width: 40px;
   height: 34px;
-  background: url('../assets/relay/duct-down.webp') 0 0 / 40px 54px repeat-y;
 }
 
 .terminal {
@@ -221,6 +199,50 @@
   50% {
     opacity: 0;
   }
+}
+
+/* Further away, as in the welcome: the same machine, smaller. */
+.small.window {
+  width: 264px;
+  height: 214px;
+  margin-top: 0;
+  padding: 4px 4px 0;
+  background: #7f8878;
+}
+.small .bar {
+  gap: 8px;
+  height: 23px;
+  padding: 0 4px 3px 6px;
+  font-size: 17px;
+}
+.small .address {
+  padding: 1px 6px 2px;
+}
+.small .bar i {
+  width: 13px;
+  height: 13px;
+}
+.small .bar i + i {
+  margin-left: -4px;
+}
+.small .glass {
+  height: 150px;
+  background: #0b0c09 url('../assets/relay/evaluator-small.webp') 50% -6px no-repeat;
+}
+.small .eyelids {
+  top: 58px;
+  width: 64px;
+  height: 32px;
+  margin-left: -32px;
+  background: url('../assets/relay/eyelids-small.webp');
+}
+.small .line {
+  height: 25px;
+  padding: 4px 8px 0;
+  font-size: 18px;
+}
+.small .slot {
+  margin: 3px 10px 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

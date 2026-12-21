@@ -131,6 +131,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search-profiles/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Suggestions
+         * @description The words to offer for a new search: from the resume, and every role.
+         */
+        get: operations["read_suggestions_api_search_profiles_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search-profiles/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description How many postings these filters would show, out of all. Stores nothing.
+         */
+        post: operations["preview_api_search_profiles_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search-profiles/{profile_id}": {
         parameters: {
             query?: never;
@@ -213,7 +253,8 @@ export interface paths {
          * @description Read the user's resume from a PDF, for them to review.
          *
          *     Asks the model, which costs money and takes a while. Nothing is stored.
-         *     `doubts` has what the PDF does not say as the draft does.
+         *     `doubts` has what the PDF does not say as the draft does. A PDF with no
+         *     text, as a scan, is a 422 with `code` no_text.
          */
         post: operations["import_pdf_api_facts_import_post"];
         delete?: never;
@@ -1404,7 +1445,9 @@ export interface components {
          * @description A link printed next to the contact details.
          *
          *     Attributes:
-         *         label: What is printed ('GitHub').
+         *         label: What it is called ('GitHub'), or its site ('github.com') if
+         *             the user typed only the address. It is not printed: the address
+         *             is, without its scheme.
          *         url: Where it goes.
          */
         Link: {
@@ -1475,6 +1518,21 @@ export interface components {
             tokens_out: number;
             /** Cost Usd */
             cost_usd: string;
+        };
+        /**
+         * Preview
+         * @description What a profile would show, out of what there is.
+         *
+         *     Attributes:
+         *         matching: The postings the list would show with it.
+         *         total: Those it would show with the same days and sources and no
+         *             other filter. Neither counts what is dismissed or applied to.
+         */
+        Preview: {
+            /** Matching */
+            matching: number;
+            /** Total */
+            total: number;
         };
         /**
          * Profile
@@ -1701,16 +1759,31 @@ export interface components {
             edited_at: string | null;
         };
         /**
-         * SearchProfileIn
-         * @description A whole search profile: a field left out takes its neutral value.
+         * RoleWords
+         * @description A role, as a package of words to look for.
+         *
+         *     Attributes:
+         *         name: What the screen calls it.
+         *         marked: Whether the resume names it, so it comes chosen.
+         *         words: Every spelling it adds.
+         */
+        RoleWords: {
+            /** Name */
+            name: string;
+            /** Marked */
+            marked: boolean;
+            /** Words */
+            words: string[];
+        };
+        /**
+         * SearchFiltersIn
+         * @description What a search profile shows: a field left out takes its neutral value.
          *
          *     Strict on purpose. A wrong value here raises nothing when postings are
          *     filtered; it just hides or shows the wrong ones. The country is the
          *     exception: any two capital letters pass, and 'UK' is no country's code.
          */
-        SearchProfileIn: {
-            /** Name */
-            name: string;
+        SearchFiltersIn: {
             /**
              * Include Keywords
              * @default []
@@ -1747,6 +1820,50 @@ export interface components {
              * @default []
              */
             regions: ("worldwide" | "americas" | "north_america" | "latam" | "central_america" | "south_america" | "europe" | "emea" | "asia" | "africa" | "oceania")[];
+        };
+        /**
+         * SearchProfileIn
+         * @description A whole search profile: its filters, and what it is called.
+         */
+        SearchProfileIn: {
+            /**
+             * Include Keywords
+             * @default []
+             */
+            include_keywords: string[];
+            /**
+             * Exclude Keywords
+             * @default []
+             */
+            exclude_keywords: string[];
+            /**
+             * Exclude Seniority
+             * @default []
+             */
+            exclude_seniority: string[];
+            /**
+             * Seniority Levels
+             * @default []
+             */
+            seniority_levels: ("no_experience" | "junior" | "semi_senior" | "senior" | "expert")[];
+            /** Languages */
+            languages?: ("es" | "en")[] | null;
+            /**
+             * Max Age Days
+             * @default 60
+             */
+            max_age_days: number;
+            /** Source Slugs */
+            source_slugs?: string[] | null;
+            /** Country */
+            country?: string | null;
+            /**
+             * Regions
+             * @default []
+             */
+            regions: ("worldwide" | "americas" | "north_america" | "latam" | "central_america" | "south_america" | "europe" | "emea" | "asia" | "africa" | "oceania")[];
+            /** Name */
+            name: string;
             /**
              * Is Default
              * @default false
@@ -2012,6 +2129,24 @@ export interface components {
             /** Issues */
             issues: components["schemas"]["Issue"][];
         };
+        /**
+         * WordSuggestions
+         * @description What a search offers to look for. A word is in one group only.
+         *
+         *     Attributes:
+         *         titles: The headline and each job's position, in the resume's order.
+         *         roles: Every role, in the order of role_words.toml.
+         *         technologies: Those of the skills and then of the stacks, each by the
+         *             name the filter can find it by.
+         */
+        WordSuggestions: {
+            /** Titles */
+            titles: string[];
+            /** Roles */
+            roles: components["schemas"]["RoleWords"][];
+            /** Technologies */
+            technologies: string[];
+        };
     };
     responses: never;
     parameters: never;
@@ -2236,6 +2371,59 @@ export interface operations {
             };
         };
     };
+    read_suggestions_api_search_profiles_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordSuggestions"];
+                };
+            };
+        };
+    };
+    preview_api_search_profiles_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchFiltersIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     put_profile_api_search_profiles__profile_id__put: {
         parameters: {
             query?: never;
@@ -2378,7 +2566,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description The model gave no answer */
+            /** @description The model gave no answer; `code` is refused_key if the key was refused */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2425,7 +2613,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description The model gave no answer */
+            /** @description The model gave no answer; `code` is refused_key if the key was refused */
             502: {
                 headers: {
                     [name: string]: unknown;

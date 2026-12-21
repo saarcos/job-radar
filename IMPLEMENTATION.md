@@ -784,6 +784,8 @@ SQL hace lo barato y grueso; las reglas corren en Python sobre ese conjunto. Eso
 
 **Cuánto tarda (12-dic, 1153 ofertas abiertas, perfil del autor).** Evaluando siempre las ocho reglas, unos 2 s por consulta: casi todo se va en normalizar las descripciones y buscar palabras en ellas. Como la mayoría de las ofertas falla una regla barata, cortar en la primera lo baja a 0,4 s por página, medido en el contenedor. Si deja de alcanzar, el paso siguiente es buscar la palabra como texto simple antes de usar la expresión regular (otra mitad menos), y recién después SQL.
 
+**Todas las palabras de un perfil van en una sola expresión (B25).** Con los roles, una búsqueda tiene fácil veinte grafías, y buscarlas una por una leía cada descripción veinte veces: 3,7 s por conteo. En una sola pasada, 20 palabras cuestan 0,87 s y una, 0,75 s (20-dic, sobre una copia de la base de desarrollo). Qué palabra coincidió no importa para filtrar; para eso sigue `first_mention`, una por una. Deja pasar exactamente las mismas ofertas: se comparó con la versión anterior en 11 casos (cada rol, todos juntos, 20 palabras inventadas y las 13 del perfil del autor).
+
 **Ver las descartadas.** La regla 3 saca siempre las `dismissed`, así que con `status=dismissed` esa regla se ignora y las demás siguen valiendo. La postulación es una regla aparte por eso (B20): dentro de la 3, una descartada a la que el usuario se postuló volvía a esta lista.
 
 > Ojo con `open_postings`: el corte grueso por `max_age_days` en SQL **no puede** descartar lo que el prefiltro deja pasar: ofertas con `expires_at` futuro (las de WWR con `pubDate` viejo) ni ofertas sin fechas. El filtro SQL es `is_open AND (expires_at > now() OR (expires_at IS NULL AND (posted_at IS NULL OR posted_at >= now() - max_age_days)))`.
@@ -948,6 +950,15 @@ Lo que no coincide es un `doubt`: la pantalla lo marca debajo de su campo y **nu
 
 **Después, qué trabajo se busca (B23).** Con el CV ya guardado, la bienvenida pregunta palabras, niveles, país, regiones e idiomas, y con eso crea el perfil con el que abre Job Radar; `All postings` queda. Es otro guardado: si falla, el CV ya está y lo escrito sigue en pantalla. Solo pregunta si ningún perfil filtra nada (la antigüedad no cuenta), y **Skip for now** no crea nada.
 
+**Las palabras se eligen, no se recuerdan (B25).** `GET /api/search-profiles/suggestions` lee el CV guardado y ofrece tres grupos; un mismo texto va en uno solo:
+- **Títulos:** el titular y el cargo de cada trabajo, salvo los de más de 5 palabras, que casi ninguna oferta dice enteros.
+- **Roles:** los de `domain/role_words.toml`, cada uno con todas sus grafías, en inglés y en castellano ("backend", "back-end", "back end", "server-side", "lado del servidor"). Es igual para todos los que clonen el repo: un rol o una grafía nueva es una línea. Un rol viene marcado si alguna de sus palabras está en el titular o en el primer trabajo, con la regla del filtro (`first_mention`, §6): palabra entera, sin mayúsculas ni tildes.
+- **Tecnologías:** las de las skills y los stacks, por el nombre que el filtro encuentra mejor según el vocabulario de §7.3: Go se ofrece como "Golang" (29 ofertas, 27 de verdad; "Go" daba 227). Las de menos de 3 letras, como C y R, no se ofrecen. Una skill que el vocabulario no conoce, como "Teamwork", tampoco; una entrada de un stack, sí, tal como se escribió.
+
+En la bienvenida llegan marcados los títulos y los roles marcados; las tecnologías nunca, porque dejan pasar demasiado. En **Edit profile** y al agregar un perfil se ofrecen igual, pero nada viene marcado.
+
+**El contador** es `POST /api/search-profiles/preview`: los filtros del borrador, sin guardar, y la respuesta `{ matching, total }`. `matching` es lo que mostraría la lista con ese perfil (`list_jobs` y `preview_profile` usan el mismo filtro), y `total`, las ofertas abiertas con los mismos días y fuentes y sin otro filtro. La pantalla cuenta 300 ms después del último cambio. Para que la primera búsqueda tenga qué contar, la revisión del CV trae las ofertas sola, pero solo si nunca se trajeron: después, eso es **Check sources**. Mientras llegan, o si una fuente falla, el contador lo dice, y nunca queda en "0 of 0" sin explicación.
+
 ---
 
 ## 8. API
@@ -970,6 +981,10 @@ PUT    /api/search-profiles/{id}         → reemplaza entero: lo omitido vuelve
                                             Igual que al crear, 422 si un nivel, un idioma, una
                                             región o una fuente no existen; el país no se comprueba
 DELETE /api/search-profiles/{id}         → 409 si es el perfil por defecto
+GET    /api/search-profiles/suggestions  → { titles, roles: [{ name, marked, words }], technologies }:
+                                            las palabras que ofrece una búsqueda nueva (§7.4)
+POST   /api/search-profiles/preview      → los filtros de un perfil, sin name ni is_default
+                                            (son un 422) → { matching, total }; no guarda nada
 GET    /api/sources                      → [{ slug, name }]: las habilitadas, por prioridad
 
 GET    /api/model                        → { name, key, ready }: el modelo de LLM_MODEL, la
@@ -1039,7 +1054,7 @@ La postulación de una oferta, con su historial, viene en `GET /api/jobs/{id}` (
 
 **En los facts no hay campos opcionales (B12):** lo que no tiene valor se manda como `null` o `[]`. Al revés que en los perfiles de búsqueda, donde lo omitido vuelve a su valor neutro: acá, olvidarse `bullets` borraría texto escrito a mano. Es un 422.
 
-**Los errores** salen de `application/errors.py` y `api/main.py` los traduce, en un solo lugar para todos los routers: `NotFoundError` 404, `ConflictError` 409, `InvalidProfileError` y `UnusableInputError` 422 y, de `ports/llm.py`, `LLMError` 502. Son filas de `STATUS_OF`: uno nuevo es una fila más. El mensaje va en `detail`.
+**Los errores** salen de `application/errors.py` y `api/main.py` los traduce, en un solo lugar para todos los routers: `NotFoundError` 404, `ConflictError` 409, `InvalidProfileError` y `UnusableInputError` 422 y, de `ports/llm.py`, `LLMError` 502. Son filas de `STATUS_OF`: uno nuevo es una fila más. El mensaje va en `detail` y, cuando la pantalla tiene que distinguir el caso, un `code` (B25): `no_text`, un PDF sin texto, como un escaneo, y `refused_key`, el proveedor rechazó la key. Así la pantalla no adivina por el texto del mensaje.
 
 Todo lo que falla deja su motivo en el log, porque la línea de uvicorn solo trae el código:
 - **Los de `STATUS_OF`**: método, ruta y mensaje; si vienen de otro error, como cuando falla el modelo, también su traceback.
@@ -1233,6 +1248,8 @@ Lo que se decidió al implementarlo, además de §4.3:
 
 **Desde B16 (18-dic): B23 → B22 → B24 → B21.** El editor de perfiles va primero porque completa la entrada; el README va al final, con capturas del rediseño.
 
+**B25 (20-dic)** entró entre la prueba de B24 y el resto de sus pantallas, con un diseño del autor para la bienvenida.
+
 **B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + un adaptador para Anthropic y otro para OpenAI (§4.2). Ningún test llama a un modelo real. El `FakeLLMClient` vive en `tests/fakes.py`, como `FakeSource`. Elegir el adaptador según `LLM_MODEL` se cablea en B17, con su primer usuario. Un selector de modelo en pantalla, si hace falta, va en B19.
 
 **B16 · La entrada, con import** — una bienvenida para quien no tiene CV: importar un PDF, contarlo con sus palabras o llenarlo a mano, con la misma revisión antes de guardar. Las reglas están en §7.4.
@@ -1351,7 +1368,7 @@ Lo que se decidió al implementarla:
 - **Es un tema, no una copia.** La raíz de `Jobs.tsx` lleva `data-theme="relay"`, que da otros valores a los tokens de `index.css`. Los componentes compartidos lo siguen solos. La variante `relay:` queda para lo que no es un valor, y solo la usan `Header` y `Radar`.
 - **La página no hace scroll; lo hace cada columna.** La ficha y la derecha suben sobre la escena al leer. `Columns.tsx` arma esas dos, también para el editor de perfiles.
 - **Postular y descartar van en una barra fija**, con el enlace a la mejor fuente; las demás fuentes van en la ficha. El CV enviado se elige en la otra columna, así que los dos comparten `useApplying`. Al postular, la columna baja hasta lo que quedó registrado.
-- **Los personajes pueden mentir; los números no.** Las únicas cifras de broma son Chance of reply, Sentences written by you, el avance del ducto y los 0.4 segundos del evaluador. Los errores, las confirmaciones y lo que falta para seguir van sin chiste.
+- **Los personajes pueden mentir; los números no.** Las únicas cifras de broma son Chance of reply, Sentences written by you, el avance del ducto (el de Postings: el de la bienvenida es real, B25) y los 0.4 segundos del evaluador. Los errores, las confirmaciones y lo que falta para seguir van sin chiste.
 - **El evaluador habla en bucle, pero un lector de pantalla solo oye sus respuestas** a lo que hace el usuario. Con movimiento reducido queda fija la primera frase.
 - **No reply muestra lo que está en `applied` o `ghosted`.** Cada papel se desenfoca con los días, y se aclara con el mouse o con el teclado. Los sellos decoran: no dicen el estado.
 - **`Get resume` pasó a ser `Adapt resume`**, con la misma regla: solo si no hay CV en ese idioma. G decía `Disguise resume`, y en la prueba no se reconocía como el botón para crear el CV: el chiste quedó en la frase de abajo. El costo por intento es el promedio de `/api/spend`, y sin promedio no se dice.
@@ -1372,6 +1389,27 @@ Medido el 19-dic en Chrome, sobre una copia de la base de desarrollo, sin la key
 - **La modalidad y la región van en una misma frase**, y en 198 ofertas la región es solo `Remote`: ahí se omite, para no decir "Fully remote, Remote".
 
 Ya definido para `Investment` (19-dic), sobre un diseño del autor: un recibo impreso, con humor seco y sellos. A lo que ya muestra B22 le suma una tarjeta de cliente: cada generación es un sello `PAID`, cada 10 se sube de nivel, y dice cuántas faltan para el siguiente. Sale de `generations`, sin tocar la API: 117 son el nivel 12 con 7 sellos. Faltan los nombres de los niveles.
+
+**B25 · La bienvenida, en la oficina** — quien entra sin CV termina con su CV y su primera búsqueda guardados, guiado por su terminal y sin escribir las palabras clave de memoria. Sobre un diseño del autor, en el tono de B24. Sin migración.
+
+Lo que se decidió al implementarlo, además de §6, §7.4 y §8:
+- **Es la misma oficina de Postings, de cerca:** el terminal del postulante a la izquierda, que guía; las hojas en el centro, las únicas que hacen scroll; y el evaluador detrás de su vidrio, que no ayuda. `EvaluatorWindow` y las piezas del ducto (`Duct.module.css`) se extrajeron de Postings, que quedó idéntico.
+- **El terminal habla palabra por palabra**, con las frases del autor. Cinco que daban cifras falsas se cambiaron (decidido al aprobar el ticket): "Run time: 30 min" pasó a "Run time: yours", "About a minute" a "Under a minute" (medido: 12 a 18 s) y "3 dates are missing" a "Fields to change: 3". Quedan las cifras que son broma a la vista: los 0.4 s del evaluador, "Fools: 1 machine" y "Your machines: 0. Theirs: 1". Un lector de pantalla oye cada frase una vez, entera.
+- **Los errores van donde se leen:** los cortos en rojo en el terminal, los de más de 48 letras en la hoja. Un PDF escaneado lo dice la hoja, y el evaluador manda un telegrama. "Nothing was charged" sale solo si no se llamó al modelo (un 422 o un 409) o si el proveedor rechazó la key.
+- **Sin key, las dos formas que usan el modelo solo dicen "Switched off: it needs the key."**, sin descripción ni placa: así las tres entran sin scroll en 1280x650.
+- **La revisión va en seis pasos, una hoja por cosa:** cada trabajo, proyecto o título es una hoja con sus flechas, su botón de borrar y sus preguntas. Cada paso se sella con "On record" antes del siguiente, y por cada uno se coloca un tramo del ducto; el paso anterior queda debajo, como una pestaña sellada. El sello se ve caer 820 ms (350 ms con movimiento reducido, sin animación) y "Saved" se lee 3,6 s antes de la búsqueda (`welcome/pauses.ts`).
+- **Salir con algo sin guardar se pregunta en una hoja sobre las demás**, que dice qué se pierde: lo escrito, una lectura del modelo ya pagada o los seis formularios. Toma el foco y lo devuelve; Escape es quedarse. Es `useLeaving`, el mismo bloqueo de siempre: `LeaveQuestion` lo usa con su barra.
+- **La búsqueda va en tres hojas:** el nombre, las palabras con su contador fijo arriba y el resto. Lo que el diseño ponía en una cuarta (títulos excluidos, días, fuentes) queda solo en **Edit profile**. Al guardar, la hoja dice "Your search is saved" con lo que mostrará Job Radar, y espera el clic.
+- **Los campos que comparte con Postings cambian solo en la oficina**, con la variante `office:` (`data-office` en su raíz). Con `relay:` también cambiaba la hoja de postulación de Postings.
+- **Un link pide solo su dirección**, en la bienvenida y en Resume > Profile, con un ejemplo. La etiqueta no se imprime ni va al modelo (B14) y confundía al probar la bienvenida: la pantalla guarda el dominio (`github.com`). Una etiqueta que ya estaba, también la de un import, se queda mientras su dirección no cambie. La API no cambió.
+- **En la bienvenida el ducto es un progreso de verdad; en Postings, un chiste.** Son siete tramos, los seis pasos y la búsqueda, y el último dice cuánto va: de `0% done` a `100% done`, que sale al guardar la búsqueda. Antes decía "18% to go" todo el tiempo, copiado de Postings, y al probarlo parecía un progreso detenido. En Postings el aviso y el hueco avanzan juntos, de 82% a 99%, y vuelven a 82% (`works.ts`, 21 s la vuelta): nunca se termina. No se anuncia, y con movimiento reducido queda en 82%.
+
+*Listo:* empezar sin CV y llegar a Postings con el CV y la búsqueda guardados, sin recordar palabras. Probado el 20-dic en Chrome, sobre dos copias de la base de desarrollo y sin llamar al modelo (uno falso devolvía un CV inventado):
+- **El contador coincide con la lista:** 156 y 156 con el perfil del autor; con el CV inventado, 240 de 902 en la última hoja y 240 en Postings. Marcar un rol cambia la cifra en 0,8 s.
+- **Con la base vacía** se consultaron las fuentes una vez, gratis: "Fetching postings", y 6 s después, 173 de 808.
+- **A 1280x650, 1366x650, 1920x945 y 1920x1080** no hay scroll lateral y solo suben las hojas. Las tres formas de empezar se ven sin scroll, con key y sin ella; sin key, en 1280x650 la hoja baja 37 px, solo su margen.
+- **Las otras pantallas no cambiaron:** Postings (también con una oferta abierta y con Edit profile), Resume, el CV adaptado, Applications e Investment, a tres tamaños, idénticas píxel a píxel a las del paso anterior.
+- **No se probó en el navegador** una key rechazada, que pide llamar al proveedor, ni una fuente que falla: quedan en los tests.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

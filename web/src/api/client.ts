@@ -15,6 +15,12 @@ export type Mark = Schemas['JobStatusIn']['status']
 export type SearchProfile = Schemas['SearchProfileOut']
 /** Every field, since one left out goes back to its neutral value. */
 export type SearchProfileIn = Required<Schemas['SearchProfileIn']>
+/** What a search profile shows, without what it is called. */
+export type SearchFilters = Required<Schemas['SearchFiltersIn']>
+/** How many postings some filters show, out of all. */
+export type Preview = Schemas['Preview']
+export type WordSuggestions = Schemas['WordSuggestions']
+export type RoleWords = Schemas['RoleWords']
 /** A job board that postings come from. */
 export type Source = Schemas['SourceOut']
 export type Spend = Schemas['Spend']
@@ -78,11 +84,14 @@ export type Problem = {
 export class ApiError extends Error {
   readonly status: number
   readonly problems: Problem[]
+  /** What the screen tells apart, such as 'no_text' for a scan, if anything. */
+  readonly code: string | undefined
 
-  constructor(message: string, status: number, problems: Problem[] = []) {
+  constructor(message: string, status: number, problems: Problem[] = [], code?: string) {
     super(message)
     this.status = status
     this.problems = problems
+    this.code = code
   }
 }
 
@@ -101,13 +110,16 @@ const send = <T>(method: string, path: string, body: unknown) =>
     body: JSON.stringify(body),
   })
 
-// The API sends { detail: "..." }, or a list of fields for a malformed
-// request. Anything else did not come from it: Vite's proxy answers an empty
-// 500 when the API is down.
+// The API sends { detail: "...", code?: "..." }, or a list of fields for a
+// malformed request. Anything else did not come from it: Vite's proxy answers an
+// empty 500 when the API is down.
 async function errorOf(response: Response): Promise<ApiError> {
   const { status } = response
-  const detail = (await response.json().catch(() => null))?.detail
-  if (typeof detail === 'string') return new ApiError(detail, status)
+  const body = await response.json().catch(() => null)
+  const detail = body?.detail
+  if (typeof detail === 'string') {
+    return new ApiError(detail, status, [], typeof body.code === 'string' ? body.code : undefined)
+  }
   const problems = Array.isArray(detail) ? detail.map(toProblem) : []
   return new ApiError(`the API answered ${status}`, status, problems)
 }
@@ -178,6 +190,13 @@ export const saveSearchProfile = (id: number | null, body: SearchProfileIn) =>
 
 export const deleteSearchProfile = (id: number) =>
   request<void>(`/search-profiles/${id}`, { method: 'DELETE' })
+
+/** The words to offer for a search: from the resume, and every role. */
+export const getSuggestions = () => request<WordSuggestions>('/search-profiles/suggestions')
+
+/** Count what some filters would show, without storing them. */
+export const postPreview = (filters: SearchFilters) =>
+  send<Preview>('POST', '/search-profiles/preview', filters)
 
 /** The sources a search profile can choose from. */
 export const getSources = () => request<Source[]>('/sources')

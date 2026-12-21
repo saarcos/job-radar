@@ -37,11 +37,20 @@ class LLMError(Exception):
     Attributes:
         usage: The attempts the API reported, which are billed although no
             answer came of them; empty if nothing answered.
+        code: 'refused_key' if the key was refused, which the screen tells
+            apart; None for the rest.
     """
 
-    def __init__(self, message: str, usage: tuple[LLMUsage, ...] = ()) -> None:
+    def __init__(
+        self,
+        message: str,
+        usage: tuple[LLMUsage, ...] = (),
+        *,
+        code: str | None = None,
+    ) -> None:
         super().__init__(message)
         self.usage = usage
+        self.code = code
 
 
 @dataclass(frozen=True)

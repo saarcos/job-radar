@@ -8,7 +8,11 @@ export function StepTitle({ children }: { children: string }) {
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => title.current?.focus(), [])
   return (
-    <h2 ref={title} tabIndex={-1} className="text-2xl font-semibold outline-none">
+    <h2
+      ref={title}
+      tabIndex={-1}
+      className="text-2xl font-semibold outline-none relay:text-[44px] relay:leading-none relay:font-extrabold"
+    >
       {children}
     </h2>
   )

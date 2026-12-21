@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 import type { Profile, ProfileIn } from '../../api/client'
 import { orNull, type Row, toRow } from '../../facts'
 import { Select, TextArea, TextField } from '../form/Field'
@@ -31,11 +33,25 @@ export const profileDraft = (profile: Profile | null): ProfileDraft => ({
 export const profileBody = (draft: ProfileDraft): ProfileIn => ({
   ...draft,
   phone: orNull(draft.phone),
-  links: draft.links.map(({ label, url }) => ({ label, url })),
+  links: draft.links.map(({ label, url }) => ({ label: label || siteOf(url), url })),
   // Never empty when it is sent: the form requires one.
   facts_language: draft.facts_language as Language,
   summary: orNull(draft.summary),
 })
+
+/**
+ * What a link is called when nobody named it: its site, as github.com. Only
+ * the address is printed, so nobody is asked; one that came named keeps its
+ * name until its address changes.
+ */
+function siteOf(url: string): string {
+  try {
+    return new URL(url.trim()).hostname.replace(/^www\./, '') || url.trim()
+  } catch {
+    // Not an address: the API refuses it, next to its field.
+    return url.trim()
+  }
+}
 
 export function ProfileFields({
   draft,
@@ -44,6 +60,7 @@ export function ProfileFields({
   draft: ProfileDraft
   onChange: (fields: Partial<ProfileDraft>) => void
 }) {
+  const links = useId()
   return (
     <>
       <TextField
@@ -80,8 +97,12 @@ export function ProfileFields({
         value={draft.phone}
         onChange={(phone) => change({ phone })}
       />
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium">Links</legend>
+      <fieldset aria-describedby={links}>
+        <legend className="text-sm font-medium office:font-bold">Links</legend>
+        <p id={links} className="mb-2 text-sm text-muted office:text-[13px] office:text-[#3c3f34]">
+          Your profiles and your portfolio, such as https://github.com/ada. The resume prints them
+          without https://.
+        </p>
         <Rows
           item="link"
           rows={draft.links}
@@ -89,21 +110,14 @@ export function ProfileFields({
           onChange={(links) => change({ links })}
         >
           {(link, index, changeLink) => (
-            <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
-              <TextField
-                label={`Label of link ${index + 1}`}
-                name={`links.${index}.label`}
-                value={link.label}
-                onChange={(label) => changeLink({ label })}
-              />
-              <TextField
-                kind="url"
-                label={`Address of link ${index + 1}`}
-                name={`links.${index}.url`}
-                value={link.url}
-                onChange={(url) => changeLink({ url })}
-              />
-            </div>
+            <TextField
+              kind="url"
+              label={`Address of link ${index + 1}`}
+              name={`links.${index}.url`}
+              value={link.url}
+              // A new address is another site: its name is worked out again.
+              onChange={(url) => changeLink({ url, label: '' })}
+            />
           )}
         </Rows>
       </fieldset>
