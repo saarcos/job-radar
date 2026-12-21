@@ -12,6 +12,8 @@ type Props<T> = {
   onChange: (rows: Row<T>[]) => void
   /** What a new one starts with; without it, nothing is added here. */
   blank?: T
+  /** Its fields have their labels above: its buttons go next to the fields. */
+  labelled?: boolean
   children: (
     row: Row<T>,
     index: number,
@@ -51,7 +53,14 @@ export function useRows<T>(rows: Row<T>[], onChange: (rows: Row<T>[]) => void) {
 }
 
 /** A list edited inside a form: its rows are added, removed and moved. */
-export function Rows<T>({ item, rows, onChange, blank, children }: Props<T>) {
+export function Rows<T>({
+  item,
+  rows,
+  onChange,
+  blank,
+  labelled = false,
+  children,
+}: Props<T>) {
   const list = useRows(rows, onChange)
   return (
     <div>
@@ -66,13 +75,15 @@ export function Rows<T>({ item, rows, onChange, blank, children }: Props<T>) {
                 (values, caret) => list.replace(index, values, caret),
               )}
             </div>
-            <MoveButtons
-              name={`${item} ${index + 1}`}
-              index={index}
-              count={rows.length}
-              onMove={(to) => list.move(index, to)}
-            />
-            <RemoveButton name={`${item} ${index + 1}`} onRemove={() => list.remove(index)} />
+            <div className={`flex gap-2 ${labelled ? 'office:mt-[1lh]' : ''}`}>
+              <MoveButtons
+                name={`${item} ${index + 1}`}
+                index={index}
+                count={rows.length}
+                onMove={(to) => list.move(index, to)}
+              />
+              <RemoveButton name={`${item} ${index + 1}`} onRemove={() => list.remove(index)} />
+            </div>
           </RowItem>
         ))}
       </ol>
@@ -109,6 +120,8 @@ export function RowItem({
 const SMALL =
   'office:mt-1 office:h-[38px] office:w-[30px] office:border office:border-sheet-ink office:p-0 office:font-bold office:text-sheet-ink'
 
+const ARROW = `rounded px-2 py-1 text-muted not-aria-disabled:hover:bg-hover not-aria-disabled:hover:text-ink aria-disabled:opacity-30 ${SMALL} office:aria-disabled:border-dashed office:aria-disabled:border-[#6d7060] office:aria-disabled:text-[#3f4237] office:aria-disabled:opacity-100`
+
 /**
  * Arrows to move something one place up or down its list.
  *
@@ -120,11 +133,14 @@ export function MoveButtons({
   index,
   count,
   onMove,
+  look = ARROW,
 }: {
   name: string
   index: number
   count: number
   onMove: (to: number) => void
+  /** How each arrow is drawn: small, if nothing else is said. */
+  look?: string
 }) {
   const arrows = [
     { symbol: '↑', direction: 'up', to: index - 1, atTheEnd: index === 0 },
@@ -139,7 +155,7 @@ export function MoveButtons({
           aria-label={`Move ${name} ${direction}`}
           aria-disabled={atTheEnd}
           onClick={() => atTheEnd || onMove(to)}
-          className={`rounded px-2 py-1 text-muted not-aria-disabled:hover:bg-hover not-aria-disabled:hover:text-ink aria-disabled:opacity-30 ${SMALL} office:aria-disabled:border-dashed office:aria-disabled:border-[#6d7060] office:aria-disabled:text-[#3f4237] office:aria-disabled:opacity-100`}
+          className={look}
         >
           {symbol}
         </button>

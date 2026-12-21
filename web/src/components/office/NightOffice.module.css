@@ -1,0 +1,12 @@
+/* The same office at night: one lamp on, over an empty chair. */
+.night {
+  position: absolute;
+  top: calc(-1 * var(--b));
+  right: -540px;
+  width: 2560px;
+  height: calc(520px + var(--b));
+  background: url('../../assets/relay/office-night.webp') 100% 100% no-repeat;
+}
+.dark {
+  filter: brightness(0.62);
+}

@@ -76,27 +76,29 @@ export function ProfileFields({
         value={draft.headline}
         onChange={(headline) => change({ headline })}
       />
-      <TextField
-        label="Location"
-        name="location"
-        hint="As it is printed, such as Lima, Peru."
-        value={draft.location}
-        onChange={(location) => change({ location })}
-      />
-      <TextField
-        kind="email"
-        label="Email"
-        name="email"
-        value={draft.email}
-        onChange={(email) => change({ email })}
-      />
-      <TextField
-        optional
-        label="Phone"
-        name="phone"
-        value={draft.phone}
-        onChange={(phone) => change({ phone })}
-      />
+      <div className="grid grid-cols-2 gap-x-3.5 gap-y-4">
+        <TextField
+          label="Location"
+          name="location"
+          hint="As it is printed, such as Lima, Peru."
+          value={draft.location}
+          onChange={(location) => change({ location })}
+        />
+        <TextField
+          kind="email"
+          label="Email"
+          name="email"
+          value={draft.email}
+          onChange={(email) => change({ email })}
+        />
+        <TextField
+          optional
+          label="Phone"
+          name="phone"
+          value={draft.phone}
+          onChange={(phone) => change({ phone })}
+        />
+      </div>
       <fieldset aria-describedby={links}>
         <legend className="text-sm font-medium office:font-bold">Links</legend>
         <p id={links} className="mb-2 text-sm text-muted office:text-[13px] office:text-[#3c3f34]">
@@ -105,6 +107,7 @@ export function ProfileFields({
         </p>
         <Rows
           item="link"
+          labelled
           rows={draft.links}
           blank={{ label: '', url: '' }}
           onChange={(links) => change({ links })}

@@ -21,7 +21,7 @@ beforeEach(() => {
 
 const field = (name: string | RegExp) => screen.findByRole<HTMLInputElement>('textbox', { name })
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
-const parts = () => screen.findByRole('navigation', { name: 'Resume' })
+const parts = () => screen.findByRole('navigation', { name: 'Parts of your resume' })
 /** A month has no role of its own; nor can it be typed outside a browser. */
 const month = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const pick = (label: string, value: string) =>
@@ -72,9 +72,12 @@ describe('the resume', () => {
     api.facts.profile = null
     renderScreen('/resume')
 
-    await parts()
-
-    expect(screen.queryByRole('link', { name: 'Download PDF' })).toBeNull()
+    const link = await screen.findByRole('link', {
+      name: 'Download PDF',
+      description: 'Nothing to print yet. It starts with your name.',
+    })
+    expect(link.getAttribute('aria-disabled')).toBe('true')
+    expect(link.hasAttribute('href')).toBe(false)
   })
 
   test('shows why it could not load', async () => {
@@ -98,29 +101,182 @@ describe('the resume', () => {
     api.facts = {
       ...api.facts,
       profile: aboutUser(),
-      experiences: [job(2, { company: 'Globex', role: 'Lead' }), job(1, { company: 'Initech' })],
-      projects: [project(1, { name: 'Radar', kind: 'Personal project' }), project(2)],
+      experiences: [
+        job(2, { company: 'Globex', role: 'Lead' }, ['Built 3 APIs']),
+        job(1, { company: 'Initech' }),
+      ],
+      projects: [
+        project(1, { name: 'Radar', kind: 'Personal project' }, ['One']),
+        project(2, {}, ['Two']),
+      ],
       education: [degree(1, { degree: 'Computer Science' })],
       skills: skills({ Backend: ['Go', 'Python'], Tools: ['Git'] }),
       certifications: [certification(1, { name: 'Cloud Basics' })],
     }
     renderScreen('/resume')
 
-    const links = within(await parts()).getAllByRole('link')
+    const links = within(await parts()).getAllByRole('link').slice(1)
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['ProfileAda Example', '/resume/profile'],
+      ['Profile: Ada ExampleBackend developer', '/resume/profile'],
       ['Add a job', '/resume/experiences/new'],
       ['GlobexLead', '/resume/experiences/2'],
-      ['InitechDeveloper', '/resume/experiences/1'],
+      ['InitechDeveloperNo bullets yet', '/resume/experiences/1'],
       ['Add a project', '/resume/projects/new'],
       ['RadarPersonal project', '/resume/projects/1'],
       ['Project 2', '/resume/projects/2'],
       ['Add a degree', '/resume/education/new'],
       ['Computer ScienceExample University', '/resume/education/1'],
-      ['SkillsBackend, Tools', '/resume/skills'],
+      ['Skills: Backend, Tools3 skills', '/resume/skills'],
       ['Add a certification', '/resume/certifications/new'],
       ['Cloud BasicsAcme', '/resume/certifications/1'],
     ])
+  })
+})
+
+describe('the terminal, with nothing open', () => {
+  const says = async () =>
+    (await screen.findByRole('region', { name: 'Your terminal says' })).textContent
+      ?.replace(/\s+/g, ' ')
+      .trim()
+  const skillsNext =
+    'Start with Skills. Anything listed there is something your resume may claim.'
+
+  test('counts what there is, and says what is missing', async () => {
+    api.facts = {
+      ...api.facts,
+      profile: aboutUser(),
+      experiences: [job(1, {}, ['One']), job(2, {}, ['Two']), job(3)],
+      projects: [project(1, {}, ['One'])],
+    }
+    renderScreen('/resume')
+
+    expect(await says()).toBe(
+      `Three jobs, one with no bullets. One project. Certifications: none. Optional. The evaluator doesn't miss what it never saw. ${skillsNext}`,
+    )
+  })
+
+  test('leaves the joke out when it would not fit', async () => {
+    api.facts = {
+      ...api.facts,
+      profile: aboutUser(),
+      experiences: [job(1)],
+      projects: [project(1), project(2)],
+    }
+    renderScreen('/resume')
+
+    expect(await says()).toBe(
+      `One job, with no bullets. Two projects, two with no bullets. Certifications: none. ${skillsNext}`,
+    )
+  })
+
+  test('counts beyond ten in digits, and the certifications', async () => {
+    api.facts = {
+      ...api.facts,
+      profile: aboutUser(),
+      experiences: Array.from({ length: 11 }, (_, id) => job(id, {}, ['One'])),
+      projects: [],
+      certifications: [certification(1), certification(2)],
+    }
+    renderScreen('/resume')
+
+    expect(await says()).toBe(`11 jobs. No projects. Certifications: two. ${skillsNext}`)
+  })
+
+  test('sends to Skills, and the focus with it', async () => {
+    api.facts.profile = aboutUser()
+    const { user, currentAddress } = renderScreen('/resume')
+
+    await user.click(await screen.findByRole('link', { name: 'Start with Skills' }))
+
+    const form = within(await screen.findByRole('form', { name: 'Skills' }))
+    expect(currentAddress()).toBe('/resume/skills')
+    expect(document.activeElement).toBe(form.getByRole('heading', { name: 'Skills' }))
+  })
+
+  test('sends to the profile first when there is none', async () => {
+    api.facts = { ...api.facts, profile: null, experiences: [job(1, {}, ['One'])] }
+    renderScreen('/resume')
+
+    expect(await says()).toContain('Start with your name. Without it, there is nothing to print.')
+    expect(
+      screen.getByRole('link', { name: 'Start with your name' }).getAttribute('href'),
+    ).toBe('/resume/profile')
+  })
+
+  test('has a blank sheet, and the way to the welcome, with nothing written', async () => {
+    api.facts = {
+      profile: aboutUser(),
+      experiences: [],
+      projects: [],
+      education: [],
+      skills: [],
+      certifications: [certification(1)],
+    }
+    const { user, currentAddress } = renderScreen('/resume')
+    expect(await screen.findByRole('img', { name: /a finished resume sticking out/ })).toBeDefined()
+
+    // Not entering with nothing, which goes to the welcome by itself.
+    api.facts = { ...api.facts, profile: null }
+    await user.click(within(await parts()).getByRole('link', { name: /Certification 1/ }))
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete it' }))
+
+    expect(await screen.findByRole('img', { name: /a blank sheet sticking out/ })).toBeDefined()
+    expect(await says()).toBe(
+      "Nothing here yet. I can't help with nothing. Start with your resume. A PDF, your own words, or 6 forms.",
+    )
+    await user.click(screen.getByRole('link', { name: 'Start with your resume' }))
+    expect(currentAddress()).toBe('/welcome')
+  })
+})
+
+describe('what has no bullets', () => {
+  test('is stamped to review, until it has one', async () => {
+    api.facts.experiences = [job(1, { company: 'Globex' })]
+    const { user } = renderScreen('/resume/experiences/1')
+    const line = within(await parts()).getByRole('link', { name: /Globex/ })
+    expect(within(line).getByText('No bullets yet')).toBeDefined()
+    expect(within(line).getByRole('img', { name: 'Stamp: to review' })).toBeDefined()
+
+    await user.click(button('Add a bullet'))
+    await user.keyboard('Built 3 APIs')
+    await user.click(button('Save'))
+
+    await waitFor(() => expect(within(line).queryByText('No bullets yet')).toBeNull())
+    expect(within(line).queryByRole('img')).toBeNull()
+  })
+})
+
+describe('the form of a part', () => {
+  test.each([
+    ['/resume/profile', 'Profile', /^The headline is read first/],
+    ['/resume/experiences/1', 'Edit job', /^One verb, one technology, one number/],
+    ['/resume/projects/new', 'New project', /^Say who uses it, and how many/],
+    ['/resume/education/new', 'New degree', /^The degree and the date/],
+    ['/resume/skills', 'Skills', /^Anything you list here/],
+    ['/resume/certifications/new', 'New certification', /^Add the address where each one/],
+  ])('has the advice of the terminal: %s', async (address, title, advice) => {
+    api.facts.experiences = [job(1)]
+    renderScreen(address)
+
+    const terminal = await screen.findByRole('region', { name: 'Your terminal says' })
+    expect(within(terminal).getByRole('status').textContent).toMatch(advice)
+    expect(screen.getByRole('form', { name: title })).toBeDefined()
+  })
+
+  test('takes the focus to its title for a new item, and not from the index', async () => {
+    api.facts.experiences = [job(1, { company: 'Globex' })]
+    const { user } = renderScreen('/resume')
+    const line = within(await parts()).getByRole('link', { name: /Globex/ })
+    await user.click(line)
+    await screen.findByRole('heading', { name: 'Edit job' })
+    expect(document.activeElement).toBe(line)
+
+    await user.click(within(await parts()).getByRole('link', { name: 'Add a job' }))
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'New job' })),
+    )
   })
 })
 
@@ -304,9 +460,13 @@ describe('changes not saved yet', () => {
     await leave()
     const question = await screen.findByRole('alertdialog', { name: 'Your changes are not saved' })
     expect(currentAddress()).toBe('/resume/profile')
-    await user.click(within(question).getByRole('button', { name: 'Keep editing' }))
+    expect(question.textContent).toContain(
+      'What you wrote here is stored only when you save it. The rest of your resume stays.',
+    )
+    await user.keyboard('{Escape}')
 
     expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Postings' }))
     expect((await field('Headline')).value).toBe('Backend developer!')
 
     await leave()
@@ -608,6 +768,10 @@ describe('deleting', () => {
     const dialog = await screen.findByRole('alertdialog', { name: question })
     await user.click(within(dialog).getByRole('button', { name: 'Keep it' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(document.activeElement).toBe(button('Delete'))
+    await user.keyboard('{Enter}{Escape}')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(document.activeElement).toBe(button('Delete'))
     expect(api.saves).toEqual([])
 
     // What was written and not saved goes with it: there is nothing to ask.
@@ -618,6 +782,7 @@ describe('deleting', () => {
     await waitFor(() => expect(currentAddress()).toBe('/resume'))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(api.saves).toEqual([{ request: 'DELETE /api/experiences/1' }])
+    await waitFor(async () => expect(document.activeElement).toBe(await parts()))
     await waitFor(async () =>
       expect(within(await parts()).queryByRole('link', { name: /Globex/ })).toBeNull(),
     )
@@ -663,7 +828,7 @@ describe('the skills', () => {
   test('are written by group, and stored one by one', async () => {
     const { user } = renderScreen('/resume')
     const link = within(await parts()).getByRole('link', { name: /Skills/ })
-    expect(link.textContent).toBe('SkillsNot filled in yet')
+    expect(link.textContent).toBe('Skills: Not filled in yetWhat your resume may claim')
     await user.click(link)
 
     await user.click(await screen.findByRole('button', { name: 'Add a group' }))
@@ -677,7 +842,7 @@ describe('the skills', () => {
     await screen.findByText('Saved')
     const body = sent({ Backend: ['Go', 'Python'], Languages: ['English (work, 2 years)'] })
     expect(api.saves).toEqual([{ request: 'PUT /api/skills', body }])
-    expect(link.textContent).toBe('SkillsBackend, Languages')
+    expect(link.textContent).toBe('Skills: Backend, Languages3 skills')
   })
 
   test('can have a group renamed, moved and removed', async () => {
@@ -733,8 +898,8 @@ describe('the order of a list', () => {
   })
   const companies = async () =>
     within(await parts())
-      .getAllByRole('link', { name: /Developer$/ })
-      .map((link) => link.textContent?.replace('Developer', ''))
+      .getAllByRole('link', { name: /Developer/ })
+      .map((link) => link.textContent?.replace(/Developer.*/, ''))
 
   test('is changed with the arrows, and stored at once', async () => {
     const { user } = renderScreen('/resume')

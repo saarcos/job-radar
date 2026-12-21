@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 
 import { DraftForm } from './DraftForm'
 
-type Props<Stored, Draft, Body, Saved extends Stored> = Omit<
+export type PaneFormProps<Stored, Draft, Body, Saved extends Stored> = Omit<
   ComponentProps<typeof DraftForm<Stored, Draft, Body, Saved>>,
   'className' | 'locked'
 > & {
@@ -17,7 +17,7 @@ export function PaneForm<Stored, Draft, Body, Saved extends Stored>({
   title,
   back,
   ...form
-}: Props<Stored, Draft, Body, Saved>) {
+}: PaneFormProps<Stored, Draft, Body, Saved>) {
   return (
     // In the relay, the column it is in scrolls: so that what sticks sticks to it.
     <div className="h-full overflow-y-auto px-5 py-6 relay:overflow-visible md:px-10">

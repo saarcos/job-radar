@@ -35,12 +35,13 @@ export function SkillsFields({
       </p>
       <Rows
         item="group"
+        labelled
         rows={groups}
         blank={{ category: '', names: '' }}
         onChange={(groups) => change({ groups })}
       >
         {(group, index, changeGroup) => (
-          <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+          <div className="grid grid-cols-[178px_minmax(0,1fr)] gap-3">
             <TextField
               label={`Title of group ${index + 1}`}
               value={group.category}

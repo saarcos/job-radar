@@ -5,7 +5,7 @@ import { useSave } from '../../api/queries'
 import { formAt } from '../../facts'
 import { NotFound } from '../NotFound'
 import { DeleteButton } from './DeleteButton'
-import { PaneForm } from './PaneForm'
+import { PaneForm, type PaneFormProps } from './PaneForm'
 
 type Props<Stored extends { id: number }, Draft, Body> = {
   /** What one of them is called: 'job'. */
@@ -26,6 +26,8 @@ type Props<Stored extends { id: number }, Draft, Body> = {
   whatIsLost: (item: Stored) => string | null
   /** Where the items are read from: it is read again after any change. */
   readFrom: QueryKey
+  /** What it is drawn on: next to its list, if nothing else is said. */
+  frame?: (form: PaneFormProps<Stored | null, Draft, Body, Stored>) => React.ReactNode
   /** What else changes when one is saved. Deleting it changes nothing but the items. */
   alsoChanges?: QueryKey[]
   /** The fields, given also what is stored, null for a new one. */
@@ -66,6 +68,7 @@ function OpenItem<Stored extends { id: number }, Draft, Body>({
   whatIsLost,
   readFrom,
   alsoChanges = [],
+  frame = (form) => <PaneForm {...form} />,
   children,
   ...drafting
 }: OpenProps<Stored, Draft, Body>) {
@@ -81,20 +84,17 @@ function OpenItem<Stored extends { id: number }, Draft, Body>({
   }, [readFrom])
   const lost = item && whatIsLost(item)
 
-  return (
-    <PaneForm
-      {...drafting}
-      title={item ? `Edit ${name}` : `New ${name}`}
-      back={back}
-      stored={item}
-      saving={saving}
-      onSaved={(saved) => {
-        // With its own address, saving it again does not add another one.
-        if (!item) navigate(addressOf(saved.id), { replace: true, state: { form } })
-      }}
-      actions={lost ? () => <DeleteButton what={lost} deleting={deleting} /> : undefined}
-    >
-      {(draft, change) => children(draft, change, item)}
-    </PaneForm>
-  )
+  return frame({
+    ...drafting,
+    title: item ? `Edit ${name}` : `New ${name}`,
+    back,
+    stored: item,
+    saving,
+    onSaved: (saved) => {
+      // With its own address, saving it again does not add another one.
+      if (!item) navigate(addressOf(saved.id), { replace: true, state: { form } })
+    },
+    actions: lost ? () => <DeleteButton what={lost} deleting={deleting} /> : undefined,
+    children: (draft, change) => children(draft, change, item),
+  })
 }

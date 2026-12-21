@@ -27,34 +27,38 @@ export function CertificationFields({
 }) {
   return (
     <>
-      <TextField
-        label="Name"
-        name="name"
-        value={draft.name}
-        onChange={(name) => change({ name })}
-      />
-      <TextField
-        label="Issuer"
-        name="issuer"
-        value={draft.issuer}
-        onChange={(issuer) => change({ issuer })}
-      />
-      <TextField
-        optional
-        kind="month"
-        label="Issued"
-        name="issued_date"
-        value={draft.issued_date}
-        onChange={(issued_date) => change({ issued_date })}
-      />
-      <TextField
-        optional
-        kind="url"
-        label="Address to check it"
-        name="url"
-        value={draft.url}
-        onChange={(url) => change({ url })}
-      />
+      <div className="grid grid-cols-2 gap-x-3.5">
+        <TextField
+          label="Name"
+          name="name"
+          value={draft.name}
+          onChange={(name) => change({ name })}
+        />
+        <TextField
+          label="Issuer"
+          name="issuer"
+          value={draft.issuer}
+          onChange={(issuer) => change({ issuer })}
+        />
+      </div>
+      <div className="grid grid-cols-[212px_minmax(0,1fr)] gap-x-3.5">
+        <TextField
+          optional
+          kind="month"
+          label="Issued"
+          name="issued_date"
+          value={draft.issued_date}
+          onChange={(issued_date) => change({ issued_date })}
+        />
+        <TextField
+          optional
+          kind="url"
+          label="Address to check it"
+          name="url"
+          value={draft.url}
+          onChange={(url) => change({ url })}
+        />
+      </div>
     </>
   )
 }

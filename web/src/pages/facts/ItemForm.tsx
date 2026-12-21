@@ -1,5 +1,6 @@
 import { useOutletContext } from 'react-router'
 
+import { ADVICE } from '../../advice'
 import {
   deleteItem,
   type Facts,
@@ -11,6 +12,7 @@ import {
 import { FACTS } from '../../api/queries'
 import type { Fields } from '../../components/form/DraftForm'
 import { ItemForm as AnyItemForm } from '../../components/form/ItemForm'
+import { SheetForm } from '../../components/office/SheetForm'
 
 type Props<S extends Section, Draft> = {
   section: S
@@ -34,6 +36,7 @@ export function ItemForm<S extends Section, Draft>({ section, ...form }: Props<S
       remove={(id) => deleteItem(section, id)}
       whatIsLost={(item) => whatIsLost(form.name, item)}
       readFrom={FACTS}
+      frame={(form) => <SheetForm {...form} says={ADVICE[section]} />}
     />
   )
 }

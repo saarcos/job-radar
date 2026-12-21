@@ -1,0 +1,42 @@
+/* The terminal up close, with nothing open: what it says is all there is. */
+.terminal {
+  width: 528px;
+  height: 568px;
+  image-rendering: pixelated;
+}
+.picture {
+  position: absolute;
+  inset: 0;
+  background: url('../../assets/relay/terminal-large.webp');
+}
+.blank {
+  background-image: url('../../assets/relay/terminal-large-blank.webp');
+}
+/* Its glass, as crooked as the rest of it. */
+.screen {
+  position: absolute;
+  left: 89px;
+  top: 214px;
+  box-sizing: border-box;
+  /* So that any count of jobs and projects fits in 4 lines, up to two digits. */
+  width: 340px;
+  height: 196px;
+  transform: rotate(-2.58deg);
+  color: #cfe8c6;
+  font-family: var(--font-screen);
+  font-size: 25px;
+  font-stretch: normal;
+  line-height: 26px;
+}
+.screen a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.screen a:hover {
+  background: #cfe8c6;
+  color: #10160f;
+}
+.screen a:focus-visible {
+  outline-color: #cfe8c6;
+}

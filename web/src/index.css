@@ -33,7 +33,8 @@
 }
 
 /* The relay: an office at night where one machine applies and another rejects.
-   So far only Postings is in it: its root has data-theme="relay".
+   So far Postings, the welcome and the resume are in it: the root of each has
+   data-theme="relay".
 
    It is this same theme with other values, so the components that other screens
    share follow it by themselves. relay: is for what is not a value, as dark:
@@ -41,8 +42,9 @@
    goes away. */
 @custom-variant relay (&:where([data-theme='relay'], [data-theme='relay'] *));
 
-/* The office of the welcome, inside the relay: the forms that Postings shares
-   are drawn there on paper, and only there. Its root has data-office. */
+/* The office of the applicant, inside the relay: the welcome and the resume. The
+   forms that Postings shares are drawn there on paper, and only there. The root
+   of each has data-office. */
 @custom-variant office (&:where([data-office], [data-office] *));
 
 @layer base {
