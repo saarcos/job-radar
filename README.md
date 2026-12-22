@@ -257,6 +257,7 @@ npm run build
 
 The same four commands check the extension, in `extension/`.
 
-Concurrency and load tests, with JMeter, are in [perf/](perf/README.md).
+End-to-end tests, with Playwright, are in [e2e/](e2e/README.md). Concurrency and load
+tests, with JMeter, are in [perf/](perf/README.md).
 
 Unit tests (`tests/unit/`) need neither the network nor a database.

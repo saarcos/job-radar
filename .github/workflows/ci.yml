@@ -143,3 +143,44 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  # The app as a person uses it: a real browser against the real API and
+  # Postgres. On every PR, unlike perf.yml: these pass or fail, whatever the
+  # machine takes.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: e2e
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: e2e/.node-version
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      # Only the one without a window, and the system libraries it needs.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: docker compose -f ../testbed/compose.yml up -d --build --wait
+      - run: npm test
+
+      - if: failure()
+        run: docker compose -f ../testbed/compose.yml logs api
+
+      # With the trace of each test that failed.
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright
+          path: e2e/playwright-report/

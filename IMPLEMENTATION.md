@@ -384,6 +384,7 @@ job-radar/
 │   └── integration/test_*.py     # contra el Postgres de compose y el de CI
 ├── testbed/                      # la app con un modelo y fuentes falsos, para probarla desde fuera (B28)
 ├── perf/                         # planes de JMeter, cómo correrlos y qué encontraron (B28)
+├── e2e/                          # pruebas de Playwright: la app entera, en un navegador de verdad (B29)
 ├── extension/                    # la extensión de Chrome (B26): TS compilado con tsc, sin bundler
 │   ├── public/                   # manifest.json, popup.html e iconos, que se copian a dist/ como están
 │   ├── src/read.ts               # readPosting(): la oferta abierta, leída dentro de la página
@@ -1533,7 +1534,21 @@ Lo que se decidió al implementarlo:
 - **Con 500** abre en 0,64 s, y recorrer 334 hojas toma 24 ms por cuadro.
 - **Las otras pantallas no cambiaron:** Postings, Resume, el CV adaptado, Investment y la bienvenida, a dos tamaños, idénticas píxel a píxel a las de `main`; también con la base vacía y con la API apagada.
 
-**B33 · Marcar varias como `ghosted`** — las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
+**B29 · De punta a punta, con Playwright** — la app como la usa una persona: un Chromium de verdad contra la API y Postgres de verdad. Usa el banco de pruebas de B28. Sin migración.
+
+Lo que se decidió al implementarlo:
+- **Seis pruebas, y no sesenta.** Cada una tarda segundos y cruza la pantalla, la API y la base; cubren lo que se rompe entre ellas. Lo demás ya lo prueban Vitest y pytest, más rápido y diciendo mejor qué falló.
+- **Corren en cada PR**, al revés que JMeter: pasan o no pasan, sin medir tiempos.
+- **Playwright corre fuera de Docker**, contra `testbed/compose.yml`: así se puede ver el navegador, y no hace falta otro compose.
+- **Cada prueba vacía y llena la base antes de empezar**, y corren de una en una, porque la comparten.
+- **Sin reintentos.** Una prueba que solo pasa a la segunda esconde un fallo, de la app o de la prueba. En este bloque hubo uno de cada una.
+- **Todo se busca por su rol y su nombre**, como lo encuentra una persona o un lector de pantalla. Ninguna prueba espera un tiempo fijo; la única pausa es para que guardar sea lento a propósito.
+
+**Encontró un fallo:** si guardar que una oferta se vio tardaba más que ir a `Seen`, la lista llegaba sin ella y no se volvía a pedir. Ahora `marks.ts` recarga también esa lista.
+
+*Listo:* un PR que rompe un recorrido principal se ve antes del merge. Probado el 22-dic: cada una pasó 20 veces sin un fallo y, al quitar el bloqueo de B28, la del doble cobro falló, con dos llamadas.
+
+**B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

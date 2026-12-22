@@ -321,16 +321,19 @@ With it every screen is in the office, so the first theme is gone, and with it
 has what was decided. Checked on 2026-12-22 in the browser, on a copy of the dev
 database with made-up applications and with no model key.
 
+**B29 · End-to-end tests, with Playwright — done.** `e2e/` has six tests that use the app
+in a real Chromium, against the testbed of B28, and CI runs them on every PR, in the job
+`e2e`. They found that a posting opened just before going to **Seen** could be missing
+there: fixed. B29 in `IMPLEMENTATION.md` has what was decided. Each one passed 20 times on
+2026-12-22, with no failure.
+
 ## Next
 
-**B29, end-to-end tests with Playwright**, on the testbed of B28: every screen has its
-new design.
+**B21, README with screenshots**, for the first version.
 
-**B33, many applications marked as ghosted at once**, those with 65 days or more. It
+After it, **B33, many applications marked as ghosted at once**, those with 65 days or more. It
 needs the author's drawing and an endpoint of its own: `PUT /api/applications/{id}`
 replaces the whole application, and the list does not send its notes.
-
-Then B21 (README with screenshots).
 
 ## Pending
 
@@ -355,10 +358,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
   `extension/tests/fixtures/`, with nothing personal in it. Only the interface in
   Spanish has been seen: for others, the words of the workplace are a guess
   (`WORKPLACES` in `read.ts`), and an unknown one is stored as null.
-- **`extension` is not a required check either.** Same as `frontend`, below.
-- **`frontend` is not a required check yet.** Add it to the ruleset: until
-  then, a PR that breaks the screen can be merged. It ran on B10's PR, so the
-  ruleset picker already offers it.
+- **`e2e` and `extension` are not required checks yet.** `backend` and `frontend` are.
+  Add them to the ruleset: until then, a PR that breaks them can be merged. The picker
+  offers a job once it has run.
 - **After changing the API, run `npm run gen:api` in `web/`.** It rewrites
   `openapi.json` and `schema.d.ts`; commit both. `openapi-typescript` runs
   through `npx`, with its own TypeScript 5.9: it cannot be installed next to
