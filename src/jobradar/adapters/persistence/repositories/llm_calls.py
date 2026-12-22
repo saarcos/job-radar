@@ -51,6 +51,12 @@ def spend_by_model(session: Session) -> list[ModelSpend]:
     return [ModelSpend(*line) for line in session.execute(query)]
 
 
+def tokens_by_call(session: Session) -> Sequence[tuple[int, int]]:
+    """What each recorded call read and wrote, whichever its model."""
+    query = select(LLMCallRow.tokens_in, LLMCallRow.tokens_out)
+    return [(read, written) for read, written in session.execute(query)]
+
+
 def spent_on(session: Session, job_posting_id: int) -> Decimal | None:
     """What the calls for a posting add up to, also those that failed.
 

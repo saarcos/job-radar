@@ -1506,6 +1506,22 @@ export interface components {
             sources: string[];
         };
         /**
+         * LargerModel
+         * @description The largest model of the provider that is set up, and what it would cost.
+         *
+         *     Attributes:
+         *         model: The model, as the API names it.
+         *         cost_usd: The recorded calls, failed ones included, at its price of
+         *             today. It is a guess: it would not write the same. None with no
+         *             calls, or if it is no more than what was spent.
+         */
+        LargerModel: {
+            /** Model */
+            model: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+        };
+        /**
          * Link
          * @description A link printed next to the contact details.
          *
@@ -2085,6 +2101,8 @@ export interface components {
          *         average_cost_usd: The whole cost over the generations, so a failed call
          *             raises it. None with no generation, or if a price is missing.
          *         by_model: The same, for each model.
+         *         larger_model: The one to upgrade to; None if there is none larger than
+         *             the one that is set up.
          */
         Spend: {
             /** Cost Usd */
@@ -2099,6 +2117,7 @@ export interface components {
             average_cost_usd: string | null;
             /** By Model */
             by_model: components["schemas"]["ModelSpend"][];
+            larger_model: components["schemas"]["LargerModel"] | null;
         };
         /** StatusChangeOut */
         StatusChangeOut: {

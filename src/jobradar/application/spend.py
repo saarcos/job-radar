@@ -5,10 +5,28 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from jobradar.adapters.llm.prices import LARGEST, is_largest, priced
 from jobradar.adapters.persistence.repositories.llm_calls import (
     ModelSpend,
     spend_by_model,
+    tokens_by_call,
 )
+from jobradar.ports.llm import LLMProvider
+
+
+@dataclass(frozen=True)
+class LargerModel:
+    """The largest model of the provider that is set up, and what it would cost.
+
+    Attributes:
+        model: The model, as the API names it.
+        cost_usd: The recorded calls, failed ones included, at its price of
+            today. It is a guess: it would not write the same. None with no
+            calls, or if it is no more than what was spent.
+    """
+
+    model: str
+    cost_usd: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -25,6 +43,8 @@ class Spend:
         average_cost_usd: The whole cost over the generations, so a failed call
             raises it. None with no generation, or if a price is missing.
         by_model: The same, for each model.
+        larger_model: The one to upgrade to; None if there is none larger than
+            the one that is set up.
     """
 
     cost_usd: Decimal
@@ -33,9 +53,16 @@ class Spend:
     generations: int
     average_cost_usd: Decimal | None
     by_model: list[ModelSpend]
+    larger_model: LargerModel | None
 
 
-def get_spend(session: Session) -> Spend:
+def get_spend(session: Session, provider: LLMProvider, model: str) -> Spend:
+    """What was spent, and what a larger model than this one would have cost.
+
+    Args:
+        provider: That of the model that is set up.
+        model: The model that is set up, which may not have been called yet.
+    """
     by_model = spend_by_model(session)
     cost = sum((line.cost_usd for line in by_model), Decimal(0))
     unpriced = sum(line.unpriced_calls for line in by_model)
@@ -49,4 +76,19 @@ def get_spend(session: Session) -> Spend:
             round(cost / generations, 6) if generations and not unpriced else None
         ),
         by_model=by_model,
+        larger_model=(
+            None if is_largest(provider, model) else _larger(session, provider, cost)
+        ),
     )
+
+
+def _larger(session: Session, provider: LLMProvider, spent: Decimal) -> LargerModel:
+    model = LARGEST[provider]
+    # Each call by itself: a long one can cost more per token.
+    costs = [
+        priced(provider, model, read, written).cost_usd
+        for read, written in tokens_by_call(session)
+    ]
+    cost = round(sum((cost for cost in costs if cost is not None), Decimal(0)), 6)
+    known = None not in costs and cost > spent
+    return LargerModel(model, cost if known else None)

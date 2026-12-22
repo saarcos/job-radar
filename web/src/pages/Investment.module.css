@@ -1,0 +1,48 @@
+/* What utilities cannot say well of the receipt: its cut edge, the slot it comes
+   out of, and the office behind the evaluator. */
+
+/* The slot of the printer, a little wider than the paper. */
+.printer {
+  position: relative;
+}
+.printer::before {
+  content: '';
+  position: absolute;
+  inset: 0 -10px auto;
+  height: 12px;
+  background: #0b0c09;
+  box-shadow: inset 0 0 0 3px #4d5446;
+}
+
+/* Torn off with teeth. */
+.receipt {
+  position: relative;
+  margin-top: 6px;
+  padding: 26px 28px 40px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 0 0 / 16px
+    100%;
+}
+
+/* The office stands on the counter, however tall the card is. */
+.scene {
+  border-left: 2px solid #4d5446;
+  background:
+    url('../assets/relay/counter.webp') center bottom repeat-x,
+    url('../assets/relay/duct.webp') 0 80px repeat-x,
+    url('../assets/relay/office.webp') -100px max(100px, calc(100% - 40px)) no-repeat,
+    #1b1c14;
+  image-rendering: pixelated;
+}
+
+/* By the room it has, next to the evaluator. */
+.pitch {
+  container-type: inline-size;
+}
+.motto {
+  font-size: clamp(44px, 16cqi, 80px);
+  line-height: 0.98;
+}
+/* With "never the model." in a line. */
+.longer {
+  font-size: clamp(40px, 14.5cqi, 80px);
+}

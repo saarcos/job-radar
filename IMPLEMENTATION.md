@@ -1011,8 +1011,13 @@ GET    /api/model                        → { name, key, ready }: el modelo de 
                                             variable de su key y si está puesta; nunca la key
 GET    /api/spend                        → lo que suman las llamadas: { cost_usd, calls,
                                             unpriced_calls, generations, average_cost_usd,
-                                            by_model }. Los montos van como texto, sin perder
-                                            decimales; es una estimación, la factura es del proveedor
+                                            by_model, larger_model }. Los montos van como texto, sin
+                                            perder decimales; es una estimación, la factura es del
+                                            proveedor. larger_model es { model, cost_usd }: el modelo
+                                            más grande del proveedor de LLM_MODEL y lo que costarían
+                                            en él esas llamadas. cost_usd es null si falta un precio o
+                                            si no supera lo gastado, y larger_model es null si ya se
+                                            usa el más grande (B31)
 
 GET    /api/facts                        → el FactsBundle completo, en el orden del CV;
                                             profile es null si todavía no se cargó
@@ -1274,7 +1279,7 @@ Lo que se decidió al implementarlo, además de §4.3:
 
 **B26 (21-dic)** entró después de B25: adaptar el CV también a las ofertas que se encuentran en LinkedIn.
 
-**B27 (21-dic)** sigue con el rediseño de B24: Resume y el CV adaptado. **B30 (21-dic)** también: Postings sin oferta abierta. B28 (JMeter) y B29 (Playwright) son de pruebas y van aparte.
+**B27 (21-dic)** sigue con el rediseño de B24: Resume y el CV adaptado. **B30 (21-dic)** también: Postings sin oferta abierta. **B31 (21-dic)** igual: `Investment`. B28 (JMeter) y B29 (Playwright) son de pruebas y van aparte.
 
 **B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + un adaptador para Anthropic y otro para OpenAI (§4.2). Ningún test llama a un modelo real. El `FakeLLMClient` vive en `tests/fakes.py`, como `FakeSource`. Elegir el adaptador según `LLM_MODEL` se cablea en B17, con su primer usuario. Un selector de modelo en pantalla, si hace falta, va en B19.
 
@@ -1379,7 +1384,7 @@ Lo que se decidió al implementarlo, además de §6, §7.4 y §8:
 **B22 · Gasto** — cuánto suma `llm_calls`, en una página propia, `/investment`.
 
 Lo que se decidió al implementarlo, además de §8:
-- **En pantalla va un solo total**, y no uno por modelo y por mes como decía el plan: alcanza para saber cuánto se lleva gastado. El desglose por modelo, con sus tokens, viene en la respuesta. Por mes no se calcula; la fecha está en cada fila, así que agregarlo no pide migración.
+- **En pantalla va un solo total**, y no uno por modelo y por mes como decía el plan: alcanza para saber cuánto se lleva gastado. El desglose por modelo, con sus tokens, viene en la respuesta, y desde B31 se muestra. Por mes no se calcula; la fecha está en cada fila, así que agregarlo no pide migración.
 - **Una generación es una llamada que dio una respuesta útil**, también la del import. Una que falló cuenta en el total y en el promedio, pero no es una generación: el promedio es lo que costó conseguir cada una. Si otro modelo tuvo que reintentarla, son dos llamadas y una generación.
 - **Una llamada sin precio conocido no cuenta como gratis**: la pantalla dice cuántas faltan en el total, y no hay promedio.
 - **El resumen de postulaciones se cuenta en la pantalla**, con `GET /api/applications`, por el estado de hoy: `applied` espera, `ghosted` fue ignorada y el resto tuvo respuesta. Una que pasó por una entrevista y quedó en `ghosted` cuenta como ignorada.
@@ -1414,7 +1419,7 @@ Medido el 19-dic en Chrome, sobre una copia de la base de desarrollo, sin la key
 - **Las otras pantallas no cambiaron:** ocho direcciones, a dos anchos, idénticas píxel a píxel a las de `main`.
 - **La modalidad y la región van en una misma frase**, y en 198 ofertas la región es solo `Remote`: ahí se omite, para no decir "Fully remote, Remote".
 
-Ya definido para `Investment` (19-dic), sobre un diseño del autor: un recibo impreso, con humor seco y sellos. A lo que ya muestra B22 le suma una tarjeta de cliente: cada generación es un sello `PAID`, cada 10 se sube de nivel, y dice cuántas faltan para el siguiente. Sale de `generations`, sin tocar la API: 117 son el nivel 12 con 7 sellos. Faltan los nombres de los niveles.
+El diseño de `Investment` se definió el 19-dic y se hizo en B31.
 
 **B25 · La bienvenida, en la oficina** — quien entra sin CV termina con su CV y su primera búsqueda guardados, guiado por su terminal y sin escribir las palabras clave de memoria. Sobre un diseño del autor, en el tono de B24. Sin migración.
 
@@ -1498,6 +1503,19 @@ Lo que se decidió al implementarlo:
 - **`run.sh` lee los resultados** porque JMeter termina con 0 aunque fallen las comprobaciones.
 
 *Listo:* mandar dos veces lo mismo a la vez no paga dos veces ni responde un 500. Probado el 21-dic: `races.jmx` pasó de 5 fallos a ninguno en 29 pedidos, y el p95 de la lista bajó un 38 % con 1000 ofertas y un usuario. Los números y lo que no dicen están en `perf/results.md`.
+
+**B31 · Investment, en papel** — cuánto se lleva gastado, como un recibo impreso, y lo que una máquina recomienda después: una máquina más grande. Sobre un diseño del autor, en el tono de B24. Sin migración.
+
+Lo que se decidió al implementarlo, además de §8:
+- **La tarjeta de cliente sale de `generations`** (`web/src/pages/customer.ts`): cada generación es un sello `PAID` y cada 10 se sube de nivel, así que 117 son el nivel 12 con 7 sellos. Los niveles tienen nombre: 2 `returning customer`, 3 `valued customer`, 4 `loyal customer`, 5 `preferred customer`, 6 `dependent customer`, 7 `recurring revenue`, 8 `case study`, y del 9 en adelante `irreplaceable customer`. Un lector de pantalla oye "7 of 10 paid", y no diez sellos.
+- **El precio en un modelo más grande es de verdad**, porque los personajes pueden mentir y los números no (B24): son los tokens de cada llamada registrada, al precio público de hoy. Debajo dice que es un estimado y de qué modelo.
+- **Cada llamada se calcula por separado**: OpenAI cobra más por token en las muy largas, y sumar antes los tokens inflaría la cifra.
+- **El modelo más grande de cada proveedor está fijo en el código** (`LARGEST`, en `prices.py`), y hay que cambiarlo a mano cuando salga otro. Un test falla si la lista de precios deja de traerlo.
+- **Con el más grande ya puesto no hay a qué subir:** la tarjeta dice "Perhaps it was never the model. Perhaps it was you.", sin cifra ni `How to upgrade`.
+- **Lo que falta va sin broma:** un costo desconocido, lo que no se pudo leer y la espera se dicen tal cual. Sin llamadas se ve la tarjeta vacía, sin el sello `GOOD WORK`.
+- **El costo y las postulaciones se leen por separado:** si uno falla, el otro se sigue viendo.
+
+*Listo:* saber cuánto se lleva gastado, en qué modelo y cuánto falta para ser `returning customer`. Probado el 21-dic en Chrome, sobre una copia de la base de desarrollo y sin la key del modelo: las 5 llamadas reales (US$0,38, y US$0,75 en `claude-fable-5-2`); con 117 generaciones inventadas, una llamada fallida y una sin precio; con el modelo más grande puesto; sin ninguna llamada; y con la API apagada. A 1280x650, 1366x650, 1920x945 y 1920x1080 no hay scroll lateral, y las otras pantallas quedaron idénticas píxel a píxel.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

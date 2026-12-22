@@ -253,7 +253,7 @@ cost but is not a generation, and one with no known price is counted apart: then
 there is no average. No migration. Checked on 2026-12-19 in the browser, on a
 copy of the dev database and with no model key.
 
-**B24 · Redesign — Postings is done, the other screens are not.** Design G: a night
+**B24 · Redesign — all but Applications is done.** Design G: a night
 office where one machine writes the application and another rejects it. The root of
 `Jobs.tsx` carries `data-theme="relay"`, which gives the tokens of `index.css`
 other values, so shared components follow it and the other screens look the same as
@@ -308,14 +308,20 @@ pairs of requests that answered a 500 are a 409 too. The list of postings takes 
 less. No migration. `perf/results.md` has the numbers, and B28 in `IMPLEMENTATION.md`
 what was decided.
 
+**B31 · Investment, on paper — done.** The receipt has the total, a card with a stamp
+for each generation, and how the applications are going. Next to it, what each model
+has cost, and what the same calls would have cost on a larger one: `larger_model` in
+`GET /api/spend`. No migration. B31 in `IMPLEMENTATION.md` has what was decided.
+Checked on 2026-12-21 in the browser, on a copy of the dev database and with no model
+key.
+
 ## Next
 
 **B29, end-to-end tests with Playwright**, on the same testbed, once every screen has
 its new design.
 
-**B24, the other screens** (Applications and `Investment`), in the same tone, after
-using the app from end to end to decide the design of each one. `Investment` already has one, described under B24 in
-`IMPLEMENTATION.md`. Then B21 (README with screenshots).
+**B32, Applications**, the last screen of B24, in the same tone. Then B21 (README with
+screenshots).
 
 ## Pending
 
@@ -474,9 +480,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
   draws its forms on paper.
 - **Postings is made for 1280 px and up.** Its three columns do not stack on a
   narrower window (decided in B24: mobile does not matter).
-- **The names of the levels** of the customer card of B24 are not written. With a
-  level every 10 generations there is no last one: decide what shows after the
-  last name.
+- **The largest model of each provider is written by hand** (`LARGEST` in
+  `adapters/llm/prices.py`). When a larger one comes out, `Investment` keeps
+  recommending the old one until it is changed.
 - **An application is ignored only if the user says so.** Nothing marks it as
   `ghosted` after some time, so `Waiting` grows with the ones nobody updates.
 - **Months outside Chrome.** `<input type="month">` has a picker only in

@@ -40,8 +40,9 @@ class Settings(BaseSettings):
         return None if value == "" else value
 
     @property
-    def llm_provider(self) -> str:
-        return self.llm_model.partition(":")[0]
+    def llm_provider(self) -> LLMProvider:
+        # One of the two: the validator refuses any other.
+        return "openai" if self.llm_model.startswith("openai:") else "anthropic"
 
     @property
     def llm_model_name(self) -> str:
