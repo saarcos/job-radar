@@ -1,0 +1,19 @@
+{
+  "name": "jobradar-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "lint": "oxlint --deny-warnings",
+    "test": "playwright test",
+    "ui": "playwright test --ui",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.19.5",
+    "oxlint": "^1.98.0",
+    "typescript": "~7.0.2"
+  }
+}

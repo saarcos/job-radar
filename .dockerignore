@@ -10,6 +10,7 @@
 tests
 testbed
 perf
+e2e
 web/node_modules
 web/dist
 extension
