@@ -1,13 +1,15 @@
 /* The terminal up close, with nothing open: what it says is all there is. */
 .terminal {
-  width: 528px;
-  height: 568px;
+  /* Everything is measured by its height, to be drawn smaller in a short room. */
+  --h: 568px;
+  width: calc(var(--h) * 528 / 568);
+  height: var(--h);
   image-rendering: pixelated;
 }
 .picture {
   position: absolute;
   inset: 0;
-  background: url('../../assets/relay/terminal-large.webp');
+  background: url('../../assets/relay/terminal-large.webp') 0 0 / 100% 100% no-repeat;
 }
 .blank {
   background-image: url('../../assets/relay/terminal-large-blank.webp');
@@ -15,12 +17,12 @@
 /* Its glass, as crooked as the rest of it. */
 .screen {
   position: absolute;
-  left: 89px;
-  top: 214px;
+  left: calc(var(--h) * 89 / 568);
+  top: calc(var(--h) * 214 / 568);
   box-sizing: border-box;
   /* So that any count of jobs and projects fits in 4 lines, up to two digits. */
-  width: 340px;
-  height: 196px;
+  width: calc(var(--h) * 340 / 568);
+  height: calc(var(--h) * 196 / 568);
   transform: rotate(-2.58deg);
   color: #cfe8c6;
   font-family: var(--font-screen);
@@ -39,4 +41,30 @@
 }
 .screen a:focus-visible {
   outline-color: #cfe8c6;
+}
+
+/* A desk with nothing else on it. In a low window the keyboard is cut, and never
+   the glass: at 380 px it ends 274 px down, and a window 650 px high leaves 290. */
+.desk {
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  height: 100%;
+  container-type: size;
+}
+.desk .terminal {
+  --h: clamp(380px, 100cqh - 16px, 568px);
+  position: relative;
+  flex: none;
+  /* It is not drawn pixel by pixel when it is smaller. */
+  image-rendering: auto;
+}
+.desk .picture {
+  filter: drop-shadow(0 16px 20px rgb(0 0 0 / 0.6));
+}
+@container (max-height: 495px) {
+  .desk .screen {
+    font-size: 20px;
+    line-height: 21px;
+  }
 }

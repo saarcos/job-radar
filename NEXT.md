@@ -294,11 +294,14 @@ four instructions for **What to change**. No migration. B27 in `IMPLEMENTATION.m
 has what was decided. Checked on 2026-12-21 in the browser, on a copy of the dev
 database and with a fake model.
 
-## Next
+**B30 · Postings with nothing open — done.** The big terminal of Resume
+(`BigTerminal`) waits on the empty desk, as large as the room lets it be. Its link
+takes the focus to the first posting without opening it, and is not there when the
+list is empty or could not be read. No migration. B30 in `IMPLEMENTATION.md` has what
+was decided. Checked on 2026-12-21 in the browser, on a copy of the dev database and
+with no model key. B28 and B29 are the test blocks, on their own.
 
-**Postings with nothing open**, already designed: the big terminal of Resume
-(`BigTerminal`) on the empty desk, pointing to the list. In the same PR, erase the
-stray vertical line at the left of `stamp-rejected.png`.
+## Next
 
 **B24, the other screens** (Applications and `Investment`), in the same tone, after
 using the app from end to end to decide the design of each one. `Investment` already has one, described under B24 in

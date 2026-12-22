@@ -1269,7 +1269,7 @@ Lo que se decidió al implementarlo, además de §4.3:
 
 **B26 (21-dic)** entró después de B25: adaptar el CV también a las ofertas que se encuentran en LinkedIn.
 
-**B27 (21-dic)** sigue con el rediseño de B24: Resume y el CV adaptado.
+**B27 (21-dic)** sigue con el rediseño de B24: Resume y el CV adaptado. **B30 (21-dic)** también: Postings sin oferta abierta. B28 y B29 son de pruebas y van aparte.
 
 **B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + un adaptador para Anthropic y otro para OpenAI (§4.2). Ningún test llama a un modelo real. El `FakeLLMClient` vive en `tests/fakes.py`, como `FakeSource`. Elegir el adaptador según `LLM_MODEL` se cablea en B17, con su primer usuario. Un selector de modelo en pantalla, si hace falta, va en B19.
 
@@ -1471,6 +1471,16 @@ Lo que se decidió al implementarlo:
 - **A 1280x650, 1366x650, 1920x945 y 1920x1080** no hay scroll lateral.
 - **Las otras pantallas no cambiaron:** Postings, Applications e Investment, a dos tamaños, idénticas píxel a píxel. La bienvenida solo cambió en las dos columnas, en el sello y en las flechas de links y skills.
 - **No se probó** con una respuesta real del modelo: el prompt y la validación son los de antes.
+
+**B30 · Postings sin oferta abierta** — en vez de una hoja vacía, el terminal del postulante espera en el escritorio y manda a la lista. Sobre un diseño del autor. Solo web, sin migración.
+
+Lo que se decidió al implementarlo:
+- **Es el terminal grande de Resume** (`BigTerminal`), que ahora se mide por su alto: 568 px en Resume, y entre 380 y 568 según el hueco en Postings. En una ventana baja se corta el teclado, nunca el vidrio.
+- **El enlace lleva el foco a la primera oferta, sin abrirla:** abrirla la marcaría como vista. La fila muestra su borde también al llegar con el mouse; si no, el clic parecería no hacer nada.
+- **Con la lista vacía o con error no hay enlace.** La lista ya dice qué pasó y qué hacer.
+- **Habla un solo terminal.** El chico de la escena queda con su cursor; "Choose one. I will do the talking." sale solo mientras se edita un perfil de búsqueda, donde no está el grande.
+
+*Listo:* entrar a Postings y saber qué hacer, con ofertas y sin ellas. Probado el 21-dic en Chrome, sobre una copia de la base de desarrollo y sin la key del modelo: el enlace con el mouse, abrir con Enter, volver, una pestaña vacía, descartar las dos únicas ofertas de una lista y deshacerlo. A 1280x650, 1366x650, 1920x945 y 1920x1080 no hay scroll lateral ni texto cortado, y las otras pantallas quedaron idénticas píxel a píxel, salvo una raya suelta que se borró del sello `REJECTED`.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

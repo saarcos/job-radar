@@ -4,20 +4,62 @@ import { useNavigate, useOutletContext, useParams } from 'react-router'
 import { type JobDetail as Job, type Match, messageOf, sentence } from '../api/client'
 import { useJob, useRemoveHandpicked } from '../api/queries'
 import { type Applying, useApplying } from '../applying'
-import { Columns } from '../components/Columns'
+import { BareColumns, Columns } from '../components/Columns'
 import { Description } from '../components/Description'
 import { JobApplication } from '../components/JobApplication'
 import { JobResume } from '../components/JobResume'
+import { goToList, LIST } from '../components/JobList'
+import { BigTerminal, EmptyDesk } from '../components/office/BigTerminal'
+import { Cursor, typedAt, typing, Words } from '../components/office/Typed'
 import { Press } from '../components/Press'
 import { Stamp } from '../components/Stamp'
 import { day, daysSince, LANGUAGES, sourceName, wordCount, words } from '../format'
 import type { JobsContext } from './Jobs'
 
+const NOTHING = 'No posting open.'
+const PICK = '< Pick one from the list.'
+const STEADY = 'Looking for work is the job. Unpaid, but steady.'
+
+/** The terminal waits on the empty desk, and points to the list if it has something. */
 export function NoJobOpen() {
+  const { empty } = useOutletContext<JobsContext>()
+  const pickAt = typing(NOTHING)
+  const steadyAt = pickAt + (empty ? 0 : typing(PICK))
   return (
-    <Columns>
-      <p className="p-6">Open a posting to read it here.</p>
-    </Columns>
+    <BareColumns>
+      <EmptyDesk>
+        <BigTerminal
+          picture="Your terminal, on the empty desk, with a blank sheet sticking out of it"
+          blank
+          says={empty ? NOTHING + STEADY : NOTHING + PICK + STEADY}
+        >
+          <div className="space-y-2">
+            <p>
+              <Words text={NOTHING} />
+            </p>
+            {!empty && (
+              <p>
+                <a
+                  href={`#${LIST}`}
+                  onClick={(event) => {
+                    // The address stays: the browser would add it to the history.
+                    event.preventDefault()
+                    goToList()
+                  }}
+                  {...typedAt(pickAt)}
+                >
+                  {PICK}
+                </a>
+              </p>
+            )}
+            <p>
+              <Words text={STEADY} after={steadyAt} />
+              <Cursor after={steadyAt + typing(STEADY)} />
+            </p>
+          </div>
+        </BigTerminal>
+      </EmptyDesk>
+    </BareColumns>
   )
 }
 
