@@ -1,11 +1,11 @@
-from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import NamedTuple
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from jobradar.adapters.persistence.locks import try_lock
 from jobradar.adapters.persistence.models import SourceRow, SyncRunRow
 
 # Names the lock among the advisory locks of this database. The number means
@@ -25,19 +25,9 @@ class SyncRun(NamedTuple):
     error: str | None
 
 
-@contextmanager
-def sync_lock(session: Session) -> Iterator[bool]:
-    """Hold the lock that only one sync can have; yield False if it was taken.
-
-    On a connection of its own, not the session's: the sync commits several
-    times, and each commit returns the session's connection to the pool, where
-    anyone could get it with the lock still on it. This one keeps a single
-    transaction open, and Postgres frees the lock when it ends, also if the
-    process dies.
-    """
-    with session.get_bind().engine.connect() as connection:
-        taken = connection.scalar(select(func.pg_try_advisory_xact_lock(_SYNC_LOCK)))
-        yield bool(taken)
+def sync_lock(session: Session) -> AbstractContextManager[bool]:
+    """Hold the lock that only one sync can have; it gives False if it was taken."""
+    return try_lock(session, _SYNC_LOCK)
 
 
 def enabled_sources(session: Session) -> list[SourceRow]:

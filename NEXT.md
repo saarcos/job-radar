@@ -301,7 +301,17 @@ list is empty or could not be read. No migration. B30 in `IMPLEMENTATION.md` has
 was decided. Checked on 2026-12-21 in the browser, on a copy of the dev database and
 with no model key. B28 and B29 are the test blocks, on their own.
 
+**B28 · Concurrency and load, with JMeter — done.** `testbed/` runs the app with a fake
+model and fake sources, and `perf/` has the JMeter plans. Two resumes for a posting at
+once no longer pay twice: the second is a 409, with an advisory lock, and three other
+pairs of requests that answered a 500 are a 409 too. The list of postings takes some 40%
+less. No migration. `perf/results.md` has the numbers, and B28 in `IMPLEMENTATION.md`
+what was decided.
+
 ## Next
+
+**B29, end-to-end tests with Playwright**, on the same testbed, once every screen has
+its new design.
 
 **B24, the other screens** (Applications and `Investment`), in the same tone, after
 using the app from end to end to decide the design of each one. `Investment` already has one, described under B24 in
@@ -311,6 +321,11 @@ using the app from end to end to decide the design of each one. `Investment` alr
 
 Decisions deferred to later blocks, and things worth knowing before them:
 
+- **The `perf` workflow has never run.** GitHub offers to start one by hand only once it is
+  in `main`: start it after merging B28.
+- **Reloading while a resume is written forgets it.** The screen offers **Adapt resume**
+  again, and the API answers that one is being written. Nothing is paid twice, but the
+  user has to come back later to open it.
 - **Pinned CI versions are bumped by hand.** Actions are pinned to commit
   SHAs (`checkout` v7.0.1, `setup-uv` v10.3.3, `setup-node` v7.2.0). Get a new tag's SHA with
   `git ls-remote --tags <repo-url> refs/tags/<tag>` and change the SHA and its

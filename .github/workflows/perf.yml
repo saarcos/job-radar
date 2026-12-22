@@ -1,0 +1,52 @@
+name: perf
+
+# By hand only: on shared machines the times vary, and would block PRs for nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      users:
+        description: Users asking for the list at once
+        default: "5"
+      seconds:
+        description: For how many seconds
+        default: "60"
+      postings:
+        description: How many postings there are
+        default: "1000"
+
+permissions:
+  contents: read
+
+jobs:
+  jmeter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    env:
+      USERS: ${{ inputs.users }}
+      SECONDS_EACH: ${{ inputs.seconds }}
+      POSTINGS: ${{ inputs.postings }}
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: docker compose -f testbed/compose.yml up -d --build --wait
+
+      - run: docker compose -f testbed/compose.yml run --rm jmeter races
+
+      # Also when two requests at once went wrong: they are different questions.
+      - if: ${{ !cancelled() }}
+        run: >-
+          docker compose -f testbed/compose.yml run --rm jmeter list
+          "-Jusers=$USERS" "-Jseconds=$SECONDS_EACH" "-Jpostings=$POSTINGS"
+
+      - if: failure()
+        run: docker compose -f testbed/compose.yml logs api
+
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jmeter
+          path: perf/reports/

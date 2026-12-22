@@ -2,7 +2,9 @@
 Postgres and a fake model."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+from threading import Event
 from typing import Any
 
 import pytest
@@ -166,6 +168,96 @@ def test_the_same_language_again_returns_what_there_is_and_costs_nothing(
 
     assert (second["id"], second["generated"]) == (first["id"], False)
     assert len(model.calls) == 1
+
+
+class _BlockedModel(FakeLLMClient):
+    """A model whose first answer waits until the test lets it."""
+
+    def __init__(self, answer: BaseModel) -> None:
+        super().__init__(answer)
+        self.asked = Event()
+        self.may_answer = Event()
+
+    def complete_structured(self, **request: Any):
+        if not self.asked.is_set():
+            self.asked.set()
+            assert self.may_answer.wait(timeout=10)
+        return super().complete_structured(**request)
+
+
+def generate_during(
+    client: TestClient, model: _BlockedModel, posting: int, *requests: dict[str, Any]
+):
+    """Send requests while the model writes a resume for the posting.
+
+    Args:
+        requests: What generate() takes; for the same posting unless it says so.
+
+    Returns:
+        What the first one was answered, and then the others.
+    """
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(generate, client, posting, regenerate=True)
+        try:
+            assert model.asked.wait(timeout=10)
+            others = [
+                generate(client, **{"posting": posting} | body) for body in requests
+            ]
+        finally:
+            model.may_answer.set()
+        return first.result(), *others
+
+
+@pytest.mark.parametrize("body", [{}, {"regenerate": True}, {"language": "es"}])
+def test_a_second_resume_is_refused_while_one_is_being_written(
+    client: TestClient, session: Session, body: dict[str, Any]
+):
+    add_facts(client)
+    posting = add_posting(session)
+    model = _BlockedModel(answer(client))
+    use(model)
+
+    first, second = generate_during(client, model, posting, body)
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+    assert second.json() == {
+        "detail": "a resume for this posting is already being written"
+    }
+    # The refused one was not paid for.
+    assert len(model.calls) == 1
+
+
+def test_while_one_is_written_another_posting_and_the_old_version_can_be_had(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    other = add_posting(session, key="initech|backend")
+    use(FakeLLMClient(answer(client)))
+    old = generate(client, posting).json()
+    model = _BlockedModel(answer(client))
+    use(model)
+
+    first, same, another = generate_during(
+        client, model, posting, {}, {"posting": other}
+    )
+
+    assert first.json()["id"] > old["id"]
+    assert (same.json()["id"], same.json()["generated"]) == (old["id"], False)
+    assert another.status_code == 200
+
+
+def test_a_model_that_fails_leaves_the_posting_free_for_another_try(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    use(FakeLLMClient(error=LLMError("the model is overloaded")))
+    assert generate(client, posting).status_code == 502
+    use(FakeLLMClient(answer(client)))
+
+    assert generate(client, posting).status_code == 200
 
 
 @pytest.mark.parametrize("body", [{"regenerate": True}, {"language": "es"}])

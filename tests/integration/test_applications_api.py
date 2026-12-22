@@ -14,6 +14,7 @@ from jobradar.adapters.persistence.models import (
     JobPostingRow,
     ResumeVersionRow,
 )
+from tests.integration.database import meet
 
 APPLIED = {"status": "applied", "resume_version_id": None, "notes": None}
 
@@ -296,3 +297,20 @@ def test_deleting_an_unknown_application_is_a_404(client):
 
     assert response.status_code == 404
     assert response.json() == {"detail": "application 999 not found"}
+
+
+def test_two_applications_to_a_posting_at_once_store_one(client, session):
+    posting = add_posting(session)
+    session.add(ApplicationRow(job_posting_id=posting, status="applied"))
+    session.flush()
+
+    response = meet(
+        session,
+        lambda: client.post(f"/api/jobs/{posting}/application", json=APPLIED),
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": f"posting {posting} already has an application"
+    }
+    assert session.scalar(select(func.count()).select_from(ApplicationRow)) == 1

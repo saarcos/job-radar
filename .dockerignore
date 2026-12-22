@@ -8,6 +8,8 @@
 .mypy_cache
 .pytest_cache
 tests
+testbed
+perf
 web/node_modules
 web/dist
 extension
