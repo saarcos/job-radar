@@ -584,7 +584,7 @@ def sync(session, sources: Sequence[JobSource]) -> SyncSummary:
 
 **El upsert y el cierre no compiten**, porque operan sobre conjuntos disjuntos: el upsert toca solo lo que vino en este sync (y por eso `is_open = true, closed_at = null` es correcto — una oferta republicada se reabre), y el cierre toca solo lo que no vino.
 
-**Una sync a la vez (B9).** `sync()` toma un advisory lock de Postgres (`sync_lock`, en `repositories/sync_runs.py`) y, si está ocupado, lanza `ConflictError` sin tocar nada: con dos a la vez, cada una cerraría ofertas mientras la otra todavía guarda. El lock vive en una conexión propia, con una transacción abierta mientras dura la sync. En la sesión de la sync no sirve: cada commit devuelve su conexión al pool con el lock puesto, y otra sync que la reciba lo vuelve a tomar. Si el proceso muere, Postgres lo suelta solo.
+**Una sync a la vez (B9).** `sync()` toma un advisory lock de Postgres (`sync_lock`, en `repositories/sync_runs.py`) y, si está ocupado, lanza `ConflictError` sin tocar nada: con dos a la vez, cada una cerraría ofertas mientras la otra todavía guarda. El lock vive en una conexión propia (`persistence/locks.py`), sin transacción abierta mientras dura la sync (B28). En la sesión de la sync no sirve: cada commit devuelve su conexión al pool con el lock puesto, y otra sync que la reciba lo vuelve a tomar. Si el proceso muere, Postgres lo suelta solo.
 
 **Corridas colgadas.** Una sync que muere a la mitad deja sus corridas en `running`. Con el lock tomado no hay otra viva, así que la siguiente las pasa a `failed` con el error `interrupted: a later sync found it still running`.
 

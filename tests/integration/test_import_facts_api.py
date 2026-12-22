@@ -10,12 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from weasyprint import HTML
 
-from jobradar.adapters.persistence.models import LLMCallRow
+from jobradar.adapters.persistence.models import LLMCallRow, ProfileRow
 from jobradar.api.dependencies import llm_client
 from jobradar.api.main import app
 from jobradar.domain.imported_facts import ImportedFacts
 from jobradar.ports.llm import LLMError, LLMUsage
 from tests.fakes import FakeLLMClient
+from tests.integration.database import meet
 
 RESUME = """
 <h1>Ada Example</h1><p>Backend Developer · Lima · ada@example.com</p>
@@ -334,3 +335,15 @@ def test_a_part_left_out_is_a_422(client, field):
 
     assert response.status_code == 422
     assert facts(client) == EMPTY
+
+
+def test_two_first_resumes_at_once_store_one(client, session):
+    first = REVIEWED["profile"] | {"full_name": "Grace Example"}
+    session.add(ProfileRow(**first))
+    session.flush()
+
+    response = meet(session, lambda: confirm(client))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "you already have a resume: edit it instead"}
+    assert facts(client) == EMPTY | {"profile": first}

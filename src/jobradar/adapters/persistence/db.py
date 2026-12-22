@@ -2,8 +2,9 @@ import logging
 from collections.abc import Iterator
 from functools import lru_cache
 
+from psycopg.errors import UniqueViolation
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from jobradar.config import get_settings
@@ -35,6 +36,15 @@ def get_session() -> Iterator[Session]:
     session_factory = get_sessionmaker()
     with session_factory() as session:
         yield session
+
+
+def is_duplicate(error: IntegrityError, constraint: str) -> bool:
+    """Whether it is this unique constraint, or index, that refused a write."""
+    refused = error.orig
+    return (
+        isinstance(refused, UniqueViolation)
+        and refused.diag.constraint_name == constraint
+    )
 
 
 def ping(session: Session) -> bool:

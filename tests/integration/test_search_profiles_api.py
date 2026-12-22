@@ -4,9 +4,15 @@ from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import ApplicationRow, JobPostingRow
+from jobradar.adapters.persistence.models import (
+    ApplicationRow,
+    JobPostingRow,
+    SearchProfileRow,
+)
+from tests.integration.database import meet
 from tests.integration.test_jobs_api import add_posting, days_ago
 
 # What a profile is when only its name is given, and what the migrations seed.
@@ -138,6 +144,31 @@ def test_creating_a_default_profile_replaces_the_old_default(client):
 
 # Both directions: the order of the two writes matters, and the ORM would pick
 # it by id.
+@pytest.mark.parametrize("change", ["create", "replace"])
+def test_two_new_defaults_at_once_leave_one(client, session, change):
+    later = create(client, name="Later")
+    session.execute(update(SearchProfileRow).values(is_default=False))
+    lists = {"include_keywords": [], "exclude_keywords": [], "exclude_seniority": []}
+    session.add(SearchProfileRow(name="First", is_default=True, **lists))
+    session.flush()
+    body = {"name": "Second", "is_default": True}
+
+    response = meet(
+        session,
+        lambda: (
+            client.post("/api/search-profiles", json=body)
+            if change == "create"
+            else client.put(f"/api/search-profiles/{later}", json=body)
+        ),
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "another default search profile was just saved; try again"
+    }
+    assert default_names(client) == ["First"]
+
+
 def test_the_default_can_move_to_a_later_profile_and_back(client):
     later = create(client, name="Mine")
 
