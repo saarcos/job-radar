@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, type RouteObject, RouterProvider } from 'react-router'
 
@@ -19,5 +19,7 @@ export function renderScreen(address = '/', more: RouteObject[] = []) {
     </QueryClientProvider>,
   )
   const currentAddress = () => router.state.location.pathname + router.state.location.search
-  return { user: userEvent.setup(), currentAddress }
+  /** The Back button of the browser. */
+  const goBack = () => act(() => router.navigate(-1))
+  return { user: userEvent.setup(), currentAddress, goBack }
 }

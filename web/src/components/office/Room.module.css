@@ -2,9 +2,10 @@
    the counter. By day it is the welcome; by night, the resume. */
 
 /* In a tall window, the whole scene goes down towards the middle: --b is how
-   much. A sheet that needs the room takes it back. */
+   much. A sheet that needs the room takes it back. A screen that needs the
+   counter somewhere else says how much in --down. */
 .room {
-  --b: 0px;
+  --b: var(--down, 0px);
   position: relative;
   flex: 1;
   min-height: 0;
@@ -12,7 +13,7 @@
 }
 @media (min-width: 1367px) {
   .room {
-    --b: clamp(0px, (100dvh - 740px) / 2, 360px);
+    --b: var(--down, clamp(0px, (100dvh - 740px) / 2, 360px));
   }
 }
 

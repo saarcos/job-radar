@@ -1,84 +1,70 @@
-import { Link } from 'react-router'
-
-import { type ApplicationSummary, messageOf } from '../api/client'
+import { messageOf } from '../api/client'
 import { useApplications } from '../api/queries'
-import { Header } from '../components/Header'
-import { APPLICATION_STATUSES, day } from '../format'
+import { NightOffice } from '../components/office/NightOffice'
+import { KEY } from '../components/office/paper'
+import styles from './Applications.module.css'
+import { Folder } from './applications/Folder'
 
 /**
  * Everything the user applied to, whatever became of its posting. Each one is
  * changed in its posting, and only read here.
  */
 export function Applications() {
-  const { data: applications, error } = useApplications()
+  const { data: applications, dataUpdatedAt, error, isFetching, refetch } = useApplications()
 
   return (
-    <div className="flex h-dvh flex-col">
-      <Header page="Applications" />
-      <main className="min-h-0 flex-1 overflow-auto px-5 py-6 md:px-10">
-        {applications && applications.length > 0 ? (
-          <Table applications={applications} />
-        ) : (
-          <p
-            role={error ? 'alert' : undefined}
-            className={error ? 'text-danger' : 'text-muted'}
-          >
-            {error ? messageOf(error) : applications ? NONE : 'Loading'}
-          </p>
-        )}
-      </main>
-    </div>
+    <NightOffice page="Applications" columns={`${styles.columns}`} className={styles.room}>
+      <Folder applications={applications} now={dataUpdatedAt}>
+        <div className={styles.closed}>
+          <Tie />
+          <div className={styles.label}>
+            <h2 className="text-[44px]">Applications</h2>
+            {error && !isFetching ? (
+              <>
+                <div role="alert" className="mt-2 text-[15px]">
+                  <p className="font-bold">The applications could not be loaded.</p>
+                  <p>{messageOf(error)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => refetch()}
+                  className={`${KEY} mt-4 min-h-10 px-[22px] pb-0.5`}
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <p role="status" className="mt-2 text-[15px]">
+                Loading
+              </p>
+            )}
+          </div>
+        </div>
+      </Folder>
+    </NightOffice>
   )
 }
 
-const NONE = 'No applications yet. Open a posting and press Mark as applied.'
-
-const COLUMNS = ['Posting', 'Company', 'Status', 'Applied', 'Resume sent']
-
-function Table({ applications }: { applications: ApplicationSummary[] }) {
-  return (
-    <table aria-label="Applications" className="w-full max-w-5xl text-left">
-      <thead className="text-sm text-muted">
-        <tr>
-          {COLUMNS.map((column) => (
-            <th key={column} scope="col" className="py-2 pr-6 font-medium">
-              {column}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {applications.map((application) => (
-          <Row key={application.id} application={application} />
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-function Row({ application }: { application: ApplicationSummary }) {
-  const { job_posting_id, title, company, is_open, status, applied_at } = application
-  const resume = application.resume_version_id
-  return (
-    <tr className="border-t border-hover align-baseline">
-      <td className="py-3 pr-6">
-        <Link to={`/jobs/${job_posting_id}`} className="font-medium underline">
-          {title}
-        </Link>
-        {!is_open && <span className="text-sm text-danger"> Closed</span>}
-      </td>
-      <td className="py-3 pr-6">{company}</td>
-      <td className="py-3 pr-6">{APPLICATION_STATUSES[status]}</td>
-      <td className="py-3 pr-6 whitespace-nowrap">{day(applied_at)}</td>
-      <td className="py-3 whitespace-nowrap">
-        {resume === null ? (
-          <span className="text-muted">Not recorded</span>
-        ) : (
-          <Link to={`/resume-versions/${resume}`} className="underline">
-            {`Version ${resume}`}
-          </Link>
-        )}
-      </td>
-    </tr>
-  )
-}
+/** What keeps the folder closed: a string around its two buttons. */
+const Tie = () => (
+  <svg
+    width="46"
+    height="96"
+    viewBox="0 0 46 96"
+    fill="none"
+    aria-hidden="true"
+    className="mb-[26px]"
+  >
+    <path
+      d="M23 14C4 26 42 66 23 82M23 14C42 30 2 62 23 82M23 82C30 88 38 90 40 95"
+      stroke="#e6e0c4"
+      strokeWidth="3"
+    />
+    {[14, 82].map((y) => (
+      <g key={y}>
+        <circle cx="23" cy={y} r="11" fill="#6f2a3d" stroke="#3a1520" strokeWidth="2" />
+        <circle cx="23" cy={y} r="3" fill="#c9cab0" />
+      </g>
+    ))}
+  </svg>
+)
