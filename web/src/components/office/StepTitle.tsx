@@ -21,7 +21,7 @@ export function StepTitle({ focused = true, children }: Props) {
     <h2
       ref={title}
       tabIndex={-1}
-      className="text-2xl font-semibold outline-none relay:text-[44px] relay:leading-none relay:font-extrabold"
+      className="text-[44px] leading-none font-extrabold outline-none"
     >
       {children}
     </h2>

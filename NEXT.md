@@ -253,14 +253,12 @@ cost but is not a generation, and one with no known price is counted apart: then
 there is no average. No migration. Checked on 2026-12-19 in the browser, on a
 copy of the dev database and with no model key.
 
-**B24 · Redesign — all but Applications is done.** Design G: a night
-office where one machine writes the application and another rejects it. The root of
-`Jobs.tsx` carries `data-theme="relay"`, which gives the tokens of `index.css`
-other values, so shared components follow it and the other screens look the same as
-before. `GET /api/jobs/{id}` also sends the match (the technologies the posting
-names, on file or not) and what the posting has cost. No migration. B24 in
-`IMPLEMENTATION.md` has what was decided. Checked on 2026-12-19 in the browser, on
-a copy of the dev database and with no model key.
+**B24 · Redesign — done**, with B32 as its last screen. Design G: a night office
+where one machine writes the application and another rejects it. Its colors and its
+type are the tokens of `index.css`. `GET /api/jobs/{id}` also sends the match (the
+technologies the posting names, on file or not) and what the posting has cost. No
+migration. B24 in `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-19 in
+the browser, on a copy of the dev database and with no model key.
 
 **B25 · The welcome, in the office — done.** Whoever starts with no resume ends with
 it and their first search stored, guided by their terminal, in the office of
@@ -286,7 +284,7 @@ closes what came from it. CI has a third job, `extension`. B26 in
 extension in a Chromium of its own, on a copy of the dev database.
 
 **B27 · The resume and the adapted resume, in the office at night — done.** `/resume`
-and `/resume-versions/:id` are in the `relay` theme, on paper, with the pieces they
+and `/resume-versions/:id` are on paper, with the pieces they
 share with the welcome in `web/src/components/office/`. Each issue of the validator
 is listed above with a link to its field, and `Issue` also has `found` (the word it is
 about) and `elsewhere` (the facts say it, but of something else). The terminal offers
@@ -315,20 +313,29 @@ has cost, and what the same calls would have cost on a larger one: `larger_model
 Checked on 2026-12-21 in the browser, on a copy of the dev database and with no model
 key.
 
+**B32 · Applications, in a folder — done.** Three tabs, `Waiting`, `Answered` and
+`Ignored`, with a sheet for each application that wears with the days. Next to them,
+the evaluator stamps what it has not read, and the terminal counts what was sent.
+With it every screen is in the office, so the first theme is gone, and with it
+`data-theme`, the `relay:` variant and `Radar`. Web only. B32 in `IMPLEMENTATION.md`
+has what was decided. Checked on 2026-12-22 in the browser, on a copy of the dev
+database with made-up applications and with no model key.
+
 ## Next
 
-**B29, end-to-end tests with Playwright**, on the same testbed, once every screen has
-its new design.
+**B29, end-to-end tests with Playwright**, on the testbed of B28: every screen has its
+new design.
 
-**B32, Applications**, the last screen of B24, in the same tone. Then B21 (README with
-screenshots).
+**B33, many applications marked as ghosted at once**, those with 65 days or more. It
+needs the author's drawing and an endpoint of its own: `PUT /api/applications/{id}`
+replaces the whole application, and the list does not send its notes.
+
+Then B21 (README with screenshots).
 
 ## Pending
 
 Decisions deferred to later blocks, and things worth knowing before them:
 
-- **The `perf` workflow has never run.** GitHub offers to start one by hand only once it is
-  in `main`: start it after merging B28.
 - **Reloading while a resume is written forgets it.** The screen offers **Adapt resume**
   again, and the API answers that one is being written. Nothing is paid twice, but the
   user has to come back later to open it.
@@ -473,18 +480,19 @@ Decisions deferred to later blocks, and things worth knowing before them:
   that file alone would fix it: the names of the others change with each build.
 - **The match is not in the list.** To work it out for all the open postings takes
   over a second, on each load. It would have to be stored, and change with the facts.
-- **Once every screen is in the `relay` theme**, its values go up to `@theme`, and
-  the `relay:` variant goes away with the logo it hides. It is used in `Header`,
-  `Radar`, `PaneForm` and the title of a step of the welcome. The `office:` variant
-  of B25, for the fields that Postings shares, can go then too, if every screen
-  draws its forms on paper.
+- **The `office:` variant stays** while Postings does not draw its forms on paper: it
+  is what tells its fields from those of the welcome and the resume.
 - **Postings is made for 1280 px and up.** Its three columns do not stack on a
   narrower window (decided in B24: mobile does not matter).
 - **The largest model of each provider is written by hand** (`LARGEST` in
   `adapters/llm/prices.py`). When a larger one comes out, `Investment` keeps
   recommending the old one until it is changed.
 - **An application is ignored only if the user says so.** Nothing marks it as
-  `ghosted` after some time, so `Waiting` grows with the ones nobody updates.
+  `ghosted` after some time, so `Waiting` grows with the ones nobody updates. B33
+  will mark many at once, always by hand.
+- **Applications draws every sheet, with no pages.** With 500 made-up ones it opened
+  in 0.64 s on 2026-12-22, and scrolling 334 took 24 ms a frame. Pages are for when
+  it is felt.
 - **Months outside Chrome.** `<input type="month">` has a picker only in
   Chromium. Firefox and Safari show a text box, which asks for `2023-07`; it has
   not been tried there.

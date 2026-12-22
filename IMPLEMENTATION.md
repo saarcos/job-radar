@@ -1396,7 +1396,7 @@ Lo que se decidió al implementarlo, además de §8:
 **Primero, una prueba solo en Postings (19-dic)**, con el diseño G del autor: una oficina de noche donde una máquina postula y otra rechaza. Convenció: siguen las demás pantallas en el mismo tono.
 
 Lo que se decidió al implementarla:
-- **Es un tema, no una copia.** La raíz de `Jobs.tsx` lleva `data-theme="relay"`, que da otros valores a los tokens de `index.css`. Los componentes compartidos lo siguen solos. La variante `relay:` queda para lo que no es un valor, y solo la usan `Header` y `Radar`.
+- **Es un tema, no una copia.** La raíz de `Jobs.tsx` lleva `data-theme="relay"`, que da otros valores a los tokens de `index.css`. Los componentes compartidos lo siguen solos. La variante `relay:` queda para lo que no es un valor, y solo la usan `Header` y `Radar`. Desde B32 es el único tema: sus valores están en `@theme`, y `data-theme` y `relay:` ya no existen.
 - **La página no hace scroll; lo hace cada columna.** La ficha y la derecha suben sobre la escena al leer. `Columns.tsx` arma esas dos, también para el editor de perfiles.
 - **Postular y descartar van en una barra fija**, con el enlace a la mejor fuente; las demás fuentes van en la ficha. El CV enviado se elige en la otra columna, así que los dos comparten `useApplying`. Al postular, la columna baja hasta lo que quedó registrado.
 - **Los personajes pueden mentir; los números no.** Las únicas cifras de broma son Chance of reply, Sentences written by you, el avance del ducto (el de Postings: el de la bienvenida es real, B25) y los 0.4 segundos del evaluador. Los errores, las confirmaciones y lo que falta para seguir van sin chiste.
@@ -1516,6 +1516,24 @@ Lo que se decidió al implementarlo, además de §8:
 - **El costo y las postulaciones se leen por separado:** si uno falla, el otro se sigue viendo.
 
 *Listo:* saber cuánto se lleva gastado, en qué modelo y cuánto falta para ser `returning customer`. Probado el 21-dic en Chrome, sobre una copia de la base de desarrollo y sin la key del modelo: las 5 llamadas reales (US$0,38, y US$0,75 en `claude-fable-5-2`); con 117 generaciones inventadas, una llamada fallida y una sin precio; con el modelo más grande puesto; sin ninguna llamada; y con la API apagada. A 1280x650, 1366x650, 1920x945 y 1920x1080 no hay scroll lateral, y las otras pantallas quedaron idénticas píxel a píxel.
+
+**B32 · Applications, en una carpeta** — qué se mandó, qué tuvo respuesta y qué no, y desde hace cuánto. Sobre un diseño del autor; es la última pantalla de B24. Solo web, sin migración.
+
+Lo que se decidió al implementarlo:
+- **Las tres pestañas se separan en la pantalla, no en la API.** `GET /api/applications` ya manda todas, y las tres cuentas y el terminal las necesitan igual. `Waiting` es `applied`, `Ignored` es `ghosted` y el resto es `Answered`: la regla está una sola vez, en `web/src/outcomes.ts`, y la usa también Investment.
+- **La pestaña va en la dirección** (`?tab=answered`) y reemplaza la anterior: Back sale de la pantalla, no recorre pestañas.
+- **El papel se gasta con los días que lleva sin respuesta**, del día 3 al 65, y se aclara con el mouse o el teclado. En `Answered` no se gasta: ya no espera.
+- **"So did the replies." sale solo si todas tuvieron respuesta.** Con una en `Waiting` o en `Ignored`, el terminal dice que las respuestas tardan más.
+- **El evaluador que lee es otro dibujo dentro de la misma ventana** (`EvaluatorFrame`), y el terminal es el de Resume, más chico. Sin nada que leer, la cinta queda vacía; con movimiento reducido, las hojas van en una pila.
+- **Marcar varias como `ghosted` de una vez queda para B33.** Nada se marca solo ni se borra.
+- **La oficina pasa a ser el único tema.** Sus valores subieron a `@theme`; se fueron `data-theme`, la variante `relay:` y el logo `Radar`. `office:` se queda, porque los formularios de Postings no van en papel.
+
+*Listo:* abrir Applications y saber qué espera respuesta y desde cuándo. Probado el 22-dic en Chrome, sobre una copia de la base de desarrollo, con postulaciones inventadas y sin la key del modelo:
+- **Con 12, con ninguna y con la API apagada**, a 1280x650, 1366x650, 1920x945 y 1920x1080: sin scroll lateral. Las frases del terminal entran en el vidrio con cualquier cantidad hasta 1500.
+- **Con 500** abre en 0,64 s, y recorrer 334 hojas toma 24 ms por cuadro.
+- **Las otras pantallas no cambiaron:** Postings, Resume, el CV adaptado, Investment y la bienvenida, a dos tamaños, idénticas píxel a píxel a las de `main`; también con la base vacía y con la API apagada.
+
+**B33 · Marcar varias como `ghosted`** — las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 

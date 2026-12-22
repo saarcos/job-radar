@@ -33,7 +33,7 @@ export type JobsContext = {
 /**
  * The postings on the left and, next to them, the open one or the search profile
  * being edited. They go over the scene, each with its own scroll: the page has
- * none. Only for a wide window, since the relay is on trial.
+ * none. Only for a wide window: the columns do not stack.
  */
 export function Jobs() {
   const filters = useFilters()
@@ -73,7 +73,7 @@ export function Jobs() {
     dismissed?.search === search && statusOf(dismissed.job) === 'dismissed' ? dismissed.job : null
 
   return (
-    <div data-theme="relay" className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col">
       <Header page="Postings">
         <SyncButton sync={sync} />
       </Header>

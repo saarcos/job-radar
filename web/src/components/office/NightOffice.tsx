@@ -15,7 +15,7 @@ type Props = {
 
 /** The office after hours, where the applicant works on their resume alone. */
 export const NightOffice = ({ page, columns, className = '', children }: Props) => (
-  <div data-theme="relay" data-office className={`flex h-dvh flex-col ${className}`}>
+  <div data-office className={`flex h-dvh flex-col ${className}`}>
     <Header page={page} />
     <div className={room.room}>
       <div aria-hidden="true" className={room.scene}>

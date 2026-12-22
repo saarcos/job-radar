@@ -53,7 +53,7 @@ export function Office({
   children,
 }: Props) {
   return (
-    <div data-theme="relay" data-office className="flex h-dvh flex-col">
+    <div data-office className="flex h-dvh flex-col">
       <Header page="Resume" />
       <div className={bar ? `${room.room} ${styles.withBar}` : room.room}>
         <div className={room.scene}>

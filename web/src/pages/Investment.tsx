@@ -19,7 +19,7 @@ export function Investment() {
   const applications = useApplications()
 
   return (
-    <div data-theme="relay" className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col">
       <Header page="Investment" />
       <main className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto grid max-w-[1920px] grid-cols-[clamp(420px,30vw,540px)_minmax(0,1fr)] gap-6 px-6 pb-10">
