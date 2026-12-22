@@ -138,8 +138,8 @@ changed somewhere else.
 on A4, and `/resume` has a **Download PDF** link once there is a profile.
 `ResumeRenderer` (`ports/renderer.py`) takes a `FactsBundle` and a language;
 `adapters/render/` implements it with Jinja2, WeasyPrint and the fonts it
-bundles. WeasyPrint needs Pango: the Dockerfile and CI install it, and the
-README says how on the host. What was decided on the way is under B14 in
+bundles. WeasyPrint needs Pango: the Dockerfile and CI install it, and
+`docs/development.md` says how on the host. What was decided on the way is under B14 in
 `IMPLEMENTATION.md`. Checked on 2026-12-15 with made-up data, in the built
 image and a throwaway database: one page, the bundled fonts, and 409 without a
 profile.
