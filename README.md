@@ -257,4 +257,6 @@ npm run build
 
 The same four commands check the extension, in `extension/`.
 
+Concurrency and load tests, with JMeter, are in [perf/](perf/README.md).
+
 Unit tests (`tests/unit/`) need neither the network nor a database.

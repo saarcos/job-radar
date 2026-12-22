@@ -13,6 +13,7 @@ from jobradar.adapters.persistence.repositories.applications import (
 from jobradar.adapters.persistence.repositories.resume_versions import get_version
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.application.job_detail import find_posting
+from jobradar.application.taken import conflict_if_taken
 from jobradar.domain.entities import ApplicationStatus
 
 
@@ -40,17 +41,19 @@ def record_application(
         ConflictError: The posting already has an application.
     """
     find_posting(session, posting_id)
+    already = f"posting {posting_id} already has an application"
     if application_to(session, posting_id) is not None:
-        raise ConflictError(f"posting {posting_id} already has an application")
+        raise ConflictError(already)
     _check_resume(session, posting_id, resume_version_id)
     application = ApplicationRow(job_posting_id=posting_id)
-    store_application(
-        session,
-        application,
-        status=status,
-        resume_version_id=resume_version_id,
-        notes=notes,
-    )
+    with conflict_if_taken("uq_applications_job_posting_id", already):
+        store_application(
+            session,
+            application,
+            status=status,
+            resume_version_id=resume_version_id,
+            notes=notes,
+        )
     session.commit()
     return application
 

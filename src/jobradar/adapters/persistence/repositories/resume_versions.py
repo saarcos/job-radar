@@ -1,10 +1,21 @@
+from contextlib import AbstractContextManager
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from jobradar.adapters.persistence.locks import try_lock
 from jobradar.adapters.persistence.models import ResumeVersionRow
 from jobradar.domain.language import Language
+
+# Names these locks among the advisory locks of this database, as _SYNC_LOCK
+# does its own. The posting tells one from another.
+_RESUME_LOCKS = 7_265_002
+
+
+def resume_lock(session: Session, job_posting_id: int) -> AbstractContextManager[bool]:
+    """Hold the lock to write a resume for a posting; it gives False if it was taken."""
+    return try_lock(session, _RESUME_LOCKS, job_posting_id)
 
 
 def get_version(session: Session, version_id: int) -> ResumeVersionRow | None:

@@ -8,12 +8,15 @@ imported.
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import URL, Connection, Engine, create_engine, text
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from jobradar.adapters.persistence.db import CONNECT_TIMEOUT_SECONDS
@@ -69,3 +72,33 @@ def alembic(url: URL, *args: str) -> str:
     assert result.returncode == 0, result.stderr
     # alembic.ini sends Alembic's log to stderr.
     return result.stderr
+
+
+def meet[T](session: Session, send: Callable[[], T]) -> T:
+    """Have a request meet what the session has written and not committed.
+
+    As two requests sent at once: the second one does not see what the first
+    wrote, and Postgres makes it wait to know whether it stays. Only then the
+    session commits.
+
+    Args:
+        send: Sends the request, which has to write the same as the session.
+
+    Returns:
+        What it was answered.
+    """
+    waits_for_us = text(
+        "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted"
+        " AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))"
+    )
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        answer = pool.submit(send)
+        try:
+            deadline = time.monotonic() + 10
+            while not session.scalar(waits_for_us):
+                assert not answer.done(), "the request did not wait for the session"
+                assert time.monotonic() < deadline, "the request never got there"
+                time.sleep(0.01)
+        finally:
+            session.commit()
+        return answer.result()

@@ -31,6 +31,7 @@ from jobradar.adapters.persistence.repositories.facts import (
     to_project,
 )
 from jobradar.application.errors import ConflictError, NotFoundError
+from jobradar.application.taken import conflict_if_taken
 from jobradar.domain.facts import FactsBundle, Profile, Skill
 
 
@@ -66,6 +67,9 @@ _SECTIONS: dict[str, Section[Any, Any]] = {
 }
 
 
+_HAS_FACTS = "you already have a resume: edit it instead"
+
+
 def get_facts(session: Session) -> FactsBundle:
     return load_facts(session)
 
@@ -77,7 +81,7 @@ def refuse_if_there_are_facts(session: Session) -> None:
         ConflictError: There is a fact already.
     """
     if load_facts(session) != FactsBundle(None, (), (), (), (), ()):
-        raise ConflictError("you already have a resume: edit it instead")
+        raise ConflictError(_HAS_FACTS)
 
 
 def save_first_facts(session: Session, values: Mapping[str, Any]) -> FactsBundle:
@@ -91,7 +95,8 @@ def save_first_facts(session: Session, values: Mapping[str, Any]) -> FactsBundle
         ConflictError: There is a fact already.
     """
     refuse_if_there_are_facts(session)
-    store_profile(session, values["profile"])
+    with conflict_if_taken("pk_profile", _HAS_FACTS):
+        store_profile(session, values["profile"])
     replace_skills(session, values["skills"])
     for name, section in _SECTIONS.items():
         for place, item in enumerate(values[name]):

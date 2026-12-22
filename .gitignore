@@ -8,3 +8,4 @@ web/node_modules/
 web/dist/
 extension/node_modules/
 extension/dist/
+perf/reports/

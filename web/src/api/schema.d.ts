@@ -3433,7 +3433,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description There is no profile, neither a job nor a project, or the posting has no description */
+            /** @description There is no profile, neither a job nor a project, the posting has no description, or a resume for it is being written */
             409: {
                 headers: {
                     [name: string]: unknown;

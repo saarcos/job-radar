@@ -5,6 +5,7 @@ but not removed.
 """
 
 from collections.abc import Mapping
+from contextlib import AbstractContextManager
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -22,6 +23,7 @@ from jobradar.application.errors import (
     InvalidProfileError,
     NotFoundError,
 )
+from jobradar.application.taken import conflict_if_taken
 
 
 def list_profiles(session: Session) -> list[SearchProfileRow]:
@@ -61,13 +63,15 @@ def create_profile(session: Session, values: Mapping[str, Any]) -> SearchProfile
 
     Raises:
         InvalidProfileError: source_slugs names a source that does not exist.
+        ConflictError: Another default was stored at the same time.
     """
     _check_sources(session, values)
-    if values["is_default"]:
-        unset_default(session)
     row = SearchProfileRow(**values)
-    session.add(row)
-    session.commit()
+    with _one_default():
+        if values["is_default"]:
+            unset_default(session)
+        session.add(row)
+        session.commit()
     return row
 
 
@@ -81,18 +85,20 @@ def replace_profile(
 
     Raises:
         NotFoundError: There is no such profile.
-        ConflictError: It is the default, and values would leave none.
+        ConflictError: It is the default, and values would leave none; or
+            another default was stored at the same time.
         InvalidProfileError: source_slugs names a source that does not exist.
     """
     row = find_profile(session, profile_id)
     _check_sources(session, values)
     if row.is_default and not values["is_default"]:
         raise ConflictError(_keep_one_default("unset"))
-    if values["is_default"] and not row.is_default:
-        unset_default(session)
-    for column, value in values.items():
-        setattr(row, column, value)
-    session.commit()
+    with _one_default():
+        if values["is_default"] and not row.is_default:
+            unset_default(session)
+        for column, value in values.items():
+            setattr(row, column, value)
+        session.commit()
     return row
 
 
@@ -108,6 +114,13 @@ def delete_profile(session: Session, profile_id: int) -> None:
         raise ConflictError(_keep_one_default("deleted"))
     session.delete(row)
     session.commit()
+
+
+def _one_default() -> AbstractContextManager[None]:
+    return conflict_if_taken(
+        "ix_search_profiles_is_default",
+        "another default search profile was just saved; try again",
+    )
 
 
 def _keep_one_default(action: str) -> str:

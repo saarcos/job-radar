@@ -1577,7 +1577,7 @@
             "description": "No such posting"
           },
           "409": {
-            "description": "There is no profile, neither a job nor a project, or the posting has no description"
+            "description": "There is no profile, neither a job nor a project, the posting has no description, or a resume for it is being written"
           },
           "502": {
             "description": "The model gave no answer"
