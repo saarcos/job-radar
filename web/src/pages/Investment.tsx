@@ -1,5 +1,4 @@
 import {
-  type ApplicationStatus,
   type ApplicationSummary,
   messageOf,
   type ModelSpend,
@@ -10,6 +9,7 @@ import { EvaluatorWindow } from '../components/Evaluator'
 import { Header } from '../components/Header'
 import { Stamp } from '../components/Stamp'
 import { dollars } from '../format'
+import { OUTCOMES } from '../outcomes'
 import { A_LEVEL, customer } from './customer'
 import styles from './Investment.module.css'
 
@@ -263,16 +263,6 @@ const Code = ({ children }: { children: string }) => (
     {children}
   </code>
 )
-
-/** Where each application is counted, by how it is going now. */
-const OUTCOMES: Record<ApplicationStatus, 'Waiting' | 'Answered' | 'Ignored'> = {
-  applied: 'Waiting',
-  screening: 'Answered',
-  interview: 'Answered',
-  offer: 'Answered',
-  rejected: 'Answered',
-  ghosted: 'Ignored',
-}
 
 function Summary({ applications }: { applications: ApplicationSummary[] }) {
   const figures = { Sent: applications.length, Waiting: 0, Answered: 0, Ignored: 0 }

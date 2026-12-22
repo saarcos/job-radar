@@ -46,6 +46,12 @@ export const versionName = ({ id, language, created_at }: ResumeVersion) =>
 export const daysSince = (date: string, now: number): number =>
   Math.max(0, Math.floor((now - Date.parse(date)) / 86_400_000))
 
+/**
+ * How worn the paper of an application with no reply is, from 0 to 1: whole the
+ * first three days, and beyond reading after two months.
+ */
+export const wear = (days: number): number => Math.min(Math.max(days - 3, 0) / 62, 1)
+
 /** The words of a text in Markdown: its marks stand alone, and are not words. */
 export const wordCount = (markdown: string): number =>
   markdown.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
