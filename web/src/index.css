@@ -33,7 +33,7 @@
 }
 
 /* The relay: an office at night where one machine applies and another rejects.
-   So far Postings, the welcome and the resume are in it: the root of each has
+   So far all but the applications are in it: the root of each screen has
    data-theme="relay".
 
    It is this same theme with other values, so the components that other screens

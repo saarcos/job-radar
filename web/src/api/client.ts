@@ -24,6 +24,7 @@ export type RoleWords = Schemas['RoleWords']
 /** A job board that postings come from. */
 export type Source = Schemas['SourceOut']
 export type Spend = Schemas['Spend']
+export type ModelSpend = Schemas['ModelSpend']
 export type SyncRun = Schemas['SyncRunOut']
 export type SyncSummary = Schemas['SyncSummary']
 export type Facts = Schemas['FactsBundle']

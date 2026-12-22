@@ -1,8 +1,12 @@
 import drafted from '../assets/relay/stamp-drafted.png'
 import evaluated from '../assets/relay/stamp-evaluated.png'
 import ghosted from '../assets/relay/stamp-ghosted.png'
+import goodWork from '../assets/relay/stamp-good-work.png'
 import humans from '../assets/relay/stamp-humans.png'
 import onRecord from '../assets/relay/stamp-on-record.webp'
+import paid1 from '../assets/relay/stamp-paid-1.png'
+import paid2 from '../assets/relay/stamp-paid-2.png'
+import paid3 from '../assets/relay/stamp-paid-3.png'
 import rejected from '../assets/relay/stamp-rejected.png'
 import seen from '../assets/relay/stamp-seen.png'
 import toReview from '../assets/relay/stamp-to-review.webp'
@@ -16,6 +20,10 @@ const STAMPS = {
   void: { image: sentIntoTheVoid, ratio: '936 / 240', says: 'sent into the void' },
   seen: { image: seen, ratio: '656 / 496', says: 'seen, no reply' },
   ghosted: { image: ghosted, ratio: '776 / 276', says: 'ghosted' },
+  goodWork: { image: goodWork, ratio: '896 / 356', says: 'good work, keep generating' },
+  paid1: { image: paid1, ratio: '1', says: 'paid' },
+  paid2: { image: paid2, ratio: '1', says: 'paid' },
+  paid3: { image: paid3, ratio: '1', says: 'paid' },
   // The applicant's own, set by hand.
   record: { image: onRecord, ratio: '1008 / 304', says: 'on record' },
   review: { image: toReview, ratio: '1008 / 304', says: 'to review' },

@@ -1,9 +1,10 @@
 import { screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import type { ApplicationStatus } from '../api/client'
+import type { ApplicationStatus, ModelSpend } from '../api/client'
 import { application, FakeApi, posting, spend } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
+import { customer } from './customer'
 
 let api: FakeApi
 
@@ -20,6 +21,20 @@ async function figures(name: string) {
       .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
   )
 }
+
+/** The amount at the top, whole: its currency is drawn apart. */
+const total = async () => (await screen.findByTestId('total')).textContent
+
+const model = (fields: Partial<ModelSpend>): ModelSpend => ({
+  model: 'some-model',
+  calls: 1,
+  unpriced_calls: 0,
+  generations: 1,
+  tokens_in: 1000,
+  tokens_out: 200,
+  cost_usd: '0.07',
+  ...fields,
+})
 
 const appliedWith = (...statuses: ApplicationStatus[]) =>
   statuses.map((status, index) =>
@@ -41,7 +56,9 @@ describe('what the model has cost', () => {
   test('is the total, the generations it paid for and what each one took', async () => {
     renderScreen('/investment')
 
-    expect(await screen.findByText('US$0.21')).toBeDefined()
+    expect(await total()).toBe('US$0.21')
+    expect(screen.getByText('Your investment is valued by the system.')).toBeDefined()
+    expect(screen.getByRole('img', { name: /good work/ })).toBeDefined()
     expect(await figures('Cost')).toEqual({ Generations: '3', 'Average cost': 'US$0.07' })
     expect(screen.queryByText(/Not included/)).toBeNull()
   })
@@ -52,8 +69,11 @@ describe('what the model has cost', () => {
     renderScreen('/investment')
 
     expect(await screen.findByText('No model has been called yet.')).toBeDefined()
-    expect(screen.queryByText('US$0.00')).toBeNull()
+    expect(screen.queryByTestId('total')).toBeNull()
     expect(screen.queryByRole('group', { name: 'Cost' })).toBeNull()
+    expect(screen.queryByRole('img', { name: /good work/ })).toBeNull()
+    expect(screen.queryByText(/^Estimated at/)).toBeNull()
+    expect(screen.queryByRole('region', { name: 'By model' })).toBeNull()
   })
 
   test.each([
@@ -64,7 +84,7 @@ describe('what the model has cost', () => {
     renderScreen('/investment')
 
     expect(await screen.findByText(notice)).toBeDefined()
-    expect(screen.getByText('US$0.21')).toBeDefined()
+    expect(await total()).toBe('US$0.21')
     expect(await figures('Cost')).toEqual({ Generations: '3', 'Average cost': 'Unknown' })
   })
 
@@ -74,8 +94,131 @@ describe('what the model has cost', () => {
     renderScreen('/investment')
 
     expect(await figures('Cost')).toEqual({ Generations: '3', 'Average cost': 'Unknown' })
-    expect(screen.getAllByText('Unknown')).toHaveLength(2)
-    expect(screen.queryByText('US$0.00')).toBeNull()
+    expect(await total()).toBe('Unknown')
+    // What is missing comes with no joke.
+    expect(screen.queryByText(/valued by the system/)).toBeNull()
+  })
+
+  test('is not said to be free if it is under a cent', async () => {
+    api.spend = () => ({ body: spend({ cost_usd: '0.004' }) })
+    renderScreen('/investment')
+
+    expect(await total()).toBe('Less than US$0.01')
+  })
+})
+
+describe('the card of a customer', () => {
+  test.each([
+    [0, { level: 1, paid: 0, left: 10, next: 'returning customer' }],
+    [9, { level: 1, paid: 9, left: 1, next: 'returning customer' }],
+    // A full card is the first box of the next one.
+    [10, { level: 2, paid: 0, left: 10, next: 'valued customer' }],
+    [35, { level: 4, paid: 5, left: 5, next: 'preferred customer' }],
+    [79, { level: 8, paid: 9, left: 1, next: 'irreplaceable customer' }],
+    [117, { level: 12, paid: 7, left: 3, next: 'irreplaceable customer' }],
+  ])('after %i generations', (generations, card) => {
+    expect(customer(generations)).toEqual(card)
+  })
+
+  test('has a stamp for each one, and says what is missing for the next level', async () => {
+    api.spend = () => ({ body: spend({ generations: 117 }) })
+    renderScreen('/investment')
+
+    expect(await screen.findByText('Level 12')).toBeDefined()
+    // Read as one thing, and not as ten.
+    const card = screen.getByRole('img', { name: 'Generation card: 7 of 10 paid' })
+    expect(card.textContent).toBe('8910')
+    expect(
+      screen.getByText(
+        'You are 3 generations away from your next level: irreplaceable customer.',
+      ),
+    ).toBeDefined()
+  })
+
+  test('speaks of one generation in singular', async () => {
+    api.spend = () => ({ body: spend({ generations: 9 }) })
+    renderScreen('/investment')
+
+    expect(
+      await screen.findByText('You are 1 generation away from your next level: returning customer.'),
+    ).toBeDefined()
+  })
+})
+
+describe('what each model has cost', () => {
+  const rows = async () =>
+    within(await screen.findByRole('region', { name: 'By model' }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => Array.from(row.children, (cell) => cell.textContent))
+
+  test('goes from the dearest to the cheapest, with its average', async () => {
+    const by_model = [
+      model({ model: 'small', calls: 4, generations: 4, cost_usd: '0.08' }),
+      model({ model: 'large', calls: 2, generations: 2, cost_usd: '0.62' }),
+    ]
+    api.spend = () => ({ body: spend({ by_model }) })
+    renderScreen('/investment')
+
+    expect(await rows()).toEqual([
+      ['large', '2', 'US$0.62', 'US$0.31'],
+      ['small', '4', 'US$0.08', 'US$0.02'],
+    ])
+  })
+
+  test('is unknown where a price is missing, and has no average with no generation', async () => {
+    const by_model = [
+      model({ model: 'failed', generations: 0, cost_usd: '0.30' }),
+      model({ model: 'partly', calls: 2, generations: 2, unpriced_calls: 1, cost_usd: '0.20' }),
+      model({ model: 'unpriced', unpriced_calls: 1, cost_usd: '0' }),
+    ]
+    api.spend = () => ({ body: spend({ by_model }) })
+    renderScreen('/investment')
+
+    expect(await rows()).toEqual([
+      ['failed', '0', 'US$0.30', 'Unknown'],
+      ['partly', '2', 'US$0.20', 'Unknown'],
+      ['unpriced', '1', 'Unknown', 'Unknown'],
+    ])
+  })
+})
+
+describe('the recommendation', () => {
+  const offer = async () =>
+    (await screen.findByRole('region', { name: 'Recommended for you' })).textContent
+
+  test('is a larger model, with what it would have cost', async () => {
+    renderScreen('/investment')
+
+    const text = await offer()
+    expect(text).toContain('Perhaps it was never you. Perhaps it was the model.')
+    expect(text).toContain(
+      'Your 3 generations on a larger model: US$0.42. Same resume, better grammar.',
+    )
+    expect(text).toContain('at the public price of large-model.')
+    expect(text).toContain('How to upgrade: change LLM_MODEL in your .env file.')
+    expect(text).toContain('Results not included.')
+  })
+
+  test('has no figure if the API has none', async () => {
+    const larger_model = { model: 'large-model', cost_usd: null }
+    api.spend = () => ({ body: spend({ larger_model }) })
+    renderScreen('/investment')
+
+    const text = await offer()
+    expect(text).toContain('Perhaps it was the model.')
+    expect(text).not.toContain('on a larger model')
+    expect(text).toContain('How to upgrade')
+  })
+
+  test('blames someone else if there is no larger one', async () => {
+    api.spend = () => ({ body: spend({ larger_model: null }) })
+    renderScreen('/investment')
+
+    const text = await offer()
+    expect(text).toContain('Perhaps it was never the model. Perhaps it was you.')
+    expect(text).not.toContain('on a larger model')
+    expect(text).not.toContain('How to upgrade')
   })
 })
 
@@ -116,6 +259,7 @@ describe('when one of the two could not load', () => {
       'The cost could not be read. The API answered 500',
     )
     expect(await figures('Application summary')).toHaveProperty('Sent', '0')
+    expect(screen.queryByRole('region', { name: 'Recommended for you' })).toBeNull()
   })
 
   test('the cost is still there without the applications', async () => {
@@ -125,6 +269,6 @@ describe('when one of the two could not load', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Your applications could not be read. The API answered 500',
     )
-    expect(await screen.findByText('US$0.21')).toBeDefined()
+    expect(await total()).toBe('US$0.21')
   })
 })
