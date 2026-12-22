@@ -237,14 +237,61 @@ describe('opening a posting', () => {
   })
 })
 
+describe('with no posting open', () => {
+  const terminal = () => screen.findByRole('region', { name: 'Your terminal says' })
+  const pick = () => screen.findByRole('link', { name: '< Pick one from the list.' })
+  const saysAll =
+    'No posting open. < Pick one from the list.Looking for work is the job. Unpaid, but steady. '
+  const saysWithNoList = 'No posting open. Looking for work is the job. Unpaid, but steady. '
+
+  test('the terminal waits on the desk, and the small one leaves it the word', async () => {
+    renderScreen('/')
+    await waitFor(() => expect(titles()).toEqual(['First*', 'Second*', 'Third*']))
+
+    expect((await terminal()).textContent).toBe(saysAll)
+    expect(screen.getByTestId('assistant-line').textContent).toBe('')
+    expect(screen.getByRole('region', { name: 'Pre-approved rejection' })).toBeDefined()
+  })
+
+  test('its link leads to the first posting, without opening it', async () => {
+    const { user, currentAddress } = renderScreen('/?status=new')
+    const first = await row(/First/)
+
+    await user.click(await pick())
+
+    expect(document.activeElement).toBe(first)
+    expect(currentAddress()).toBe('/?status=new')
+    expect(api.marks).toEqual([])
+    // The router of the tests does not see what the browser does by itself.
+    expect(window.location.hash).toBe('')
+
+    await user.keyboard('{Enter}')
+    await open('First')
+  })
+
+  test('points to no list if nothing is in it', async () => {
+    api.jobs = []
+    renderScreen('/')
+    await screen.findByText('No postings match this profile.')
+
+    expect((await terminal()).textContent).toBe(saysWithNoList)
+  })
+
+  test('points to no list if it could not be read', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+    renderScreen('/')
+
+    await waitFor(async () => expect((await terminal()).textContent).toBe(saysWithNoList))
+  })
+})
+
 describe('the assistant', () => {
   const says = () => screen.getByTestId('assistant-line').textContent
 
-  test('offers itself while no posting is open', async () => {
-    renderScreen('/')
-    await screen.findByText('Open a posting to read it here.')
+  test('offers itself while a profile is edited', async () => {
+    renderScreen('/searches/new')
 
-    expect(says()).toBe('Choose one. I will do the talking.')
+    await waitFor(() => expect(says()).toBe('Choose one. I will do the talking.'))
   })
 
   test.each([
@@ -375,7 +422,7 @@ describe('removing a posting sent from LinkedIn', () => {
 
     await user.click(await button('Remove'))
 
-    expect(await screen.findByText('Open a posting to read it here.')).toBeDefined()
+    expect(await screen.findByRole('region', { name: 'Your terminal says' })).toBeDefined()
     expect(currentAddress()).toBe('/?handpicked=1')
     await waitFor(() => expect(titles()).toEqual(['Second*']))
     expect(api.saves).toEqual([{ request: 'DELETE /api/jobs/1/linkedin' }])

@@ -35,34 +35,36 @@ export function EducationFields({
 }) {
   return (
     <>
-      <TextField
-        label="Degree"
-        name="degree"
-        value={draft.degree}
-        onChange={(degree) => change({ degree })}
-      />
-      <TextField
-        label="Institution"
-        name="institution"
-        value={draft.institution}
-        onChange={(institution) => change({ institution })}
-      />
-      <TextField
-        optional
-        label="Location"
-        name="location"
-        value={draft.location}
-        onChange={(location) => change({ location })}
-      />
-      {!draft.unfinished && (
+      <div className="grid grid-cols-2 gap-x-3.5 gap-y-4">
         <TextField
-          kind="month"
-          label="Graduation"
-          name="graduation_date"
-          value={draft.graduation_date}
-          onChange={(graduation_date) => change({ graduation_date })}
+          label="Degree"
+          name="degree"
+          value={draft.degree}
+          onChange={(degree) => change({ degree })}
         />
-      )}
+        <TextField
+          label="Institution"
+          name="institution"
+          value={draft.institution}
+          onChange={(institution) => change({ institution })}
+        />
+        <TextField
+          optional
+          label="Location"
+          name="location"
+          value={draft.location}
+          onChange={(location) => change({ location })}
+        />
+        {!draft.unfinished && (
+          <TextField
+            kind="month"
+            label="Graduation"
+            name="graduation_date"
+            value={draft.graduation_date}
+            onChange={(graduation_date) => change({ graduation_date })}
+          />
+        )}
+      </div>
       <Checkbox
         label="Not finished yet"
         checked={draft.unfinished}

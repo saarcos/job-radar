@@ -14,6 +14,16 @@ type Props = {
   arrivedAt: number
 }
 
+/** The list, for a link that leads to it. */
+export const LIST = 'postings'
+
+/** Take the keyboard to the first posting, without opening it. */
+export function goToList() {
+  const first = document.getElementById(LIST)?.querySelector('a')
+  // Marked for whoever comes with the mouse too, or nothing would seem to happen.
+  first?.focus({ focusVisible: true })
+}
+
 export function JobList({ filters, page, error, arrivedAt }: Props) {
   const runs = useRuns()
 
@@ -37,6 +47,7 @@ export function JobList({ filters, page, error, arrivedAt }: Props) {
   }
   return (
     <ul
+      id={LIST}
       aria-label="Postings"
       className="min-h-0 flex-1 overflow-y-scroll overscroll-contain [scrollbar-width:thin]"
     >

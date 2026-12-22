@@ -285,10 +285,26 @@ closes what came from it. CI has a third job, `extension`. B26 in
 `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-21 with the built
 extension in a Chromium of its own, on a copy of the dev database.
 
+**B27 · The resume and the adapted resume, in the office at night — done.** `/resume`
+and `/resume-versions/:id` are in the `relay` theme, on paper, with the pieces they
+share with the welcome in `web/src/components/office/`. Each issue of the validator
+is listed above with a link to its field, and `Issue` also has `found` (the word it is
+about) and `elsewhere` (the facts say it, but of something else). The terminal offers
+four instructions for **What to change**. No migration. B27 in `IMPLEMENTATION.md`
+has what was decided. Checked on 2026-12-21 in the browser, on a copy of the dev
+database and with a fake model.
+
+**B30 · Postings with nothing open — done.** The big terminal of Resume
+(`BigTerminal`) waits on the empty desk, as large as the room lets it be. Its link
+takes the focus to the first posting without opening it, and is not there when the
+list is empty or could not be read. No migration. B30 in `IMPLEMENTATION.md` has what
+was decided. Checked on 2026-12-21 in the browser, on a copy of the dev database and
+with no model key. B28 and B29 are the test blocks, on their own.
+
 ## Next
 
-**B24, the other screens**, in the same tone, after using the app from end to end to
-decide the design of each one. `Investment` already has one, described under B24 in
+**B24, the other screens** (Applications and `Investment`), in the same tone, after
+using the app from end to end to decide the design of each one. `Investment` already has one, described under B24 in
 `IMPLEMENTATION.md`. Then B21 (README with screenshots).
 
 ## Pending
@@ -430,6 +446,10 @@ Decisions deferred to later blocks, and things worth knowing before them:
   `tech_vocabulary.toml` or in the user's stacks, and not which ones are required.
   On 2026-12-19, 921 of 1193 open postings had one, with a median of 40%. A word
   taken for a technology by mistake goes in its `not_in`, with one line.
+- **After an update, Chrome may show the old screen.** The API serves `index.html`
+  with no `Cache-Control`, so the browser may keep it for a while without asking;
+  Ctrl+Shift+R brings the new one. Seen on 2026-12-21. `Cache-Control: no-cache` on
+  that file alone would fix it: the names of the others change with each build.
 - **The match is not in the list.** To work it out for all the open postings takes
   over a second, on each load. It would have to be stored, and change with the facts.
 - **Once every screen is in the `relay` theme**, its values go up to `@theme`, and

@@ -26,6 +26,8 @@ export type JobsContext = {
   say: (what: keyof typeof REPLIES) => void
   /** The end of an address that keeps the filters. */
   search: string
+  /** Whether it is known that the list has nothing to choose from. */
+  empty: boolean
 }
 
 /**
@@ -43,8 +45,10 @@ export function Jobs() {
   const [dismissed, setDismissed] = useState<{ job: Job; search: string } | null>(null)
   const [reply, setReply] = useState<Reply | null>(null)
   const open = useMatch('/jobs/:id')?.params.id
+  const nothingOpen = useMatch('/') !== null
 
   const page = jobs.data && applyMarks(jobs.data, statusOf, filters.status)
+  const empty = jobs.error !== null || page?.items.length === 0
 
   const say: JobsContext['say'] = (what) => setReply({ says: REPLIES[what] })
 
@@ -75,7 +79,7 @@ export function Jobs() {
       </Header>
       <SyncFailures />
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <Scene posting={open} statusOf={statusOf} reply={reply} />
+        <Scene posting={open} silent={nothingOpen} statusOf={statusOf} reply={reply} />
         <div className={`absolute inset-0 bottom-2 ${COLUMNS}`}>
           <section
             aria-label="List of postings"
@@ -97,7 +101,9 @@ export function Jobs() {
               arrivedAt={jobs.dataUpdatedAt}
             />
           </section>
-          <Outlet context={{ mark, statusOf, dismiss, say, search } satisfies JobsContext} />
+          <Outlet
+            context={{ mark, statusOf, dismiss, say, search, empty } satisfies JobsContext}
+          />
         </div>
       </div>
       {failure && (

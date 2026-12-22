@@ -52,8 +52,11 @@ type WindowProps = {
   alarm?: boolean
   /** The id of the posting it has open. */
   posting?: string
-  /** Further away, as in the welcome: smaller, and drawn again for it. */
-  small?: boolean
+  /**
+   * Drawn again for where it is: smaller, as in the welcome, further away; or as
+   * wide as its column, with what it says over the glass, next to its face.
+   */
+  size?: 'small' | 'wide'
   /** What goes after its line, for a screen reader. */
   children?: React.ReactNode
 }
@@ -63,13 +66,13 @@ export function EvaluatorWindow({
   says,
   alarm = false,
   posting,
-  small = false,
+  size,
   children,
 }: WindowProps) {
   return (
     <section
       aria-label="Evaluator"
-      className={small ? `${styles.window} ${styles.small}` : styles.window}
+      className={size ? `${styles.window} ${styles[size]}` : styles.window}
     >
       <div className={styles.bar}>
         <span>Evaluator</span>

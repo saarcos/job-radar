@@ -1,82 +1,162 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 
-import { messageOf, type ResumeVersionDetail } from '../api/client'
-import { useJob, useResume, useVersion, useVersions } from '../api/queries'
+import { ApiError, messageOf, type ResumeVersionDetail } from '../api/client'
+import { useEditVersion, useJob, useResume, useVersion, useVersions } from '../api/queries'
 import { Description } from '../components/Description'
-import { TextArea } from '../components/form/Field'
-import { Header } from '../components/Header'
-import { orNull } from '../facts'
+import { EvaluatorWindow } from '../components/Evaluator'
+import { useDraft, useLeaving } from '../components/form/DraftForm'
+import { Problems } from '../components/form/Field'
+import { LeaveSheet } from '../components/office/LeaveSheet'
+import { COLUMN, NightOffice } from '../components/office/NightOffice'
+import { PROBLEM, SHEET } from '../components/office/paper'
+import { StepTitle } from '../components/office/StepTitle'
+import { TerminalStrip } from '../components/office/TerminalStrip'
+import { Stamp } from '../components/Stamp'
 import { day, LANGUAGES } from '../format'
-import { previousOf } from '../resume'
-import { ContentForm } from './version/ContentForm'
+import { changes, fieldsShown, issuesAt, previousOf, type Review, sameFacts } from '../resume'
+import { ContentFields } from './version/ContentFields'
+import { Desk } from './version/Desk'
+import { toBody, toDraft } from './version/draft'
+import { Found } from './version/Found'
+import { aboutVersion, evaluatorSays, NOTE } from './version/lines'
+import { ToField } from './version/Notes'
 
-/** A resume adapted to a posting, read next to the facts it came from and the posting. */
+/** A resume adapted to a posting, read next to the facts it came from, the posting and who will read it. */
 export function ResumeVersion() {
   const { id } = useParams()
   const version = useVersion(Number(id))
 
   return (
-    <div className="flex h-dvh flex-col">
-      <Header page="Postings" />
+    <NightOffice page="Postings" columns="grid-cols-[minmax(0,1fr)_540px]">
       {version.data ? (
         // The key starts each version afresh, scrolled to the top.
         <OpenVersion key={version.data.id} version={version.data} />
       ) : (
-        <p
-          role={version.error ? 'alert' : undefined}
-          className={`p-8 ${version.error ? 'text-danger' : 'text-muted'}`}
-        >
-          {version.error ? messageOf(version.error) : 'Loading'}
-        </p>
+        <main className={`${SHEET} mt-7 self-start justify-self-start`}>
+          {version.error ? (
+            <p role="alert" className={`${PROBLEM} mt-0`}>
+              {messageOf(version.error)}
+            </p>
+          ) : (
+            <p>Loading</p>
+          )}
+        </main>
       )}
-    </div>
+    </NightOffice>
   )
 }
 
-/** The resume on the left and the posting on the right, each with its own scroll. */
+/** The resume on the left; on the right, who will read it and the posting. Each side has its own scroll. */
 function OpenVersion({ version }: { version: ResumeVersionDetail }) {
+  const { facts, content, validation, sent } = version
+  const { state } = useLocation()
   const job = useJob(version.job_posting_id)
   const versions = useVersions(version.job_posting_id)
-  const previous = useVersion(versions.data && previousOf(versions.data, version)?.id)
+  const previous = useVersion(versions.data && previousOf(versions.data, version)?.id).data
+  const saving = useEditVersion(version.id)
+  const { draft, change, submit, unsaved } = useDraft({ stored: version, toDraft, toBody, saving })
+  const leaving = useLeaving(unsaved)
+  const regenerate = useResume(version.job_posting_id)
+  const [note, setNote] = useState('')
+
+  // What it is compared with is what is stored, and not the draft: Before is
+  // always what the version before said.
+  const comparable = previous !== undefined && sameFacts(previous.facts, facts)
+  const review: Review = {
+    issues: issuesAt(validation?.issues ?? [], fieldsShown(facts, content)),
+    language: facts.profile?.facts_language,
+    edited: version.edited_at !== null,
+    changes: comparable ? changes(previous.content, content) : null,
+  }
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <main className="min-w-0 flex-1 overflow-y-auto px-5 py-6 md:px-10">
-        <div className="max-w-3xl space-y-6">
-          <div>
-            <Link to={`/jobs/${version.job_posting_id}`} className="text-muted underline">
-              Back to the posting
-            </Link>
-            <h2 className="mt-3 text-2xl font-semibold">
-              {job.data ? `Resume for ${job.data.company}` : 'Resume'}
-            </h2>
+    <>
+      <div className="relative min-w-0">
+        <main className={COLUMN}>
+          <div className="pt-7 pr-1.5 pb-6">
+            <TerminalStrip says={aboutVersion(version, regenerate.isPending)} />
+            <form onSubmit={submit}>
+              <section aria-label="This version" className={SHEET}>
+                <Link
+                  to={`/jobs/${version.job_posting_id}`}
+                  className="inline-block py-[3px] underline underline-offset-[3px]"
+                >
+                  Back to the posting
+                </Link>
+                <div className="mt-1.5 flex items-start justify-between gap-5">
+                  <div className="min-w-0">
+                    <StepTitle focused={state?.toTitle === true}>
+                      {job.data ? `Resume for ${job.data.company}` : 'Resume'}
+                    </StepTitle>
+                    <p className="mt-2 text-[#3c3f34]">{about(version)}</p>
+                  </div>
+                  {sent && (
+                    <Stamp
+                      name="record"
+                      className="mt-0.5 -mr-1.5 w-[226px] shrink-0 -rotate-5 bg-[#68460f]"
+                    />
+                  )}
+                </div>
+                {sent && (
+                  <div className="mt-3.5 border-[3px] border-sheet-ink px-4 pt-[11px] pb-[13px] text-[15px]">
+                    <p className="text-[17px] leading-[1.35] font-bold">
+                      You sent this resume, so it stays as it is.
+                    </p>
+                    <p>
+                      <ToField field={NOTE}>Regenerate</ToField> writes another version.
+                    </p>
+                  </div>
+                )}
+                <Found version={version} previous={previous} review={review} chosen={draft} />
+              </section>
+              <Problems value={saving.error instanceof ApiError ? saving.error.problems : []}>
+                <ContentFields version={version} draft={draft} onChange={change} review={review} />
+              </Problems>
+              <Desk
+                version={version}
+                saving={saving}
+                unsaved={unsaved}
+                regenerate={regenerate}
+                note={note}
+                onNote={setNote}
+              />
+            </form>
           </div>
-          <div className="text-sm text-muted">
-            <p>{about(version)}</p>
-            {version.sent && (
-              <p>You sent this resume, so it stays as it is. Regenerate writes another version.</p>
-            )}
-          </div>
-          <ContentForm
-            version={version}
-            previous={previous.data}
-            actions={(unsaved) => <Actions version={version} unsaved={unsaved} />}
+        </main>
+        {leaving && (
+          <LeaveSheet
+            {...leaving}
+            about="What you wrote here is stored only when you save it. The version stays as it was."
+            className="absolute bottom-3.5 left-0 z-10 w-full max-w-[770px]"
           />
-        </div>
-      </main>
-      <aside
-        aria-label="Posting"
-        className="hidden w-2/5 shrink-0 overflow-y-auto bg-pane px-8 py-6 md:block"
-      >
-        {job.data && (
-          <>
-            <h3 className="text-lg font-semibold text-balance">{job.data.title}</h3>
-            <Description text={job.data.description_md} className="mt-4" />
-          </>
         )}
+      </div>
+      <aside aria-label="Posting" className="flex min-h-0 min-w-0 flex-col pt-7">
+        <EvaluatorWindow size="wide" says={evaluatorSays(version, unsaved)} />
+        <div
+          role="region"
+          aria-label="Text of the posting"
+          // It has nothing to focus inside, and it has to be scrolled with the keyboard too.
+          tabIndex={0}
+          className="paper min-h-0 overflow-y-auto overscroll-contain bg-[#e2e2cf] px-[26px] pt-[18px] pb-[30px] [scrollbar-color:#6d7060_transparent] [scrollbar-width:thin] focus-visible:-outline-offset-[5px]"
+        >
+          {job.data ? (
+            <>
+              <h2 className="text-[26px] leading-[1.06] text-pretty">{job.data.title}</h2>
+              <Description
+                text={job.data.description_md}
+                className="prose-paper mt-3 text-[14.5px] leading-[1.55]"
+              />
+            </>
+          ) : (
+            <p role={job.error ? 'alert' : undefined}>
+              {job.error ? messageOf(job.error) : 'Loading'}
+            </p>
+          )}
+        </div>
       </aside>
-    </div>
+    </>
   )
 }
 
@@ -84,66 +164,4 @@ function OpenVersion({ version }: { version: ResumeVersionDetail }) {
 function about(version: ResumeVersionDetail): string {
   const edited = version.edited_at ? `; edited on ${day(version.edited_at)}` : ''
   return `In ${LANGUAGES[version.language]}. Written by ${version.model ?? 'hand'} on ${day(version.created_at)}${edited}.`
-}
-
-type ActionsProps = { version: ResumeVersionDetail; unsaved: boolean }
-
-/**
- * Its PDF, and writing it again, with what to change or from scratch. Both
- * wait for the changes to be saved: the PDF is made from what is stored, and
- * the model revises what is stored.
- */
-function Actions({ version, unsaved }: ActionsProps) {
-  const regenerate = useResume(version.job_posting_id)
-  const navigate = useNavigate()
-  const [note, setNote] = useState('')
-
-  return (
-    <div className="w-96 max-w-full space-y-3">
-      {unsaved && <p className="text-right text-sm text-muted">Save your changes first</p>}
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        {/* A link cannot be disabled: without an address it goes nowhere. */}
-        <a
-          {...(unsaved
-            ? { role: 'link', 'aria-disabled': true }
-            : { href: `/api/resume-versions/${version.id}.pdf`, download: true })}
-          className="rounded bg-scope px-4 py-2 font-medium text-white not-aria-disabled:hover:bg-scope-light aria-disabled:opacity-60"
-        >
-          Download PDF
-        </a>
-        <p className="text-sm text-muted">{`${version.pages} ${version.pages === 1 ? 'page' : 'pages'}`}</p>
-      </div>
-      <TextArea
-        label="What to change"
-        optional
-        value={note}
-        onChange={setNote}
-        // The API revises the latest one, which is not this one if this is older.
-        hint={`Without it, the model writes the resume again from your facts. With it, the model changes only that in the latest version in ${LANGUAGES[version.language]}.`}
-      />
-      <div className="flex justify-end">
-        <button
-          type="button"
-          disabled={unsaved || regenerate.isPending}
-          onClick={() =>
-            regenerate.mutate(
-              { language: version.language, regenerate: true, note: orNull(note) },
-              { onSuccess: ({ id }) => navigate(`/resume-versions/${id}`) },
-            )
-          }
-          className="rounded border border-muted/50 px-4 py-2 font-medium hover:bg-pane disabled:opacity-60"
-        >
-          {regenerate.isPending ? 'Writing' : 'Regenerate'}
-        </button>
-      </div>
-      {regenerate.isPending && (
-        <p className="text-sm text-muted">A model is writing it again: this can take a minute.</p>
-      )}
-      {regenerate.error && (
-        <p role="alert" className="text-danger">
-          {messageOf(regenerate.error)}
-        </p>
-      )}
-    </div>
-  )
 }

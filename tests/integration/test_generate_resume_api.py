@@ -453,6 +453,8 @@ def test_a_generated_resume_is_validated(client: TestClient, session: Session):
         "code": "invented_number",
         "field": f"exp:{job['bullets'][0]['id']}",
         "message": "40 is not in the original bullet.",
+        "found": "40",
+        "elsewhere": False,
     }
     assert body["validation"] == {"ok": False, "issues": [issue]}
     version = session.get(ResumeVersionRow, body["id"])
@@ -480,6 +482,29 @@ def test_a_stored_resume_comes_with_its_report(client: TestClient, session: Sess
     assert second["generated"] is False
     assert second["validation"] == first["validation"]
     assert len(model.calls) == 1
+
+
+def test_a_report_from_before_it_kept_what_was_found(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    posting = add_posting(session)
+    use(FakeLLMClient(answer(client)))
+    version = session.get(ResumeVersionRow, generate(client, posting).json()["id"])
+    assert version is not None
+    old = {
+        "severity": "blocking",
+        "code": "invented_number",
+        "field": "summary",
+        "message": "4 appears nowhere in your facts.",
+    }
+    version.validation_json = {"issues": [old]}
+    session.commit()
+
+    body = generate(client, posting).json()
+
+    (issue,) = body["validation"]["issues"]
+    assert issue == {**old, "found": None, "elsewhere": False}
 
 
 def test_a_resume_from_before_the_validator_has_no_report(

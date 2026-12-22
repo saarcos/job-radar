@@ -45,43 +45,50 @@ export function ExperienceFields({
 }) {
   return (
     <>
-      <TextField
-        label="Role"
-        name="role"
-        value={draft.role}
-        onChange={(role) => change({ role })}
-      />
-      <TextField
-        label="Company"
-        name="company"
-        value={draft.company}
-        onChange={(company) => change({ company })}
-      />
-      <TextField
-        optional
-        label="Location"
-        name="location"
-        hint="As it is printed, such as Remote."
-        value={draft.location}
-        onChange={(location) => change({ location })}
-      />
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-x-3.5">
         <TextField
-          kind="month"
-          label="Start"
-          name="start_date"
-          value={draft.start_date}
-          onChange={(start_date) => change({ start_date })}
+          label="Role"
+          name="role"
+          value={draft.role}
+          onChange={(role) => change({ role })}
         />
-        {!draft.current && (
+        <TextField
+          label="Company"
+          name="company"
+          value={draft.company}
+          onChange={(company) => change({ company })}
+        />
+      </div>
+      {/* A month in words needs its room: where three do not fit, the dates go below. */}
+      <div className="@container">
+        <div className="grid grid-cols-2 gap-x-3.5 gap-y-4 @min-[628px]:grid-cols-3">
+          <div className="col-span-2 @min-[628px]:col-span-1">
+            <TextField
+              optional
+              label="Location"
+              name="location"
+              hint="As it is printed, such as Remote."
+              value={draft.location}
+              onChange={(location) => change({ location })}
+            />
+          </div>
           <TextField
             kind="month"
-            label="End"
-            name="end_date"
-            value={draft.end_date}
-            onChange={(end_date) => change({ end_date })}
+            label="Start"
+            name="start_date"
+            value={draft.start_date}
+            onChange={(start_date) => change({ start_date })}
           />
-        )}
+          {!draft.current && (
+            <TextField
+              kind="month"
+              label="End"
+              name="end_date"
+              value={draft.end_date}
+              onChange={(end_date) => change({ end_date })}
+            />
+          )}
+        </div>
       </div>
       <Checkbox
         label="I work here now"

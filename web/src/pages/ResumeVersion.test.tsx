@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import type { Content, Facts, Issue } from '../api/client'
-import { aboutUser, FakeApi, job, posting, project, refusal, version } from '../test/fakeApi'
+import type { Content, Facts, Issue, ResumeVersionDetail } from '../api/client'
+import { aboutUser, FakeApi, job, posting, project, refusal, spend, version } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
@@ -50,12 +50,27 @@ const CONTENT: Content = {
   translations: [{ original: 'Desarrolladora', translation: 'Developer' }],
 }
 
-const issue = (severity: Issue['severity'], field: string, message: string): Issue => ({
-  severity,
-  code: 'code',
-  field,
-  message,
-})
+const issue = (
+  severity: Issue['severity'],
+  field: string,
+  message: string,
+  about: Partial<Issue> = {},
+): Issue => ({ severity, code: 'code', field, message, elsewhere: false, ...about })
+
+/** The version 7 with something found in it. */
+const found = (issues: Issue[], fields: Partial<ResumeVersionDetail> = {}) =>
+  version({
+    id: 7,
+    facts: FACTS,
+    content: CONTENT,
+    validation: { ok: issues.every(({ severity }) => severity === 'warning'), issues },
+    ...fields,
+  })
+
+/** What the terminal and the evaluator say. */
+const terminal = async () =>
+  (await screen.findByTestId('terminal-words')).textContent.trim().replace(/\s+/g, ' ')
+const evaluator = () => screen.getByTestId('evaluator-line').textContent
 
 beforeEach(() => {
   api = new FakeApi()
@@ -101,20 +116,20 @@ const add = (entry: HTMLElement, text: string) => {
     .getByText(text)
     .closest('li')
   if (!item) throw new Error(`${text} is not left out`)
-  return within(item).getByRole('button', { name: 'Add' })
+  return within(item).getByRole('button', { name: `Add: ${text}` })
 }
 
 describe('a resume adapted to a posting', () => {
   test('shows each bullet over its original, and what was left out', async () => {
     renderScreen('/resume-versions/7')
 
-    const acme = await region('Acme · Desarrolladora')
+    const acme = await region('Acme Desarrolladora')
     expect(bulletsOf(acme)).toEqual([
       ['Migrated the database.', 'Original: Migré la base.'],
       ['Designed the API.', 'Original: Diseñé la API.'],
     ])
     expect(leftOut(acme)).toEqual([['Probé todo.']])
-    const initech = await region('Initech · Developer')
+    const initech = await region('Initech Developer')
     expect(within(initech).queryByRole('textbox')).toBeNull()
     expect(leftOut(initech)).toEqual([['Atendí soporte.']])
     // Only the chosen projects are printed.
@@ -133,51 +148,77 @@ describe('a resume adapted to a posting', () => {
     expect((await field('Desarrolladora')).value).toBe('Developer')
   })
 
-  test('shows each issue next to what it is about, and the others above', async () => {
+  test('shows each issue above, with the way to it, and next to what it is about', async () => {
     api.versions = [
-      version({
-        id: 7,
-        facts: FACTS,
-        content: CONTENT,
-        validation: {
-          ok: false,
-          issues: [
-            issue('warning', 'headline', '"Senior" is in no role nor in your headline.'),
-            issue('blocking', 'exp:1', '40 is not in the original bullet.'),
-            issue('warning', 'exp:3', 'This bullet belongs to another job; it is not printed.'),
-            issue('blocking', 'translation:Desarrolladora', 'Kotlin is not in "Desarrolladora".'),
-            issue('warning', 'skill:9', 'No skill of your facts has id 9; it is ignored.'),
-          ],
-        },
-      }),
+      found([
+        issue('warning', 'headline', '"Senior" is in no role nor in your headline.', {
+          found: 'Senior',
+        }),
+        issue('blocking', 'exp:1', '40 is not in the original bullet.', { found: '40' }),
+        issue('warning', 'exp:3', 'This bullet belongs to another job; it is not printed.', {
+          code: 'misplaced_bullet',
+        }),
+        issue('blocking', 'translation:Desarrolladora', 'Kotlin is not in "Desarrolladora".', {
+          found: 'Kotlin',
+        }),
+        issue('warning', 'skill:9', 'No skill of your facts has id 9; it is ignored.'),
+      ]),
     ]
-    renderScreen('/resume-versions/7')
+    const { user } = renderScreen('/resume-versions/7')
 
-    expect(said(await field('Headline'))).toContain(
-      'Worth a look: "Senior" is in no role nor in your headline.',
-    )
-    const acme = await region('Acme · Desarrolladora')
-    expect(bulletsOf(acme)[1]).toContain(
-      'It says what your facts do not: 40 is not in the original bullet.',
-    )
-    expect(leftOut(acme)[0]).toContain(
-      'Worth a look: This bullet belongs to another job; it is not printed.',
-    )
-    expect(said(await field('Desarrolladora'))).toContain(
-      'It says what your facts do not: Kotlin is not in "Desarrolladora".',
-    )
-    const others = within(screen.getByRole('list', { name: 'Worth a look' }))
-    expect(others.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    const items = async (name: string) =>
+      within(await screen.findByRole('list', { name })).getAllByRole('listitem')
+    const texts = (list: HTMLElement[]) => list.map((item) => item.textContent)
+    expect(texts(await items('It says what your facts do not'))).toEqual([
+      'Bullet 2, Acme: 40 is not in the original bullet.',
+      'Translation of "Desarrolladora": Kotlin is not in "Desarrolladora".',
+    ])
+    expect(texts(await items('Worth a look'))).toEqual([
+      'Headline: "Senior" is in no role nor in your headline.',
+      'Bullet left out, Acme: This bullet belongs to another job; it is not printed.',
       'Skill 9: No skill of your facts has id 9; it is ignored.',
     ])
-    expect(screen.queryByRole('list', { name: 'It says what your facts do not' })).toBeNull()
-    expect(screen.getByText(/Nothing else is checked/)).toBeDefined()
+    // The last one is nowhere below.
+    expect(screen.queryByRole('link', { name: 'Skill 9' })).toBeNull()
+    expect(screen.getByText('The validator found 5 issues.')).toBeDefined()
+    expect(screen.getByText('None of this stops the download.')).toBeDefined()
+
+    const acme = await region('Acme Desarrolladora')
+    expect(bulletsOf(acme)[1]).toEqual([
+      'Designed the API.',
+      'Original: Diseñé la API.',
+      'It says what your facts do not',
+      '40 is not in the original bullet.',
+      "Line 2 says '40'. Your file doesn't. I'm flagging my own work. Please don't tell the evaluator.",
+    ])
+    expect(leftOut(acme)[0]).toContain('This bullet belongs to another job; it is not printed.')
+    expect(said(await field('Headline'))).toContain(
+      '"Senior" is in no role nor in your headline.',
+    )
+    expect(said(await field('Desarrolladora'))).toContain(
+      "The translation says 'Kotlin'. Your file doesn't. I wrote that, not you.",
+    )
+
+    await user.click(screen.getByRole('link', { name: 'Bullet 2, Acme' }))
+    expect(document.activeElement).toBe(within(acme).getByRole('textbox', { name: 'Bullet 2' }))
+    await user.click(screen.getByRole('link', { name: 'Translation of "Desarrolladora"' }))
+    expect(document.activeElement).toBe(await field('Desarrolladora'))
+  })
+
+  test('says in which language the originals are', async () => {
+    renderScreen('/resume-versions/7')
+
+    const original = await screen.findByText('Diseñé la API.')
+    expect(original.closest('[lang]')?.getAttribute('lang')).toBe('es')
+    expect(screen.getByText('Probé todo.').closest('[lang]')?.getAttribute('lang')).toBe('es')
   })
 
   test('says when the validator found nothing', async () => {
     renderScreen('/resume-versions/7')
 
     expect(await screen.findByText(/every number and named technology is in your facts/)).toBeDefined()
+    expect(screen.queryByText('None of this stops the download.')).toBeNull()
+    expect(screen.getByText(/Nothing else is checked/)).toBeDefined()
   })
 
   test('says when it was written before resumes were checked', async () => {
@@ -185,6 +226,9 @@ describe('a resume adapted to a posting', () => {
     renderScreen('/resume-versions/7')
 
     expect(await screen.findByText(/Not checked: it was written before/)).toBeDefined()
+    expect(await terminal()).toBe(
+      "I wrote this before I had a checker. Read it like you don't trust me.",
+    )
   })
 
   test('offers its PDF with its pages, next to the posting', async () => {
@@ -240,7 +284,7 @@ describe('compared with the version before', () => {
 
     expect(await screen.findByText('Compared with the version of Dec 15, 2026.')).toBeDefined()
     expect(said(await field('Headline'))).toContain('Before: Backend Developer')
-    const acme = await region('Acme · Desarrolladora')
+    const acme = await region('Acme Desarrolladora')
     expect(bulletsOf(acme)).toEqual([
       ['Migrated the database.', 'Original: Migré la base.', 'New since the previous version'],
       ['Designed the API.', 'Original: Diseñé la API.'],
@@ -276,12 +320,12 @@ describe('edited by hand', () => {
 
     await rewrite(await field('Headline'), 'API Engineer')
     await rewrite(await field('Summary (optional)'), '')
-    const acme = await region('Acme · Desarrolladora')
+    const acme = await region('Acme Desarrolladora')
     await rewrite(within(acme).getByRole('textbox', { name: 'Bullet 2' }), 'Designed the public API.')
     await rewrite(await field('Desarrolladora'), 'Engineer')
     await user.click(save())
 
-    expect((await screen.findByRole('status')).textContent).toBe('Saved')
+    expect((await screen.findByText('Saved')).getAttribute('role')).toBe('status')
     expect(api.saves).toEqual([
       {
         request: 'PUT /api/resume-versions/7',
@@ -307,8 +351,8 @@ describe('edited by hand', () => {
 
   test('moves and removes bullets, and adds back those left out as the user wrote them', async () => {
     const { user } = renderScreen('/resume-versions/7')
-    const acme = await region('Acme · Desarrolladora')
-    const initech = await region('Initech · Developer')
+    const acme = await region('Acme Desarrolladora')
+    const initech = await region('Initech Developer')
 
     await user.click(within(acme).getByRole('button', { name: 'Move bullet 2 up' }))
     await user.click(within(acme).getByRole('button', { name: 'Remove bullet 2' }))
@@ -323,7 +367,7 @@ describe('edited by hand', () => {
     // There is nothing to write a new one from.
     expect(screen.queryByRole('button', { name: /^Add a/ })).toBeNull()
     await user.click(save())
-    await screen.findByRole('status')
+    await screen.findByText('Saved')
     expect(api.saves[0]?.body).toMatchObject({
       experiences: [
         {
@@ -350,7 +394,7 @@ describe('edited by hand', () => {
 
     await waitFor(async () =>
       expect(said(await field('Headline'))).toContain(
-        'It says what your facts do not: "Backend Engineer with Kotlin" names Kotlin.',
+        '"Backend Engineer with Kotlin" names Kotlin.',
       ),
     )
     expect(screen.getByText(/; edited on /)).toBeDefined()
@@ -364,7 +408,7 @@ describe('edited by hand', () => {
         msg: 'String should have at least 1 character',
       })
     const { user } = renderScreen('/resume-versions/7')
-    const acme = await region('Acme · Desarrolladora')
+    const acme = await region('Acme Desarrolladora')
     const second = within(acme).getByRole('textbox', { name: 'Bullet 2' })
 
     await user.clear(second)
@@ -383,14 +427,15 @@ describe('edited by hand', () => {
 
     await user.type(await field('Headline'), '!')
 
-    expect(screen.getByText('Save your changes first')).toBeDefined()
+    // Next to each of the two.
+    expect(screen.getAllByText('Save your changes first')).toHaveLength(2)
     expect(pdf().getAttribute('aria-disabled')).toBe('true')
     expect(pdf().getAttribute('href')).toBeNull()
     expect(regenerate().disabled).toBe(true)
 
     await user.click(save())
 
-    await screen.findByRole('status')
+    await screen.findByText('Saved')
     expect(screen.queryByText('Save your changes first')).toBeNull()
     expect(pdf().getAttribute('href')).toBe('/api/resume-versions/7.pdf')
     expect(regenerate().disabled).toBe(false)
@@ -400,12 +445,16 @@ describe('edited by hand', () => {
     const { user, currentAddress } = renderScreen('/resume-versions/7')
 
     await user.type(await field('Headline'), '!')
-    await user.click(screen.getByRole('link', { name: 'Back to the posting' }))
+    const back = screen.getByRole('link', { name: 'Back to the posting' })
+    await user.click(back)
 
-    expect((await screen.findByRole('alertdialog')).textContent).toContain(
-      'Your changes are not saved',
-    )
+    const sheet = await screen.findByRole('alertdialog', { name: 'Your changes are not saved' })
+    expect(sheet.textContent).toContain('The version stays as it was.')
     expect(currentAddress()).toBe('/resume-versions/7')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(document.activeElement).toBe(back)
+    expect((await field('Headline')).value).toBe('Backend Engineer!')
   })
 })
 
@@ -416,17 +465,18 @@ describe('sent with an application', () => {
 
   test('says so, and nothing in it can be changed', async () => {
     const { user } = renderScreen('/resume-versions/7')
-    const acme = await region('Acme · Desarrolladora')
+    const acme = await region('Acme Desarrolladora')
     const before = bulletsOf(acme)
 
     await user.type(await field('Headline'), ' Senior')
     await user.click(within(acme).getByRole('button', { name: 'Remove bullet 1' }))
 
-    expect(
-      screen.getByText(
-        'You sent this resume, so it stays as it is. Regenerate writes another version.',
-      ),
-    ).toBeDefined()
+    expect(screen.getByText('You sent this resume, so it stays as it is.')).toBeDefined()
+    expect(screen.getByRole('img', { name: 'Stamp: on record' })).toBeDefined()
+    expect(await terminal()).toBe(
+      "Sent. I can't touch it, and neither can you. We can write another one.",
+    )
+    expect(evaluator()).toBe('File received.')
     expect((await field('Headline')).value).toBe('Backend Engineer')
     expect(bulletsOf(acme)).toEqual(before)
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
@@ -437,6 +487,8 @@ describe('sent with an application', () => {
 
     const pdf = await screen.findByRole('link', { name: 'Download PDF' })
     expect(pdf.getAttribute('href')).toBe('/api/resume-versions/7.pdf')
+    await user.click(screen.getByRole('link', { name: 'Regenerate' }))
+    expect(document.activeElement).toBe(await field('What to change (optional)'))
     await user.type(await field('What to change (optional)'), 'Shorter')
     await user.click(screen.getByRole('button', { name: 'Regenerate' }))
 
@@ -460,6 +512,31 @@ describe('regenerating', () => {
       },
     ])
     expect(await screen.findByText(/^Not compared with the version of/)).toBeDefined()
+    // The button that was used belongs to the version before.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Resume for Globex' }))
+  })
+
+  test('says that it is being written, once', async () => {
+    let answer: (value: { status: number; body: object }) => void = () => {}
+    api.resume = () =>
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    const { user } = renderScreen('/resume-versions/7')
+
+    await user.click(await screen.findByRole('button', { name: 'Regenerate' }))
+
+    expect(await terminal()).toBe('Writing. Under a minute. Your evaluator takes 0.4 s.')
+    expect(screen.queryByRole('button', { name: 'Shorter headline' })).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Writing' }).disabled).toBe(true)
+    const heard = screen
+      .getAllByText('Writing. Under a minute. Your evaluator takes 0.4 s.')
+      .filter((line) => !line.closest('[aria-hidden="true"]'))
+    expect(heard).toHaveLength(1)
+
+    answer({ status: 502, body: { detail: 'the model did not answer' } })
+    expect((await screen.findByRole('alert')).textContent).toMatch(/model did not answer/i)
+    expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDefined()
   })
 
   test('sends what to change, for the model to change only that', async () => {
@@ -486,5 +563,188 @@ describe('regenerating', () => {
     await user.click(screen.getByRole('button', { name: 'Regenerate' }))
 
     await waitFor(() => expect(api.saves[0]?.body).toMatchObject({ note: null }))
+  })
+})
+
+describe('the instructions the terminal has ready', () => {
+  test('are lines of what to change, and leave the rest of it', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    const box = await field('What to change (optional)')
+    const shorter = screen.getByRole('button', { name: 'Shorter headline' })
+
+    await user.type(box, 'Say API in full.{Enter}{Enter}Keep the dates.')
+    await user.click(shorter)
+    await user.click(screen.getByRole('button', { name: 'Less buzzwords' }))
+
+    expect(box.value).toBe(
+      'Say API in full.\n\nKeep the dates.\nMake the headline shorter: 5 words at most.\nUse fewer buzzwords: plain verbs, and what was done.',
+    )
+    expect(shorter.getAttribute('aria-pressed')).toBe('true')
+
+    await user.click(shorter)
+    expect(box.value).toBe(
+      'Say API in full.\n\nKeep the dates.\nUse fewer buzzwords: plain verbs, and what was done.',
+    )
+    expect(shorter.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  test.each([
+    ['0.069581', 'Regenerating costs about US$0.07. Rewriting by hand costs you.'],
+    ['0.004', 'Regenerating costs less than US$0.01. Rewriting by hand costs you.'],
+  ])('come with what a call costs on average: %s', async (average_cost_usd, says) => {
+    api.spend = () => ({ body: spend({ average_cost_usd }) })
+    renderScreen('/resume-versions/7')
+
+    expect(await screen.findByText(says)).toBeDefined()
+  })
+
+  test('say no price if none is known', async () => {
+    api.spend = () => ({ body: spend({ average_cost_usd: null }) })
+    renderScreen('/resume-versions/7')
+
+    await field('Headline')
+    await waitFor(() => expect(api.requests).toContain('GET /api/spend'))
+    expect(screen.queryByText(/^Regenerating costs/)).toBeNull()
+  })
+})
+
+describe('what the terminal says of it', () => {
+  const edited_at = '2026-12-20T10:00:00Z'
+  const kubernetes = issue('blocking', 'exp:1', 'Kubernetes is not in the original bullet.', {
+    found: 'Kubernetes',
+  })
+  const five = issue('blocking', 'summary', '5 appears nowhere in your facts.', { found: '5' })
+  const docker = issue('warning', 'exp:2', 'Docker is in your skills, but not in this job.', {
+    code: 'tech_not_in_job',
+    found: 'Docker',
+    elsewhere: true,
+  })
+  const level = issue('warning', 'headline', '"Senior" is in no role.', { found: 'Senior' })
+
+  test.each<[string, Issue[], string | null, string]>([
+    [
+      'nothing found',
+      [],
+      null,
+      '3 bullets, 2 pages, 0 inventions. The evaluator gives it 0.4 s. Give it longer.',
+    ],
+    [
+      'one thing',
+      [kubernetes, docker],
+      null,
+      '1 thing in here is not in your file. I wrote it. It is marked below.',
+    ],
+    [
+      'several',
+      [five, kubernetes],
+      null,
+      '2 things in here are not in your file. I wrote them. They are marked below.',
+    ],
+    [
+      'one thing, edited by hand',
+      [kubernetes],
+      edited_at,
+      '1 thing in here is not in your file. One of us wrote it. It is marked below.',
+    ],
+    [
+      'several, edited by hand',
+      [five, kubernetes],
+      edited_at,
+      '2 things in here are not in your file. One of us wrote them. They are marked below.',
+    ],
+    [
+      'a technology of another job',
+      [docker],
+      null,
+      '1 thing to look at. It is yours, only maybe not from that job.',
+    ],
+    ['another doubt', [level], null, '1 thing to look at. It is marked below.'],
+    ['two doubts', [level, docker], null, '2 things to look at. They are marked below.'],
+  ])('%s', async (_, issues, edited, says) => {
+    api.versions = [found(issues, { edited_at: edited, pages: 2 })]
+    renderScreen('/resume-versions/7')
+
+    expect(await terminal()).toBe(says)
+    expect(evaluator()).toBe(
+      issues.length > 0
+        ? 'Take your time. I have all night. I always have all night.'
+        : 'Waiting.',
+    )
+  })
+
+  const second = async () => bulletsOf(await region('Acme Desarrolladora'))[1]
+
+  test('does not take the blame for what the user may have written', async () => {
+    api.versions = [found([kubernetes, five], { edited_at })]
+    renderScreen('/resume-versions/7')
+
+    expect(await second()).toContain(
+      "Line 2 says 'Kubernetes'. Your file doesn't. One of us wrote that.",
+    )
+    expect(said(await field('Summary (optional)'))).toContain(
+      "The summary says '5'. Your file doesn't. One of us wrote that.",
+    )
+    expect(screen.queryByText(/my own work/)).toBeNull()
+  })
+
+  test('does not say that the file lacks what it says of something else', async () => {
+    api.versions = [found([{ ...kubernetes, elsewhere: true }])]
+    renderScreen('/resume-versions/7')
+
+    expect(await second()).toContain(
+      "Line 2 says 'Kubernetes'. Your file says it of something else. I'm flagging my own work. Please don't tell the evaluator.",
+    )
+  })
+
+  test('names no word when the report is from before it was kept', async () => {
+    api.versions = [found([{ ...kubernetes, found: null }])]
+    renderScreen('/resume-versions/7')
+
+    expect(await second()).toContain(
+      "Line 2 says something your file doesn't. I'm flagging my own work. Please don't tell the evaluator.",
+    )
+  })
+
+  test('lets a technology of the user stay, with its doubt', async () => {
+    api.versions = [found([docker])]
+    renderScreen('/resume-versions/7')
+
+    const [first] = bulletsOf(await region('Acme Desarrolladora'))
+    expect(first).toContain(
+      'Docker is yours, so I let it stay. Whether you used it in this job, only you know.',
+    )
+  })
+
+  test('forgets what was found in a bullet once it is taken out', async () => {
+    api.versions = [found([kubernetes])]
+    const { user } = renderScreen('/resume-versions/7')
+    const acme = await region('Acme Desarrolladora')
+
+    await user.click(within(acme).getByRole('button', { name: 'Remove bullet 2' }))
+
+    // What is left is what the user wrote, which says no such thing.
+    expect(leftOut(acme)[0]).toEqual(['Diseñé la API.'])
+    await user.click(screen.getByRole('link', { name: 'Bullet left out, Acme' }))
+    expect(document.activeElement?.textContent).toBe('Diseñé la API.')
+  })
+
+  test('the evaluator waits while there is something to save', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+
+    await user.type(await field('Headline'), '!')
+
+    expect(evaluator()).toBe('Take your time. I have all night. I always have all night.')
+  })
+
+  test('says why a job prints no bullets', async () => {
+    const [acme, initech] = FACTS.experiences
+    api.versions = [
+      found([], { facts: { ...FACTS, experiences: [acme!, { ...initech!, bullets: [] }] } }),
+    ]
+    renderScreen('/resume-versions/7')
+
+    expect((await region('Initech Developer')).textContent).toContain(
+      'Your file has no bullets for this job, so the resume prints none.',
+    )
   })
 })

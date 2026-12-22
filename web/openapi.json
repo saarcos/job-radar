@@ -3259,6 +3259,22 @@
           "message": {
             "type": "string",
             "title": "Message"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found"
+          },
+          "elsewhere": {
+            "type": "boolean",
+            "title": "Elsewhere",
+            "default": false
           }
         },
         "type": "object",
@@ -3269,7 +3285,7 @@
           "message"
         ],
         "title": "Issue",
-        "description": "One thing the validator found.\n\nAttributes:\n    severity: 'blocking' if the resume would print what the facts do not\n        say, 'warning' if it is worth a look.\n    code: What kind of issue it is ('invented_number').\n    field: Where: 'headline', 'summary', the source_id of a bullet as the\n        model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'\n        or 'translation:' and the original.\n    message: What is wrong, for the user."
+        "description": "One thing the validator found.\n\nAttributes:\n    severity: 'blocking' if the resume would print what the facts do not\n        say, 'warning' if it is worth a look.\n    code: What kind of issue it is ('invented_number').\n    field: Where: 'headline', 'summary', the source_id of a bullet as the\n        model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'\n        or 'translation:' and the original.\n    message: What is wrong, for the user.\n    found: The number, the technology or the level it is about, as the\n        message names it. None if it is about none, or if the report is\n        from before this was kept.\n    elsewhere: Whether the facts do say what was found, but of something\n        else: another bullet, or the skills."
       },
       "JobDetailOut": {
         "properties": {

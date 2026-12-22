@@ -10,6 +10,8 @@ import styles from './Scene.module.css'
 type Props = {
   /** The id of the open posting, as it is in the address. */
   posting?: string
+  /** Whether the terminal is also on the desk, large: that one does the talking. */
+  silent?: boolean
   statusOf: Marks['statusOf']
   reply: Reply | null
 }
@@ -18,7 +20,7 @@ type Props = {
  * The office behind the columns: the machine that rejects, the one that writes
  * for the user, and the duct that will soon join them without the user.
  */
-export function Scene({ posting, statusOf, reply }: Props) {
+export function Scene({ posting, silent = false, statusOf, reply }: Props) {
   // It can be read, but it is not announced: it would never stop.
   const installed = useWorks()
   return (
@@ -52,10 +54,10 @@ export function Scene({ posting, statusOf, reply }: Props) {
           />
           <div className={styles.terminal} style={{ background: 'none' }}>
             <p data-testid="assistant-line" className={styles.screen}>
-              {posting === undefined ? (
-                'Choose one. I will do the talking.'
-              ) : (
+              {posting !== undefined ? (
                 <Assistant id={Number(posting)} statusOf={statusOf} />
+              ) : (
+                !silent && 'Choose one. I will do the talking.'
               )}
             </p>
           </div>

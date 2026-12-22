@@ -135,12 +135,21 @@ def with_job_bullet(source_id: str, text: str) -> AdaptedResume:
     return answer(experiences=[entry(1, *bullets)])
 
 
-def blocking(code: str, field: str, message: str) -> Issue:
-    return Issue("blocking", code, field, message)
+def blocking(
+    code: str, field: str, message: str, found: str, *, elsewhere: bool = False
+) -> Issue:
+    return Issue("blocking", code, field, message, found, elsewhere)
 
 
-def warning(code: str, field: str, message: str) -> Issue:
-    return Issue("warning", code, field, message)
+def warning(
+    code: str,
+    field: str,
+    message: str,
+    found: str | None = None,
+    *,
+    elsewhere: bool = False,
+) -> Issue:
+    return Issue("warning", code, field, message, found, elsewhere)
 
 
 def test_an_honest_answer_has_no_issues() -> None:
@@ -156,7 +165,7 @@ def test_a_number_the_bullet_does_not_state() -> None:
     adapted = with_job_bullet("exp:1", "Cut API response time by 60% with caching.")
 
     assert issues(adapted) == [
-        blocking("invented_number", "exp:1", "60 is not in the original bullet.")
+        blocking("invented_number", "exp:1", "60 is not in the original bullet.", "60")
     ]
 
 
@@ -164,7 +173,7 @@ def test_a_number_written_as_a_word() -> None:
     adapted = answer(experiences=[entry(2, ("exp:4", "Tested five mobile apps."))])
 
     assert issues(adapted) == [
-        blocking("invented_number", "exp:4", "5 is not in the original bullet.")
+        blocking("invented_number", "exp:4", "5 is not in the original bullet.", "5")
     ]
 
 
@@ -177,6 +186,7 @@ def test_a_technology_nothing_declares() -> None:
             "exp:3",
             "Kubernetes is not in the original bullet, the stack of its job"
             " or your skills.",
+            "Kubernetes",
         )
     ]
 
@@ -190,6 +200,7 @@ def test_a_technology_nothing_declares_in_a_project() -> None:
             "proj:1",
             "Vue is not in the original bullet, the stack of its project"
             " or your skills.",
+            "Vue",
         )
     ]
 
@@ -199,7 +210,24 @@ def test_the_stack_of_another_job_does_not_declare_a_technology() -> None:
         experiences=[entry(2, ("exp:4", "Tested 3 mobile apps on PostgreSQL."))]
     )
 
-    assert [issue.code for issue in issues(adapted)] == ["undeclared_tech"]
+    # It is in the facts, but of the other job: to say that they lack it is false.
+    assert [
+        (issue.code, issue.found, issue.elsewhere) for issue in issues(adapted)
+    ] == [("undeclared_tech", "PostgreSQL", True)]
+
+
+def test_a_number_of_another_bullet() -> None:
+    adapted = with_job_bullet("exp:3", "Designed the API in FastAPI, 40% faster.")
+
+    assert issues(adapted) == [
+        blocking(
+            "invented_number",
+            "exp:3",
+            "40 is not in the original bullet.",
+            "40",
+            elsewhere=True,
+        )
+    ]
 
 
 def test_a_technology_of_the_stack_needs_no_vocabulary() -> None:
@@ -220,6 +248,8 @@ def test_a_technology_only_in_the_skills() -> None:
             "exp:4",
             "Docker is in your skills, but not in the original bullet or the stack"
             " of its job.",
+            "Docker",
+            elsewhere=True,
         )
     ]
 
@@ -342,7 +372,7 @@ def test_a_number_in_no_fact() -> None:
     adapted = answer(summary="Developer with 4 years of experience building APIs.")
 
     assert issues(adapted) == [
-        blocking("invented_number", "summary", "4 appears nowhere in your facts.")
+        blocking("invented_number", "summary", "4 appears nowhere in your facts.", "4")
     ]
 
 
@@ -363,7 +393,12 @@ def test_a_technology_in_no_fact() -> None:
     adapted = answer(headline="Backend Developer | Kotlin")
 
     assert issues(adapted) == [
-        blocking("undeclared_tech", "headline", "Kotlin appears nowhere in your facts.")
+        blocking(
+            "undeclared_tech",
+            "headline",
+            "Kotlin appears nowhere in your facts.",
+            "Kotlin",
+        )
     ]
 
 
@@ -382,6 +417,7 @@ def test_a_level_no_role_states() -> None:
             "seniority_claim",
             "headline",
             '"Senior" is in no role nor in your headline.',
+            "Senior",
         )
     ]
 
@@ -394,6 +430,7 @@ def test_a_level_in_the_summary() -> None:
             "seniority_claim",
             "summary",
             '"Tech Lead" is in no role nor in your headline.',
+            "Tech Lead",
         )
     ]
 
@@ -424,7 +461,9 @@ def test_a_translation_that_names_another_technology() -> None:
     adapted = answer(translations=translations(("Java", "Kotlin")))
 
     assert issues(adapted) == [
-        blocking("undeclared_tech", "translation:Java", 'Kotlin is not in "Java".')
+        blocking(
+            "undeclared_tech", "translation:Java", 'Kotlin is not in "Java".', "Kotlin"
+        )
     ]
 
 
@@ -436,7 +475,10 @@ def test_a_translation_that_changes_a_number() -> None:
 
     assert issues(adapted) == [
         blocking(
-            "invented_number", f"translation:{original}", f'5 is not in "{original}".'
+            "invented_number",
+            f"translation:{original}",
+            f'5 is not in "{original}".',
+            "5",
         )
     ]
 
@@ -469,7 +511,9 @@ def test_a_report_with_something_blocking_is_not_ok() -> None:
     report = ValidationReport(
         (
             warning("duplicate_bullet", "exp:3", "Twice."),
-            blocking("invented_number", "exp:1", "60 is not in the original bullet."),
+            blocking(
+                "invented_number", "exp:1", "60 is not in the original bullet.", "60"
+            ),
         )
     )
 

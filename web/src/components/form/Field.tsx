@@ -42,7 +42,8 @@ const SHAPES = {
 type Kind = keyof typeof SHAPES
 
 type Props = {
-  label: string
+  /** Its name. In another language, inside something that says which. */
+  label: React.ReactNode
   /** Its name in the API, such as 'links.0.url': its errors are found by it. */
   name?: string
   value: string
@@ -79,13 +80,21 @@ export function TextField({ kind = 'text', min, max, ...props }: TextProps) {
   )
 }
 
-export function TextArea(props: Props) {
+type AreaProps = Props & {
+  /** How many lines it has at first, to grow with what is written. If not, it is always 3. */
+  grows?: number
+}
+
+export function TextArea({ grows, ...props }: AreaProps) {
   return (
     <Field {...props}>
-      {(control) => (
+      {({ className, ...control }) => (
         <textarea
           {...control}
-          rows={3}
+          className={grows ? `${className} field-sizing-content` : className}
+          rows={grows ?? 3}
+          // Its lines, its padding and its border.
+          style={grows ? { minHeight: `calc(${grows}lh + 18px)` } : undefined}
           value={props.value}
           onChange={(event) => props.onChange(event.target.value)}
         />
@@ -248,7 +257,7 @@ function Field({
       {children({
         id,
         required: !optional,
-        className: `mt-1 block w-full rounded border border-muted/50 bg-white px-3 py-2 disabled:bg-pane aria-invalid:border-danger ${ON_PAPER} office:aria-invalid:border-[3px] office:aria-invalid:border-[#6f2a3d] office:aria-invalid:px-2 office:aria-invalid:py-1.5`,
+        className: `mt-1 block w-full rounded border border-muted/50 bg-white px-3 py-2 disabled:bg-pane aria-invalid:border-danger ${ON_PAPER} office:aria-invalid:border-[3px] office:aria-invalid:border-[#6f2a3d] office:aria-invalid:px-2 office:aria-invalid:py-1.5 office:disabled:resize-none office:disabled:border-dashed office:disabled:border-[#6d7060] office:disabled:bg-transparent`,
         'aria-invalid': problem ? true : undefined,
         'aria-describedby': about.join(' ') || undefined,
       })}
