@@ -43,11 +43,12 @@ export function useMarks() {
     },
     onSuccess: (job) => {
       queryClient.setQueryData(['job', job.id], job)
-      // If it was opened meanwhile, the Dismissed tab loaded without it. The
-      // others are left alone: in New, what the user is reading would go.
+      // If the Seen or the Dismissed tab was opened meanwhile, it loaded without
+      // it. The others are left alone: in New, what the user is reading would go.
       return queryClient.invalidateQueries({
         queryKey: ['jobs'],
-        predicate: ({ queryKey }) => (queryKey[1] as Filters).status === 'dismissed',
+        predicate: ({ queryKey }) =>
+          ['seen', 'dismissed'].includes((queryKey[1] as Filters).status ?? ''),
       })
     },
   })

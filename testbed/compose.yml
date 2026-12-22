@@ -3,6 +3,7 @@
 #
 #   docker compose -f testbed/compose.yml up -d --build --wait
 #   docker compose -f testbed/compose.yml run --rm --build jmeter races
+#   (cd e2e && npm test)
 #   docker compose -f testbed/compose.yml down
 name: jobradar-testbed
 

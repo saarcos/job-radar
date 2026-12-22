@@ -42,7 +42,7 @@ export function SyncFailures() {
   const failed = latestPerSource(runs.data ?? []).filter((run) => run.status === 'failed')
   if (failed.length === 0) return null
   return (
-    <div className="shrink-0 border-b-2 border-line bg-scope px-4 py-1.5 text-failure">
+    <div className="shrink-0 border-b-2 border-line bg-scope px-4 py-1.5 text-danger">
       {failed.map((run) => (
         <p key={run.source}>
           {sourceName(run.source)} failed: {run.error}
