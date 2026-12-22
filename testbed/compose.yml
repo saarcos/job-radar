@@ -2,6 +2,7 @@
 # project, port and database, which lives in memory.
 #
 #   docker compose -f testbed/compose.yml up -d --build --wait
+#   docker compose -f testbed/compose.yml run --rm --build jmeter races
 #   docker compose -f testbed/compose.yml down
 name: jobradar-testbed
 
@@ -48,3 +49,13 @@ services:
       retries: 10
       start_period: 60s
       start_interval: 1s
+
+  # Only runs when asked for: `up` leaves it out because of its profile.
+  jmeter:
+    profiles: [perf]
+    build: ../perf
+    volumes:
+      - ../perf:/perf
+    depends_on:
+      api:
+        condition: service_healthy
