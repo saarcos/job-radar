@@ -324,7 +324,9 @@ job-radar/
 ├── docker-compose.yml
 ├── Dockerfile                    # backend
 ├── .env.example
-├── README.md
+├── README.md                     # la portada
+├── LICENSE                       # MIT
+├── docs/                         # el manual, cómo desarrollar y las imágenes (B21)
 ├── IMPLEMENTATION.md             # este archivo
 ├── pyproject.toml
 ├── alembic.ini
@@ -1550,7 +1552,20 @@ Lo que se decidió al implementarlo:
 
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 
-**B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
+**B21 · README** — una portada para quien llega sin conocer el proyecto: qué hace, cómo levantarlo, capturas y decisiones de diseño con lo que cuesta cada una. Sin migración.
+
+Lo que se decidió al implementarlo:
+- **El README es la portada y el manual va aparte**, en `docs/usage.md` y `docs/development.md`. Eran 263 líneas que empezaban por los requisitos: nadie veía qué era la app sin leerlas.
+- **Un anuncio de madrugada, y encima una frase seria.** El anuncio sigue el tono de la app; la frase dice qué hace a quien no quiera verlo. Es un WebP animado de 4,5 MB, sin sonido: GitHub lo muestra solo, sin que nadie pulse nada.
+- **Con "reducir movimiento" sale una imagen fija**, porque el anuncio tiene destellos.
+- **El anuncio no dice cuántas fuentes hay**, para que agregar una no lo deje viejo.
+- **Todo lo que se ve es inventado**, del banco de pruebas de B28, y el README lo dice: el modelo simulado responde en 3 segundos, y uno real, en unos 20.
+- **Lo que hizo el anuncio no está en el repo.** Para cambiarlo hay que editar el video.
+- **La guía de la API usa los ids de una instalación nueva**, y se probó copiando sus comandos.
+- **Licencia MIT.** Sin una, el repo se podía mirar pero no usar.
+- **Este documento sigue en español.** Las decisiones que le importan a alguien de fuera están en el README, en inglés.
+
+*Listo:* un clon limpio arranca siguiendo solo el README, sin clave. Probado el 22-dic. No se probó importar un PDF por la API, que paga una llamada.
 
 ---
 
