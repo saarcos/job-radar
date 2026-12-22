@@ -12,6 +12,13 @@ from jobradar.ports.llm import LLMProvider, LLMUsage
 
 _PRICES_VERSION = version("genai-prices")
 
+# The one to upgrade to. By hand: the dearest of the list is an old one, or one
+# made for something else.
+LARGEST: dict[LLMProvider, str] = {
+    "anthropic": "claude-fable-5-2",
+    "openai": "gpt-6.3-astra",
+}
+
 
 def priced(
     provider: LLMProvider, model: str, tokens_in: int, tokens_out: int
@@ -26,3 +33,16 @@ def priced(
     except LookupError:
         return LLMUsage(model, tokens_in, tokens_out, None, None)
     return LLMUsage(model, tokens_in, tokens_out, price.total_price, _PRICES_VERSION)
+
+
+def is_largest(provider: LLMProvider, model: str) -> bool:
+    """Whether there is no larger one to upgrade to: it costs as much, or more.
+
+    One with no known price is taken for a smaller one.
+    """
+    largest = LARGEST[provider]
+    if model == largest:
+        return True
+    cost = priced(provider, model, 1000, 1000).cost_usd
+    top = priced(provider, largest, 1000, 1000).cost_usd
+    return cost is not None and top is not None and cost >= top

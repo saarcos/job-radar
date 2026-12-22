@@ -3731,6 +3731,32 @@
         "title": "JobSummaryOut",
         "description": "A posting in the list: everything but its description, several KB each."
       },
+      "LargerModel": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "cost_usd"
+        ],
+        "title": "LargerModel",
+        "description": "The largest model of the provider that is set up, and what it would cost.\n\nAttributes:\n    model: The model, as the API names it.\n    cost_usd: The recorded calls, failed ones included, at its price of\n        today. It is a guess: it would not write the same. None with no\n        calls, or if it is no more than what was spent."
+      },
       "Link": {
         "properties": {
           "label": {
@@ -5175,6 +5201,16 @@
             },
             "type": "array",
             "title": "By Model"
+          },
+          "larger_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LargerModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5184,10 +5220,11 @@
           "unpriced_calls",
           "generations",
           "average_cost_usd",
-          "by_model"
+          "by_model",
+          "larger_model"
         ],
         "title": "Spend",
-        "description": "What every recorded call adds up to, at the price of its day.\n\nAn estimate: the bill is the provider's.\n\nAttributes:\n    cost_usd: What the calls with a known price add up to.\n    calls: The attempts of a model to answer, also those that failed.\n    unpriced_calls: How many of them cost_usd leaves out.\n    generations: How many of them gave a usable answer.\n    average_cost_usd: The whole cost over the generations, so a failed call\n        raises it. None with no generation, or if a price is missing.\n    by_model: The same, for each model."
+        "description": "What every recorded call adds up to, at the price of its day.\n\nAn estimate: the bill is the provider's.\n\nAttributes:\n    cost_usd: What the calls with a known price add up to.\n    calls: The attempts of a model to answer, also those that failed.\n    unpriced_calls: How many of them cost_usd leaves out.\n    generations: How many of them gave a usable answer.\n    average_cost_usd: The whole cost over the generations, so a failed call\n        raises it. None with no generation, or if a price is missing.\n    by_model: The same, for each model.\n    larger_model: The one to upgrade to; None if there is none larger than\n        the one that is set up."
       },
       "StatusChangeOut": {
         "properties": {

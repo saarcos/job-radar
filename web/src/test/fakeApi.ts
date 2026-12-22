@@ -76,6 +76,7 @@ export function spend(fields: Partial<Spend> = {}): Spend {
     generations: 3,
     average_cost_usd: '0.069581',
     by_model: [],
+    larger_model: { model: 'large-model', cost_usd: '0.417488' },
     ...fields,
   }
 }

@@ -2,8 +2,28 @@
 
 from decimal import Decimal
 
+import pytest
+
+from jobradar.adapters.llm.prices import priced
 from jobradar.adapters.persistence.repositories.llm_calls import add_calls
+from jobradar.api.main import app
+from jobradar.config import Settings, get_settings
 from jobradar.ports.llm import LLMUsage
+
+
+@pytest.fixture(autouse=True)
+def set_up():
+    """Set up a model, whatever .env says: Opus, unless the test asks for another."""
+
+    def model(name: str) -> None:
+        settings = Settings(
+            _env_file=None, database_url="postgresql://u:p@h/db", llm_model=name
+        )
+        app.dependency_overrides[get_settings] = lambda: settings
+
+    model("anthropic:claude-opus-5-5")
+    yield model
+    app.dependency_overrides.pop(get_settings, None)
 
 
 def usage(model: str, cost: str | None) -> LLMUsage:
@@ -27,10 +47,12 @@ def test_nothing_is_spent_before_the_first_call(client):
         "generations": 0,
         "average_cost_usd": None,
         "by_model": [],
+        "larger_model": {"model": "claude-fable-5-2", "cost_usd": None},
     }
 
 
-def test_every_model_adds_up_exactly(client, session):
+def test_every_model_adds_up_exactly(client, session, set_up):
+    set_up("anthropic:claude-fable-5-2")
     # As floats, 0.1 and 0.2 add up to 0.30000000000000004.
     add_calls(session, None, [usage("model-b", "0.1")])
     add_calls(session, None, [usage("model-a", "0.05")])
@@ -63,6 +85,7 @@ def test_every_model_adds_up_exactly(client, session):
                 "cost_usd": "0.300000",
             },
         ],
+        "larger_model": None,
     }
 
 
@@ -105,3 +128,40 @@ def test_a_call_with_no_known_price_is_counted_apart(client, session):
     # 0.035 would count the other one as free.
     assert answer["average_cost_usd"] is None
     assert answer["by_model"][1]["cost_usd"] == "0"
+
+
+def larger(client) -> Decimal | None:
+    cost = spend(client)["larger_model"]["cost_usd"]
+    return None if cost is None else Decimal(cost)
+
+
+def test_a_larger_model_would_have_cost_every_call_at_its_price(client, session):
+    add_calls(session, None, [usage("claude-opus-5-5", "0.001")])
+    # Of another model, and failed: it was paid for too.
+    add_calls(session, None, [usage("claude-haiku-5-5", "0.001")], error="cut short")
+    session.commit()
+
+    one = priced("anthropic", "claude-fable-5-2", 1000, 200).cost_usd
+
+    assert larger(client) == 2 * one
+
+
+def test_each_call_is_priced_by_itself(client, session, set_up):
+    set_up("openai:gpt-6.2-sol")
+    calls = [LLMUsage("gpt-6.2-sol", 200_000, 100, Decimal("0.01"), "0.4.0")] * 2
+    for call in calls:
+        add_calls(session, None, [call])
+    session.commit()
+
+    one = priced("openai", "gpt-6.3-astra", 200_000, 100).cost_usd
+    together = priced("openai", "gpt-6.3-astra", 400_000, 200).cost_usd
+
+    # Together they would be one long call, which costs more per token.
+    assert larger(client) == 2 * one < together
+
+
+def test_a_larger_model_that_would_have_cost_no_more_has_no_figure(client, session):
+    add_calls(session, None, [usage("model-a", "99")])
+    session.commit()
+
+    assert larger(client) is None
