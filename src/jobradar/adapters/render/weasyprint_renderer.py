@@ -1,6 +1,6 @@
 """The resume as HTML with Jinja2, and as a PDF with WeasyPrint.
 
-WeasyPrint needs Pango, a system library: see the README.
+WeasyPrint needs Pango, a system library: see docs/development.md.
 """
 
 from pathlib import Path

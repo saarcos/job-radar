@@ -138,8 +138,8 @@ changed somewhere else.
 on A4, and `/resume` has a **Download PDF** link once there is a profile.
 `ResumeRenderer` (`ports/renderer.py`) takes a `FactsBundle` and a language;
 `adapters/render/` implements it with Jinja2, WeasyPrint and the fonts it
-bundles. WeasyPrint needs Pango: the Dockerfile and CI install it, and the
-README says how on the host. What was decided on the way is under B14 in
+bundles. WeasyPrint needs Pango: the Dockerfile and CI install it, and
+`docs/development.md` says how on the host. What was decided on the way is under B14 in
 `IMPLEMENTATION.md`. Checked on 2026-12-15 with made-up data, in the built
 image and a throwaway database: one page, the bundled fonts, and 409 without a
 profile.
@@ -327,11 +327,16 @@ in a real Chromium, against the testbed of B28, and CI runs them on every PR, in
 there: fixed. B29 in `IMPLEMENTATION.md` has what was decided. Each one passed 20 times on
 2026-12-22, with no failure.
 
+**B21 · README — done.** `README.md` is a cover: an ad, what it does, how to run it, four
+screenshots and the design decisions with their price. The manual moved to `docs/usage.md`
+and what a developer needs to `docs/development.md`. The code has the MIT license. Checked
+on 2026-12-22: a clean clone starts with only the commands of the README, with no key, and
+16 of the 17 API commands of the manual work on the testbed. Importing a PDF was not
+tried: it pays for a call. B21 in `IMPLEMENTATION.md` has what was decided.
+
 ## Next
 
-**B21, README with screenshots**, for the first version.
-
-After it, **B33, many applications marked as ghosted at once**, those with 65 days or more. It
+The first version is complete. What follows is **B33, many applications marked as ghosted at once**, those with 65 days or more. It
 needs the author's drawing and an endpoint of its own: `PUT /api/applications/{id}`
 replaces the whole application, and the list does not send its notes.
 
