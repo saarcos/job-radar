@@ -43,6 +43,27 @@
   outline-color: #cfe8c6;
 }
 
+/* With something else in the room. Its letters are not that much smaller: they
+   are to be read. */
+.small.terminal {
+  --h: 336px;
+  /* It is not drawn pixel by pixel when it is smaller. */
+  image-rendering: auto;
+}
+.small .screen {
+  font-size: 20px;
+  line-height: 20px;
+}
+@media (min-width: 1500px) and (min-height: 860px) {
+  .small.terminal {
+    --h: 452px;
+  }
+  .small .screen {
+    font-size: 26px;
+    line-height: 26px;
+  }
+}
+
 /* A desk with nothing else on it. In a low window the keyboard is cut, and never
    the glass: at 380 px it ends 274 px down, and a window 650 px high leaves 290. */
 .desk {

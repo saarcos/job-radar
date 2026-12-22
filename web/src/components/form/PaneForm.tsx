@@ -19,8 +19,8 @@ export function PaneForm<Stored, Draft, Body, Saved extends Stored>({
   ...form
 }: PaneFormProps<Stored, Draft, Body, Saved>) {
   return (
-    // In the relay, the column it is in scrolls: so that what sticks sticks to it.
-    <div className="h-full overflow-y-auto px-5 py-6 relay:overflow-visible md:px-10">
+    // The column it is in scrolls, and not this: what sticks sticks to the column.
+    <div className="h-full px-5 py-6 md:px-10">
       <div className="max-w-2xl space-y-5">
         <Link to={back} className="inline-block text-muted underline md:hidden">
           Back to the list

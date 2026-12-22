@@ -4,71 +4,38 @@
 @import '@fontsource/vt323/index.css';
 @plugin '@tailwindcss/typography';
 
-/* A radar scope: deep teal around, the postings on pale glass, and amber only
-   for what asks for attention, a new posting or the Sync button. */
+/* The relay: an office at night where one machine applies and another rejects.
+   Pale ink on dark metal, and for what lies on the desks, paper. */
 @theme {
-  --color-scope: #12343b;
-  --color-scope-light: #1f4d56;
-  --color-sweep: #3f8089;
-  --color-blip: #ffc145;
-  --color-blip-edge: #b97f0a;
-  --color-pane: #eef4f4;
-  --color-hover: #e0eaea;
-  --color-ink: #17292d;
-  --color-muted: #50676c;
-  --color-danger: #a3291d;
-  --color-failure: #ffb4a8;
-  --radius: 0.25rem;
-
-  /* What only the relay theme has. */
+  --color-white: #dfe0c6;
+  --color-scope: #151811;
+  --color-scope-light: #1f2219;
+  --color-sweep: #dfe0c6;
+  --color-blip: #cf93a2;
+  --color-pane: #1f2219;
+  --color-hover: #26291f;
+  --color-ink: #c9cab0;
+  --color-muted: #a7a991;
+  --color-danger: #e0a3b1;
   --color-line: #4d5446;
   --color-metal: #6b7365;
   --color-sheet: #c5c5ae;
   --color-sheet-ink: #1b1d17;
   --color-rejected: #7a3246;
   --color-stamp: #3a5064;
+  --radius: 0;
   --font-display: 'Big Shoulders Stencil Variable', Impact, sans-serif;
   --font-office: 'Martian Mono Variable', Consolas, monospace;
   --font-screen: 'VT323', Consolas, monospace;
 }
 
-/* The relay: an office at night where one machine applies and another rejects.
-   So far all but the applications are in it: the root of each screen has
-   data-theme="relay".
-
-   It is this same theme with other values, so the components that other screens
-   share follow it by themselves. relay: is for what is not a value, as dark:
-   would be. Once every screen is in it, the values go up to @theme and relay:
-   goes away. */
-@custom-variant relay (&:where([data-theme='relay'], [data-theme='relay'] *));
-
-/* The office of the applicant, inside the relay: the welcome and the resume. The
+/* The office of the applicant: the welcome, the resume and the applications. The
    forms that Postings shares are drawn there on paper, and only there. The root
    of each has data-office. */
 @custom-variant office (&:where([data-office], [data-office] *));
 
 @layer base {
   body {
-    @apply bg-white text-[15px] text-ink;
-  }
-  :focus-visible {
-    @apply outline-2 outline-offset-2 outline-sweep;
-  }
-
-  [data-theme='relay'] {
-    --color-white: #dfe0c6;
-    --color-scope: #151811;
-    --color-scope-light: #1f2219;
-    --color-sweep: #dfe0c6;
-    --color-blip: #cf93a2;
-    --color-pane: #1f2219;
-    --color-hover: #26291f;
-    --color-ink: #c9cab0;
-    --color-muted: #a7a991;
-    --color-danger: #e0a3b1;
-    --color-failure: #e0a3b1;
-    --radius: 0;
-
     @apply carpet;
     color: var(--color-ink);
     font-family: var(--font-office);
@@ -76,13 +43,15 @@
     font-stretch: 75%;
     line-height: 1.45;
     scrollbar-color: var(--color-metal) transparent;
-
-    /* Not those of a posting's own text, which is to be read. */
-    :is(h1, h2, h3):not(.prose *) {
-      font-family: var(--font-display);
-      font-weight: 800;
-      line-height: 1;
-    }
+  }
+  /* Not those of a posting's own text, which is to be read. */
+  :is(h1, h2, h3):not(.prose *) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    line-height: 1;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-sweep;
   }
 }
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { daysSince, dollars, wordCount } from './format'
+import { daysSince, dollars, inWords, wear, wordCount } from './format'
 
 test.each([
   ['0.208744', 'US$0.21'],
@@ -22,6 +22,27 @@ test.each([
   ['2026-12-19T14:00:00Z', 0],
 ])('since %s there have been %i days', (date, days) => {
   expect(daysSince(date, Date.parse('2026-12-19T12:00:00Z'))).toBe(days)
+})
+
+test.each([
+  [0, 0],
+  [3, 0],
+  [34, 0.5],
+  [65, 1],
+  [400, 1],
+])('after %i days with no reply, the paper is worn by %d', (days, worn) => {
+  expect(wear(days)).toBe(worn)
+})
+
+test.each([
+  [0, 'zero'],
+  [11, 'eleven'],
+  [20, 'twenty'],
+  [21, 'twenty-one'],
+  [99, 'ninety-nine'],
+  [100, '100'],
+])('%i is %s', (count, words) => {
+  expect(inWords(count)).toBe(words)
 })
 
 test.each([

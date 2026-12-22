@@ -1,13 +1,17 @@
+import applied from '../assets/relay/stamp-applied.webp'
 import drafted from '../assets/relay/stamp-drafted.png'
 import evaluated from '../assets/relay/stamp-evaluated.png'
 import ghosted from '../assets/relay/stamp-ghosted.png'
 import goodWork from '../assets/relay/stamp-good-work.png'
 import humans from '../assets/relay/stamp-humans.png'
+import interview from '../assets/relay/stamp-interview.webp'
+import offer from '../assets/relay/stamp-offer.webp'
 import onRecord from '../assets/relay/stamp-on-record.webp'
 import paid1 from '../assets/relay/stamp-paid-1.png'
 import paid2 from '../assets/relay/stamp-paid-2.png'
 import paid3 from '../assets/relay/stamp-paid-3.png'
 import rejected from '../assets/relay/stamp-rejected.png'
+import screening from '../assets/relay/stamp-screening.webp'
 import seen from '../assets/relay/stamp-seen.png'
 import toReview from '../assets/relay/stamp-to-review.webp'
 import sentIntoTheVoid from '../assets/relay/stamp-void.png'
@@ -24,6 +28,11 @@ const STAMPS = {
   paid1: { image: paid1, ratio: '1', says: 'paid' },
   paid2: { image: paid2, ratio: '1', says: 'paid' },
   paid3: { image: paid3, ratio: '1', says: 'paid' },
+  // How an application is going. Rejected and ghosted are above.
+  applied: { image: applied, ratio: '334 / 144', says: 'applied' },
+  screening: { image: screening, ratio: '414 / 144', says: 'screening' },
+  interview: { image: interview, ratio: '420 / 144', says: 'interview' },
+  offer: { image: offer, ratio: '278 / 144', says: 'offer' },
   // The applicant's own, set by hand.
   record: { image: onRecord, ratio: '1008 / 304', says: 'on record' },
   review: { image: toReview, ratio: '1008 / 304', says: 'to review' },

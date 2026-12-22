@@ -4,16 +4,18 @@ import room from './Room.module.css'
 
 type Props = {
   /** Where in the app it is. */
-  page: 'Postings' | 'Resume'
+  page: 'Postings' | 'Applications' | 'Resume'
   /** The columns, as a grid. */
   columns: string
+  /** What it changes of the room, such as --down. */
+  className?: string
   /** What is on the desk: each column scrolls by itself. */
   children: React.ReactNode
 }
 
 /** The office after hours, where the applicant works on their resume alone. */
-export const NightOffice = ({ page, columns, children }: Props) => (
-  <div data-theme="relay" data-office className="flex h-dvh flex-col">
+export const NightOffice = ({ page, columns, className = '', children }: Props) => (
+  <div data-office className={`flex h-dvh flex-col ${className}`}>
     <Header page={page} />
     <div className={room.room}>
       <div aria-hidden="true" className={room.scene}>

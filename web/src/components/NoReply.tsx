@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import type { ApplicationSummary } from '../api/client'
 import { useApplications } from '../api/queries'
 import { searchFor, useFilters } from '../filters'
-import { daysSince } from '../format'
+import { daysSince, wear } from '../format'
+import { OUTCOMES } from '../outcomes'
 import { Stamp } from './Stamp'
 
 /** How the stamps fell, over and over: they decorate, and say nothing of the status. */
@@ -23,9 +24,7 @@ const FELL = [
  */
 export function NoReply() {
   const { data: applications = [], dataUpdatedAt } = useApplications()
-  const unanswered = applications.filter(
-    ({ status }) => status === 'applied' || status === 'ghosted',
-  )
+  const unanswered = applications.filter(({ status }) => OUTCOMES[status] !== 'Answered')
 
   if (unanswered.length === 0) return null
   return (
@@ -54,8 +53,7 @@ function Paper({ application, days }: { application: ApplicationSummary; days: n
   const { id, job_posting_id, title, company } = application
   const search = searchFor(useFilters())
   const { name, width, right, top, rotate } = FELL[id % FELL.length] ?? FELL[0]
-  // In focus the first three days, and beyond reading after two months.
-  const age = Math.min(Math.max(days - 3, 0) / 62, 1)
+  const worn = wear(days)
   return (
     <Link
       to={`/jobs/${job_posting_id}${search}`}
@@ -63,7 +61,7 @@ function Paper({ application, days }: { application: ApplicationSummary; days: n
     >
       <span>Day {days}</span>
       <span
-        style={{ '--blur': `${age * 5}px`, '--fade': 1 - age * 0.66 } as React.CSSProperties}
+        style={{ '--blur': `${worn * 5}px`, '--fade': 1 - worn * 0.66 } as React.CSSProperties}
         className="paper relative h-[54px] overflow-hidden bg-pane px-2.5 py-1.5 opacity-(--fade) blur-(--blur) duration-200 ease-[steps(3)] group-hover:opacity-100 group-hover:blur-none group-focus-visible:opacity-100 group-focus-visible:blur-none motion-safe:transition-[filter,opacity]"
       >
         <span className="block truncate font-semibold">{title}</span>

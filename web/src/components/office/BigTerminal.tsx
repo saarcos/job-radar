@@ -5,6 +5,8 @@ type Props = {
   picture: string
   /** Whether the sheet sticking out of it has nothing written on it. */
   blank?: boolean
+  /** Whether it is drawn smaller, as when it shares the room. */
+  small?: boolean
   /** All it says, as a text: when it changes, all of it is typed again. */
   says: string
   /** The same, in paragraphs: see Typed. */
@@ -14,8 +16,15 @@ type Props = {
 }
 
 /** The terminal of the applicant with nothing open: it takes the room. */
-export const BigTerminal = ({ picture, blank = false, says, children, className = '' }: Props) => (
-  <div className={`${styles.terminal} ${className}`}>
+export const BigTerminal = ({
+  picture,
+  blank = false,
+  small = false,
+  says,
+  children,
+  className = '',
+}: Props) => (
+  <div className={`${styles.terminal} ${small ? styles.small : ''} ${className}`}>
     <div
       role="img"
       aria-label={picture}
