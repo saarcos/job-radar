@@ -297,6 +297,15 @@
   text-align: center;
 }
 
+/* ---- The terminal, in front of the window ---- */
+
+.terminal {
+  position: absolute;
+  top: 344px;
+  left: 50%;
+  translate: -50%;
+}
+
 /* In a large window everything is drawn larger, and not only further apart. */
 @media (min-width: 1500px) and (min-height: 860px) {
   .room {
@@ -307,6 +316,9 @@
   }
   .folder {
     padding: 18px 0 24px;
+  }
+  .terminal {
+    top: 452px;
   }
   .sheet {
     min-height: 128px;

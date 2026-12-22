@@ -141,6 +141,57 @@ describe('the applications', () => {
   })
 })
 
+describe('at the window', () => {
+  const terminal = () =>
+    within(screen.getByRole('region', { name: 'Your terminal says' })).getByRole('status')
+      .textContent
+  const glass = () => screen.getByRole('img', { name: /^Behind the glass/ }).getAttribute('aria-label')
+  const late = { status: 'applied', applied_at: daysAgo(5) } as const
+  const answered = { status: 'rejected', applied_at: daysAgo(5) } as const
+
+  test.each([
+    [[late], 'One sent. The evaluator needed 0.4 seconds for it. The reply is taking longer.'],
+    [[answered], 'One sent. The evaluator needed 0.4 seconds for it. So did the reply.'],
+    [
+      [late, answered, answered],
+      'Three sent. The evaluator needed 1.2 seconds for all of them. The replies are taking longer.',
+    ],
+    [
+      [answered, { ...late, status: 'ghosted' }],
+      'Two sent. The evaluator needed 0.8 seconds for all of them. The replies are taking longer.',
+    ],
+    [
+      [answered, answered],
+      'Two sent. The evaluator needed 0.8 seconds for all of them. So did the replies.',
+    ],
+  ] as const)('the terminal counts %j', async (all, says) => {
+    api.jobs = all.map((fields, index) => sent(index + 1, `Posting ${index + 1}`, fields))
+    renderScreen('/applications')
+
+    await screen.findByText(`${all.length} sent`)
+    expect(terminal()).toBe(says)
+    expect(glass()).toContain('sheets go by on a belt')
+    expect(screen.getByTestId('evaluator-line').textContent).toBe('Next.')
+  })
+
+  test('there is nothing to stamp with none', async () => {
+    renderScreen('/applications')
+
+    await screen.findByText('0 sent')
+    expect(terminal()).toBe('Empty. Nothing to ignore yet.')
+    expect(glass()).toContain('The belt in front of it is empty.')
+  })
+
+  test('the terminal says that they could not be found', async () => {
+    api.applications = () => ({ status: 500, body: {} })
+    renderScreen('/applications')
+
+    await screen.findByRole('alert')
+    expect(terminal()).toBe('The folder is not where I left it. Try again.')
+    expect(glass()).toContain('The belt in front of it is empty.')
+  })
+})
+
 describe('the tabs', () => {
   beforeEach(() => {
     api.jobs = [sent(1, 'Only', { applied_at: daysAgo(1) })]

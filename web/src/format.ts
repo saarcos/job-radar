@@ -52,6 +52,25 @@ export const daysSince = (date: string, now: number): number =>
  */
 export const wear = (days: number): number => Math.min(Math.max(days - 3, 0) / 62, 1)
 
+const ONES = [
+  ...['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'],
+  ...['eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen'],
+  'nineteen',
+]
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+
+/** A count as words, such as 'twenty-one'; in figures from 100 on. */
+export function inWords(count: number): string {
+  if (count >= 100) return String(count)
+  const ones = count % 10
+  return (
+    ONES[count] ?? `${TENS[Math.floor(count / 10)]}${ones > 0 ? `-${ONES[ones]}` : ''}`
+  )
+}
+
+/** A text as the start of a sentence. */
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
 /** The words of a text in Markdown: its marks stand alone, and are not words. */
 export const wordCount = (markdown: string): number =>
   markdown.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length

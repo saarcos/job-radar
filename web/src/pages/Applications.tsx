@@ -1,9 +1,13 @@
 import { messageOf } from '../api/client'
 import { useApplications } from '../api/queries'
+import { BigTerminal } from '../components/office/BigTerminal'
 import { NightOffice } from '../components/office/NightOffice'
 import { KEY } from '../components/office/paper'
+import { Typed } from '../components/office/Typed'
 import styles from './Applications.module.css'
 import { Folder } from './applications/Folder'
+import { LOOKING, LOST, tally } from './applications/lines'
+import { ReadingEvaluator } from './applications/ReadingEvaluator'
 
 /**
  * Everything the user applied to, whatever became of its posting. Each one is
@@ -11,6 +15,8 @@ import { Folder } from './applications/Folder'
  */
 export function Applications() {
   const { data: applications, dataUpdatedAt, error, isFetching, refetch } = useApplications()
+  const failed = error !== null && !isFetching
+  const says = applications ? tally(applications) : failed ? LOST : LOOKING
 
   return (
     <NightOffice page="Applications" columns={`${styles.columns}`} className={styles.room}>
@@ -19,7 +25,7 @@ export function Applications() {
           <Tie />
           <div className={styles.label}>
             <h2 className="text-[44px]">Applications</h2>
-            {error && !isFetching ? (
+            {failed ? (
               <>
                 <div role="alert" className="mt-2 text-[15px]">
                   <p className="font-bold">The applications could not be loaded.</p>
@@ -41,6 +47,17 @@ export function Applications() {
           </div>
         </div>
       </Folder>
+      <aside aria-label="At the window" className="relative min-w-0">
+        <ReadingEvaluator busy={applications !== undefined && applications.length > 0} />
+        <BigTerminal
+          small
+          picture="Your terminal, on the counter in front of the window."
+          says={says}
+          className={styles.terminal}
+        >
+          <Typed says={says} />
+        </BigTerminal>
+      </aside>
     </NightOffice>
   )
 }

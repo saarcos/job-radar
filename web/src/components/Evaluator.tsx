@@ -70,30 +70,60 @@ export function EvaluatorWindow({
   children,
 }: WindowProps) {
   return (
-    <section
-      aria-label="Evaluator"
-      className={size ? `${styles.window} ${styles[size]}` : styles.window}
+    <EvaluatorFrame
+      at={posting && `/jr-${posting}`}
+      says={says}
+      alarm={alarm}
+      className={size && styles[size]}
+      glass={
+        <div
+          role="img"
+          aria-label="Behind the glass, a machine with a cracked porcelain face. It has lenses for eyes, half-closed lids and a bundle of cables that comes out of its mouth and hangs like a tie. A mechanical arm holds a stamp."
+          className={styles.glass}
+        >
+          <div className={styles.eyelids} />
+        </div>
+      }
     >
-      <div className={styles.bar}>
-        <span>Evaluator</span>
-        <span className={styles.address}>
-          {`system://window-07${posting ? `/jr-${posting}` : ''}`}
-        </span>
-        <i aria-hidden="true" />
-        <i aria-hidden="true" />
-      </div>
-      <div
-        role="img"
-        aria-label="Behind the glass, a machine with a cracked porcelain face. It has lenses for eyes, half-closed lids and a bundle of cables that comes out of its mouth and hangs like a tie. A mechanical arm holds a stamp."
-        className={styles.glass}
-      >
-        <div className={styles.eyelids} />
-      </div>
-      <p data-testid="evaluator-line" className={`${styles.line} ${alarm ? styles.alarm : ''}`}>
-        {says}
-      </p>
       {children}
       <div aria-hidden="true" className={styles.slot} />
-    </section>
+    </EvaluatorFrame>
   )
 }
+
+type FrameProps = {
+  /** What it has open, as the end of its address. */
+  at?: string
+  /** What it says, below the glass. */
+  says: string
+  /** Whether it is an alarm, in another color. */
+  alarm?: boolean
+  className?: string
+  /** What is seen of it. */
+  glass: React.ReactNode
+  children?: React.ReactNode
+}
+
+/** Its window, whatever it is doing behind the glass. */
+export const EvaluatorFrame = ({
+  at = '',
+  says,
+  alarm = false,
+  className = '',
+  glass,
+  children,
+}: FrameProps) => (
+  <section aria-label="Evaluator" className={`${styles.window} ${className}`}>
+    <div className={styles.bar}>
+      <span>Evaluator</span>
+      <span className={styles.address}>{`system://window-07${at}`}</span>
+      <i aria-hidden="true" />
+      <i aria-hidden="true" />
+    </div>
+    {glass}
+    <p data-testid="evaluator-line" className={`${styles.line} ${alarm ? styles.alarm : ''}`}>
+      {says}
+    </p>
+    {children}
+  </section>
+)

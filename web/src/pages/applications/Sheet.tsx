@@ -5,6 +5,7 @@ import { Stamp } from '../../components/Stamp'
 import { day, daysSince, wear } from '../../format'
 import { OUTCOMES } from '../../outcomes'
 import styles from '../Applications.module.css'
+import { SECONDS } from './lines'
 
 /** The stamp of each status. Here they do say how the application is going. */
 const STAMPS: Record<
@@ -87,9 +88,8 @@ export function Sheet({ application, at, last, now }: Props) {
         <Stamp name={name} className={`justify-self-center ${ink}`} style={{ width, rotate }} />
       </div>
       <p className={styles.read}>
-        {answered
-          ? 'Read in 0.4 s'
-          : `Read in 0.4 s · Waiting ${days} ${days === 1 ? 'day' : 'days'}`}
+        {`Read in ${SECONDS} s`}
+        {!answered && ` · Waiting ${days} ${days === 1 ? 'day' : 'days'}`}
       </p>
       {last && (
         <p className={styles.back}>For the evaluator. Nothing written below this line was read.</p>

@@ -1,0 +1,189 @@
+/* The evaluator reading, in two sizes, each drawn for its own: nothing is scaled. */
+
+.reading {
+  /* From one sheet of the belt to the next, where the stamp is, and how far down
+     it goes. */
+  --step: 98px;
+  --stamp: 330px;
+  --down: 38px;
+  margin-top: 10px;
+}
+.reading > section {
+  width: 100%;
+  height: auto;
+  margin-top: 0;
+  padding-bottom: 5px;
+  background: #7f8878;
+}
+
+.glass {
+  position: relative;
+  height: 276px;
+  overflow: hidden;
+  background: #0b0c09 url('../../assets/relay/evaluator-reading.webp') 0 -24px no-repeat;
+  image-rendering: pixelated;
+}
+.lenses {
+  position: absolute;
+  top: 141px;
+  left: 169px;
+  width: 115px;
+  height: 22px;
+  overflow: hidden;
+  mask: url('../../assets/relay/lenses.webp');
+}
+.lenses::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('../../assets/relay/lens-text.webp');
+  animation: read 0.4s steps(8) infinite;
+}
+@keyframes read {
+  100% {
+    background-position: 0 -48px;
+  }
+}
+
+/* ---- The belt: it moves one sheet, and stops for the stamp ---- */
+
+.belt {
+  position: absolute;
+  inset: 206px 0 0;
+  background: url('../../assets/relay/belt.webp') 0 0 no-repeat;
+}
+.moving {
+  position: absolute;
+  inset: 0;
+  animation: move 0.8s infinite;
+}
+@keyframes move {
+  0% {
+    transform: none;
+    animation-timing-function: steps(4);
+  }
+  45%,
+  100% {
+    transform: translateX(calc(var(--step) * -1));
+  }
+}
+.sheet {
+  position: absolute;
+  top: 15px;
+  left: calc(var(--stamp) + var(--place, 0) * var(--step));
+  width: 85px;
+  height: 34px;
+  background: url('../../assets/relay/belt-sheet.webp');
+}
+.sheet i {
+  position: absolute;
+  inset: 0;
+  background: url('../../assets/relay/belt-stamp.webp');
+}
+.falling {
+  animation: fall 0.8s steps(1) infinite;
+}
+@keyframes fall {
+  0% {
+    opacity: 0;
+  }
+  62%,
+  100% {
+    opacity: 1;
+  }
+}
+.arm {
+  position: absolute;
+  top: -103px;
+  left: 327px;
+  width: 90px;
+  height: 315px;
+  background: url('../../assets/relay/stamp-arm.webp');
+}
+.busy .arm {
+  animation: strike 0.8s steps(1) infinite;
+}
+@keyframes strike {
+  0% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(calc(var(--down) * 0.45));
+  }
+  58% {
+    transform: translateY(var(--down));
+  }
+  74% {
+    transform: translateY(calc(var(--down) * 0.4));
+  }
+  84%,
+  100% {
+    transform: none;
+  }
+}
+.pile {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moving {
+    display: none;
+  }
+  .pile {
+    display: block;
+  }
+  .lenses::before,
+  .busy .arm {
+    animation: none;
+  }
+}
+
+@media (min-width: 1500px) and (min-height: 860px) {
+  .reading {
+    --step: 130px;
+    --stamp: 438px;
+    --down: 51px;
+    margin-top: 18px;
+  }
+  .glass {
+    height: 368px;
+    background-image: url('../../assets/relay/evaluator-reading-large.webp');
+    background-position: 0 -32px;
+  }
+  .lenses {
+    top: 187px;
+    left: 225px;
+    width: 153px;
+    height: 30px;
+    mask-image: url('../../assets/relay/lenses-large.webp');
+  }
+  .lenses::before {
+    background-image: url('../../assets/relay/lens-text-large.webp');
+    animation-name: read-large;
+  }
+  .belt {
+    top: 274px;
+    background-image: url('../../assets/relay/belt-large.webp');
+  }
+  .sheet {
+    top: 20px;
+    width: 114px;
+    height: 45px;
+    background-image: url('../../assets/relay/belt-sheet-large.webp');
+  }
+  .sheet i {
+    background-image: url('../../assets/relay/belt-stamp-large.webp');
+  }
+  .arm {
+    top: -137px;
+    left: 435px;
+    width: 120px;
+    height: 420px;
+    background-image: url('../../assets/relay/stamp-arm-large.webp');
+  }
+}
+@keyframes read-large {
+  100% {
+    background-position: 0 -64px;
+  }
+}
