@@ -91,3 +91,24 @@ def test_title_decoration_outside_brackets():
     assert normalize.title("Senior Backend Engineer - Remote") == normalize.title(
         "Senior Backend Engineer (Remote)"
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "folded"),
+    [
+        ("Diseñé la CONEXIÓN", "disene la conexion"),
+        # The same letter, with its accent apart.
+        ("Cafe\u0301", "cafe"),
+        # Two accents on one letter, in either order.
+        ("Vie\u0323\u0302t Vi\u00ea\u0323t", "viet viet"),
+        # Two letters drawn as one, and a letter that becomes two.
+        ("o\ufb03ce Straße", "office strasse"),
+        # Not accents: another alphabet, and a dash.
+        ("Москва — 東京", "москва — 東京"),
+        # Its dot counts as an accent, and goes too.
+        ("İ", "i"),
+        ("", ""),
+    ],
+)
+def test_fold_drops_accents_and_capitals_and_nothing_else(text: str, folded: str):
+    assert normalize.fold(text) == folded

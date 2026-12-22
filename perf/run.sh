@@ -11,8 +11,10 @@ shift
 results="reports/$plan.jtl"
 mkdir -p reports
 
-# -n: no window. -f: replace the results of the run before.
+# -n: no window. -f: replace the results of the run before. -e -o: leave a page
+# with charts too.
 jmeter -n -f -t "plans/$plan.jmx" -l "$results" -j "reports/$plan.log" \
+    -e -o "reports/$plan" \
     -Jhost="${TARGET_HOST:-api}" -Jport="${TARGET_PORT:-8000}" "$@"
 
 awk -F, '

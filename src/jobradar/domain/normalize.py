@@ -48,9 +48,13 @@ _DASH = re.compile(r"[-–—]")
 
 def fold(text: str) -> str:
     """The text without accents nor capitals, to compare it with another."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return stripped.casefold()
+    folded = unicodedata.normalize("NFKD", text)
+    # Each accent once, and not each letter: a text has thousands of letters and
+    # few different ones, and the list of postings folds every description.
+    for char in set(folded):
+        if unicodedata.combining(char):
+            folded = folded.replace(char, "")
+    return folded.casefold()
 
 
 # Accents removed, lowercased, trimmed. A name in a non-Latin script folds to

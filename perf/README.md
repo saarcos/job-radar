@@ -15,11 +15,15 @@ From the root of the repo:
 ```bash
 docker compose -f testbed/compose.yml up -d --build --wait
 docker compose -f testbed/compose.yml run --rm jmeter races
+docker compose -f testbed/compose.yml run --rm jmeter list "-Jusers=10" "-Jseconds=60"
 docker compose -f testbed/compose.yml down
 ```
 
-The last line says how many requests failed, and the command fails if any did. The
-results stay in `perf/reports/`.
+Each one says at the end how many requests failed, and fails if any did. The results
+stay in `perf/reports/`, with charts in `perf/reports/<plan>/index.html`. On GitHub, the
+workflow **perf** runs both when someone starts it, and keeps the reports.
+
+What they found is in [results.md](results.md).
 
 ## Plans
 
@@ -27,6 +31,10 @@ results stay in `perf/reports/`.
   once, and the other user told so with a 409. Five cases: adapting a resume,
   recording an application, creating a default search profile, storing the first
   resume and starting a sync.
+- `list.jmx`: users who ask for the list of postings again and again, to see how long it
+  takes and how many requests per second it can answer. Options: `users` (1), `seconds`
+  (60), `postings` (1000) and `profile_id` (2, a search of ten words; 1 has none).
+  Measure with nothing else running, one load at a time.
 
 ## Change them
 

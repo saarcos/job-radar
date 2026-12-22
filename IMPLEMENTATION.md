@@ -382,6 +382,8 @@ job-radar/
 │   ├── conftest.py               # acceso a los fixtures compartidos
 │   ├── unit/<paquete>/test_*.py  # espeja src/; sin red ni base de datos
 │   └── integration/test_*.py     # contra el Postgres de compose y el de CI
+├── testbed/                      # la app con un modelo y fuentes falsos, para probarla desde fuera (B28)
+├── perf/                         # planes de JMeter, cómo correrlos y qué encontraron (B28)
 ├── extension/                    # la extensión de Chrome (B26): TS compilado con tsc, sin bundler
 │   ├── public/                   # manifest.json, popup.html e iconos, que se copian a dist/ como están
 │   ├── src/read.ts               # readPosting(): la oferta abierta, leída dentro de la página
@@ -791,6 +793,8 @@ SQL hace lo barato y grueso; las reglas corren en Python sobre ese conjunto. Eso
 
 **Cuánto tarda (12-dic, 1153 ofertas abiertas, perfil del autor).** Evaluando siempre las ocho reglas, unos 2 s por consulta: casi todo se va en normalizar las descripciones y buscar palabras en ellas. Como la mayoría de las ofertas falla una regla barata, cortar en la primera lo baja a 0,4 s por página, medido en el contenedor. Si deja de alcanzar, el paso siguiente es buscar la palabra como texto simple antes de usar la expresión regular (otra mitad menos), y recién después SQL.
 
+**Lo más caro era quitar las tildes, no buscar (B28).** `fold()` miraba cada descripción letra por letra; ahora mira una vez cada letra distinta. Con 1000 ofertas y diez palabras la mediana bajó de 0,67 a 0,38 s, con las mismas ofertas en el mismo orden (`perf/results.md`).
+
 **Todas las palabras de un perfil van en una sola expresión (B25).** Con los roles, una búsqueda tiene fácil veinte grafías, y buscarlas una por una leía cada descripción veinte veces: 3,7 s por conteo. En una sola pasada, 20 palabras cuestan 0,87 s y una, 0,75 s (20-dic, sobre una copia de la base de desarrollo). Qué palabra coincidió no importa para filtrar; para eso sigue `first_mention`, una por una. Deja pasar exactamente las mismas ofertas: se comparó con la versión anterior en 11 casos (cada rol, todos juntos, 20 palabras inventadas y las 13 del perfil del autor).
 
 **Ver las descartadas.** La regla 3 saca siempre las `dismissed`, así que con `status=dismissed` esa regla se ignora y las demás siguen valiendo. La postulación es una regla aparte por eso (B20): dentro de la 3, una descartada a la que el usuario se postuló volvía a esta lista.
@@ -1095,6 +1099,7 @@ Repo, `pyproject.toml` con el paquete declarado, Docker multi-stage sobre `pytho
 - job `backend`: Postgres 16 como `services:` con `--health-cmd pg_isready`, caché de dependencias, `ruff check`, `ruff format --check`, `mypy`, `pytest`
 - job `frontend` (agregado en B10): tipos de la API al día, `tsc -b`, lint, `vitest`, `vite build`
 - job `extension` (agregado en B26): `tsc`, lint, `vitest`, build
+- workflow `perf` aparte (B28), que se lanza a mano: en máquinas compartidas los tiempos varían y frenarían PR sin motivo
 
 Branch protection en `main` exigiendo el check `backend`.
 *Listo:* rompés un test a propósito, abrís un PR, lo ves en rojo, lo arreglás, lo ves en verde y recién ahí podés mergear. **Este bloque es el que convierte el YAML en una práctica**: a partir de acá ningún bloque se mergea con el CI en rojo.
@@ -1269,7 +1274,7 @@ Lo que se decidió al implementarlo, además de §4.3:
 
 **B26 (21-dic)** entró después de B25: adaptar el CV también a las ofertas que se encuentran en LinkedIn.
 
-**B27 (21-dic)** sigue con el rediseño de B24: Resume y el CV adaptado. **B30 (21-dic)** también: Postings sin oferta abierta. B28 y B29 son de pruebas y van aparte.
+**B27 (21-dic)** sigue con el rediseño de B24: Resume y el CV adaptado. **B30 (21-dic)** también: Postings sin oferta abierta. B28 (JMeter) y B29 (Playwright) son de pruebas y van aparte.
 
 **B15 · Puerto LLM** — `LLMClient` + `FakeLLMClient` + un adaptador para Anthropic y otro para OpenAI (§4.2). Ningún test llama a un modelo real. El `FakeLLMClient` vive en `tests/fakes.py`, como `FakeSource`. Elegir el adaptador según `LLM_MODEL` se cablea en B17, con su primer usuario. Un selector de modelo en pantalla, si hace falta, va en B19.
 
@@ -1481,6 +1486,18 @@ Lo que se decidió al implementarlo:
 - **Habla un solo terminal.** El chico de la escena queda con su cursor; "Choose one. I will do the talking." sale solo mientras se edita un perfil de búsqueda, donde no está el grande.
 
 *Listo:* entrar a Postings y saber qué hacer, con ofertas y sin ellas. Probado el 21-dic en Chrome, sobre una copia de la base de desarrollo y sin la key del modelo: el enlace con el mouse, abrir con Enter, volver, una pestaña vacía, descartar las dos únicas ofertas de una lista y deshacerlo. A 1280x650, 1366x650, 1920x945 y 1920x1080 no hay scroll lateral ni texto cortado, y las otras pantallas quedaron idénticas píxel a píxel, salvo una raya suelta que se borró del sello `REJECTED`.
+
+**B28 · Concurrencia y carga, con JMeter** — qué pasa cuando dos pedidos se cruzan, y cuánto tarda la lista. Job Radar es de una sola persona: no se simula tráfico masivo, sino lo que esa persona puede provocar al recargar o con dos pestañas. Sin migración.
+
+Lo que se decidió al implementarlo:
+- **Un CV a la vez por oferta.** Recargar mientras se escribía y volver a pulsar pagaba dos veces. Ahora el segundo pedido recibe un 409 sin llamar al modelo, en cualquier idioma y también al regenerar. Es un advisory lock, como el de la sync; se toma antes de buscar la última versión, porque preguntar primero deja el mismo hueco. Lo que ya está escrito se sigue pudiendo abrir mientras tanto.
+- **El lock vive en la conexión, sin transacción** (`persistence/locks.py`): el modelo puede tardar un minuto, y ninguna transacción lo espera (B17). La sync usa el mismo.
+- **Lo que Postgres rechaza por repetido es un 409** (`application/taken.py`), solo para la restricción esperada: una segunda postulación, un segundo perfil por defecto o un segundo primer CV. Cualquier otro rechazo sigue siendo un 500, porque es un bug.
+- **El banco de pruebas (`testbed/`) usa la API y Postgres de verdad**; solo son falsos el modelo y las fuentes. Se niega a arrancar si su base no termina en `_test`, porque la vacía.
+- **JMeter encuentra y `pytest` cuida:** cada arreglo tiene su test de integración, que corre en cada PR.
+- **`run.sh` lee los resultados** porque JMeter termina con 0 aunque fallen las comprobaciones.
+
+*Listo:* mandar dos veces lo mismo a la vez no paga dos veces ni responde un 500. Probado el 21-dic: `races.jmx` pasó de 5 fallos a ninguno en 29 pedidos, y el p95 de la lista bajó un 38 % con 1000 ofertas y un usuario. Los números y lo que no dicen están en `perf/results.md`.
 
 **B21 · README** — qué hace, capturas, `docker compose up`, `.env.example`, sección de decisiones de diseño con sus trade-offs.
 
