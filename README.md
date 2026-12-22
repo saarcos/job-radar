@@ -78,8 +78,32 @@ Each one has a price:
 ## How it is built
 
 Python 3.12, FastAPI, SQLAlchemy and Postgres; React and TypeScript; WeasyPrint for the
-PDFs. The domain knows nothing about the web, the database or the model: each source, each
-model provider and the PDF is an adapter behind a port.
+PDFs.
+
+```mermaid
+flowchart TB
+    web["Web app<br>React"] --> api
+    ext["Chrome extension<br>LinkedIn, one by one"] --> api
+
+    subgraph machine["Docker, on your machine"]
+        api["API<br>FastAPI"] --> app["Use cases<br>sync, adapt, apply"]
+        app --> db[("Postgres")]
+        app --> domain["Domain<br>merge, filter, validate"]
+        app --> pdf(["Port: PDF"])
+        app --> model(["Port: language model"])
+        app --> sources(["Port: job source"])
+        pdf --> weasy["WeasyPrint"]
+        model --> llm["Adapters<br>Anthropic, OpenAI"]
+        sources --> boards["Adapters<br>Get on Board, We Work Remotely"]
+    end
+
+    llm --> provider["The provider you choose<br>with your key"]
+    boards --> feeds["Their public API and RSS"]
+```
+
+The domain is plain Python: it knows nothing about the web, the database or the model. What
+may change is behind a port, so another job board or model provider is one more adapter.
+Postgres is not: the use cases talk to it directly, because nothing is going to replace it.
 
 Every pull request runs the tests of each part, with pytest and Vitest, and those of the
 whole app in a real browser, with [Playwright](e2e/README.md). [JMeter](perf/README.md)
