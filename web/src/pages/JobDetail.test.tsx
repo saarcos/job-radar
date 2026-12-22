@@ -474,6 +474,19 @@ describe('removing a posting sent from LinkedIn', () => {
   })
 })
 
+test('the Seen tab shows a posting that was still being marked as seen', async () => {
+  let finish = () => {}
+  api.beforeMarking = () => new Promise<void>((resolve) => (finish = resolve))
+  const { user } = renderScreen('/jobs/1')
+  await open('First')
+
+  await user.click(screen.getByRole('link', { name: 'Seen' }))
+  await screen.findByText('No seen postings match this profile.')
+  finish()
+
+  await waitFor(() => expect(titles()).toEqual(['First']))
+})
+
 describe('the Dismissed tab', () => {
   test('opening a posting just dismissed does not bring it back', async () => {
     const { user } = renderScreen('/jobs/1')

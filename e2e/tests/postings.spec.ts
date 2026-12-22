@@ -1,15 +1,19 @@
+import { setTimeout } from 'node:timers/promises'
+
 import { expect, openTab, posting, test } from '../fixtures.ts'
 
 test('a posting that is opened goes from New to Seen', async ({ page }) => {
   await page.goto('/')
   await expect(posting(page, 0)).toContainText('New')
 
-  // Asked for before the click, or it could arrive before anyone waits for it.
-  const stored = page.waitForResponse((response) => response.request().method() === 'PATCH')
+  // Storing it takes longer than going to Seen, whose list then arrives without it.
+  await page.route('/api/jobs/*', async (route) => {
+    if (route.request().method() === 'PATCH') await setTimeout(300)
+    await route.continue()
+  })
   await posting(page, 0).click()
+  // It is seen once it has loaded: leaving sooner is not opening it.
   await expect(posting(page, 0)).not.toContainText('New')
-  await stored
-
   await openTab(page, 'Seen')
   await expect(posting(page, 0)).toBeVisible()
 
