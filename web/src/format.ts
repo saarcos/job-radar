@@ -1,4 +1,4 @@
-import type { ApplicationStatus, Language, ResumeVersion } from './api/client'
+import type { ApplicationStatus, JobSummary, Language, ResumeVersion } from './api/client'
 
 /** The languages a resume can be in, in the order they are offered. */
 export const LANGUAGES: Record<Language, string> = { en: 'English', es: 'Spanish' }
@@ -89,4 +89,10 @@ export function age(date: string, now: number): string {
   if (minutes < 60) return `${minutes} min`
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h`
   return `${Math.floor(minutes / (60 * 24))} d`
+}
+
+/** Whether a posting takes the user's country, as far as it says. */
+export function placeText({ verdict, places }: NonNullable<JobSummary['place']>): string {
+  if (verdict === 'open') return 'Open to you'
+  return `${verdict === 'no' ? 'Says no' : 'Maybe only'}: ${places.join(', ')}`
 }

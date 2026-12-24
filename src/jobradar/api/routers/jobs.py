@@ -25,6 +25,7 @@ def read_jobs(
     profile_id: int | None = None,
     handpicked: bool = False,
     status: Status | None = None,
+    hide_says_no: bool = False,
     page: Annotated[int, Query(ge=1)] = 1,
     # The screen asks for the whole list at once: marking postings moves them
     # between pages, and the next page would skip some.
@@ -32,10 +33,21 @@ def read_jobs(
 ) -> JobPageOut:
     """The open postings a search profile shows, the default one if none is given.
 
+    First those that say they hire where the user is, then those that say nothing of
+    it, those that may hire only elsewhere, and those that say they do; the most
+    recent first in each.
     With `handpicked`, those you sent from LinkedIn, which no profile filters.
-    Dismissed postings are hidden; `status=dismissed` lists them.
+    Dismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`
+    leaves out those whose text says that they hire only outside the profile's
+    country.
     """
     if handpicked:
+        if hide_says_no:
+            raise HTTPException(
+                http.HTTP_422_UNPROCESSABLE_CONTENT,
+                "hide_says_no and handpicked cannot go together: nothing filters"
+                " the postings sent by hand",
+            )
         if profile_id is not None:
             raise HTTPException(
                 http.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -45,21 +57,35 @@ def read_jobs(
         jobs = list_handpicked(session, status=status, page=page, size=size)
     else:
         jobs = list_jobs(
-            session, profile_id=profile_id, status=status, page=page, size=size
+            session,
+            profile_id=profile_id,
+            status=status,
+            page=page,
+            size=size,
+            hide_says_no=hide_says_no,
         )
     return JobPageOut.of(jobs, page, size)
 
 
 @router.get("/{job_id}")
-def read_job(session: DbSession, job_id: int) -> JobDetailOut:
-    """One posting, open or closed. Reading it does not mark it as seen."""
-    return JobDetailOut.of(get_job(session, job_id))
+def read_job(
+    session: DbSession, job_id: int, profile_id: int | None = None
+) -> JobDetailOut:
+    """One posting, open or closed. Reading it does not mark it as seen.
+
+    `place` is for the country of this profile, or of the default one.
+    """
+    return JobDetailOut.of(get_job(session, job_id, profile_id=profile_id))
 
 
 @router.patch("/{job_id}")
-def mark_job(session: DbSession, job_id: int, body: JobStatusIn) -> JobDetailOut:
+def mark_job(
+    session: DbSession, job_id: int, body: JobStatusIn, profile_id: int | None = None
+) -> JobDetailOut:
     """Mark a posting as seen or dismissed; `seen` undoes a dismissal."""
-    return JobDetailOut.of(set_status(session, job_id, body.status))
+    return JobDetailOut.of(
+        set_status(session, job_id, body.status, profile_id=profile_id)
+    )
 
 
 @router.post(

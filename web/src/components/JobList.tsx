@@ -3,7 +3,7 @@ import { NavLink } from 'react-router'
 import { type Filters, type JobPage, type JobSummary, messageOf } from '../api/client'
 import { useRuns } from '../api/queries'
 import { searchFor } from '../filters'
-import { age } from '../format'
+import { age, placeText } from '../format'
 
 type Props = {
   filters: Filters
@@ -90,11 +90,17 @@ function Row({ job, search, now }: { job: JobSummary; search: string; now: numbe
       </span>
       <span className="flex justify-between gap-3 text-[13px]">
         <span className="max-w-3/5 shrink-0 truncate">{job.company}</span>
-        <span className="truncate">{job.region_hint}</span>
+        <span title={whatItAsks(job)} className="truncate">
+          {whatItAsks(job)}
+        </span>
       </span>
     </NavLink>
   )
 }
+
+/** The years of experience and the place, as far as it says. */
+const whatItAsks = ({ years, place, region_hint }: JobSummary) =>
+  [years && `${years}+ yrs`, place ? placeText(place) : region_hint].filter(Boolean).join(' · ')
 
 function Message({ children, alert }: { children: React.ReactNode; alert?: boolean }) {
   return (

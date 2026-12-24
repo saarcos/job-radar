@@ -296,6 +296,8 @@ def test_an_item_carries_the_listing_fields_without_the_description(client, sess
         "expires_at": None,
         "status": "new",
         "sources": ["getonboard"],
+        "place": None,
+        "years": None,
     }
 
 
@@ -411,6 +413,168 @@ def test_an_unknown_posting_is_a_404(client):
 
     assert response.status_code == 404
     assert response.json() == {"detail": "posting 999 not found"}
+
+
+# Whether it takes the user's country
+
+IN_INDIA = "This role will be remote, and based in India."
+
+
+def add_worldwide(session: Session, title: str, line: str, *text: str, **kw) -> int:
+    """Store a posting that is worldwide for its feed, and says more in its text."""
+    return add_posting(
+        session,
+        title,
+        sources=("weworkremotely",),
+        eligible_regions=["worldwide"],
+        eligible_countries=[],
+        description_md="\n\n".join([f"**Headquarters:** {line}", *text]),
+        **kw,
+    )
+
+
+@pytest.fixture
+def one_per_mark(session) -> int:
+    """A posting with each mark, and one without; the id of a profile of Ecuador."""
+    add_worldwide(session, "Open", "Remote - LATAM", posted_at=days_ago(1))
+    add_worldwide(session, "Check", "Remote - USA", posted_at=days_ago(2))
+    add_worldwide(session, "No", "Remote - India", IN_INDIA, posted_at=days_ago(3))
+    add_posting(session, "Unmarked", posted_at=days_ago(4))
+    return add_profile(session, country="EC", regions=["latam"])
+
+
+def test_the_list_says_whether_each_posting_takes_the_users_country(
+    client, one_per_mark
+):
+    items = client.get("/api/jobs", params={"profile_id": one_per_mark}).json()["items"]
+
+    assert {item["title"]: item["place"] for item in items} == {
+        "Open": {"verdict": "open", "places": ["LATAM"]},
+        "Check": {"verdict": "check", "places": ["United States"]},
+        "No": {"verdict": "no", "places": ["India"]},
+        "Unmarked": None,
+    }
+
+
+def test_a_profile_without_a_country_has_no_marks(client, one_per_mark):
+    items = client.get("/api/jobs").json()["items"]
+
+    assert [item["place"] for item in items] == [None] * 4
+
+
+def test_those_that_say_no_are_hidden_only_if_asked(client, one_per_mark):
+    params = {"profile_id": one_per_mark, "hide_says_no": True, "size": 2}
+
+    first = client.get("/api/jobs", params=params).json()
+    second = client.get("/api/jobs", params=params | {"page": 2}).json()
+
+    assert titles(client, profile_id=one_per_mark) == [
+        "Open",
+        "Unmarked",
+        "Check",
+        "No",
+    ]
+    assert [item["title"] for item in first["items"]] == ["Open", "Unmarked"]
+    assert [item["title"] for item in second["items"]] == ["Check"]
+    # Counted after hiding, or the last page would be empty.
+    assert (first["total"], second["total"]) == (3, 3)
+
+
+def test_the_likeliest_to_take_the_user_go_first(client, session, one_per_mark):
+    add_worldwide(session, "New no", "Remote - India", IN_INDIA, posted_at=days_ago(0))
+    add_worldwide(session, "New check", "Remote - USA", posted_at=days_ago(0))
+    add_posting(session, "New unmarked", posted_at=days_ago(0))
+
+    # An open one goes before a newer one without a mark. In each group, the most
+    # recent goes first.
+    assert titles(client, profile_id=one_per_mark) == [
+        "Open",
+        "New unmarked",
+        "Unmarked",
+        "New check",
+        "Check",
+        "New no",
+        "No",
+    ]
+
+
+def test_the_most_recent_go_first_if_no_profile_says_where_the_user_is(
+    client, one_per_mark
+):
+    assert titles(client) == ["Open", "Check", "No", "Unmarked"]
+
+
+def test_nothing_hides_what_was_sent_by_hand(client):
+    response = client.get(
+        "/api/jobs", params={"handpicked": True, "hide_says_no": True}
+    )
+
+    assert response.status_code == 422
+
+
+def test_the_detail_quotes_what_the_mark_is_based_on(client, session):
+    posting = add_worldwide(session, "No", "Remote - India", IN_INDIA)
+    ecuador = add_profile(session, country="EC")
+    india = add_profile(session, name="India", country="IN")
+
+    def place(**params):
+        return client.get(f"/api/jobs/{posting}", params=params).json()["place"]
+
+    assert place(profile_id=ecuador) == {
+        "verdict": "no",
+        "places": ["India"],
+        "quote": IN_INDIA,
+    }
+    assert place(profile_id=india)["verdict"] == "open"
+    # The default profile, which has no country.
+    assert place() is None
+
+
+def test_marking_a_posting_answers_with_the_mark_of_the_profile(client, session):
+    posting = add_worldwide(session, "No", "Remote - India", IN_INDIA)
+    ecuador = add_profile(session, country="EC")
+
+    response = client.patch(
+        f"/api/jobs/{posting}", params={"profile_id": ecuador}, json={"status": "seen"}
+    )
+
+    assert response.json()["place"]["verdict"] == "no"
+
+
+def test_a_posting_is_not_marked_for_an_unknown_profile(client, session):
+    posting = add_posting(session, "Backend Engineer")
+    params = {"profile_id": 999}
+
+    read = client.get(f"/api/jobs/{posting}", params=params)
+    marked = client.patch(
+        f"/api/jobs/{posting}", params=params, json={"status": "dismissed"}
+    )
+
+    assert (read.status_code, marked.status_code) == (404, 404)
+    assert read.json() == {"detail": "search profile 999 not found"}
+    assert client.get(f"/api/jobs/{posting}").json()["status"] == "new"
+
+
+# The years it asks for
+
+SENIOR = "- 5+ years of experience with Python\n- 2 years leading a team, at least"
+
+
+def test_the_list_has_the_most_years_and_the_detail_quotes_them(client, session):
+    posting = add_posting(session, "Senior", description_md=SENIOR)
+    add_posting(session, "Unsaid", posted_at=days_ago(6))
+
+    items = client.get("/api/jobs").json()["items"]
+    detail = client.get(f"/api/jobs/{posting}").json()
+
+    assert [(item["title"], item["years"]) for item in items] == [
+        ("Senior", 5),
+        ("Unsaid", None),
+    ]
+    assert detail["years"] == {
+        "most": 5,
+        "quotes": ["5+ years of experience with Python"],
+    }
 
 
 # Marking

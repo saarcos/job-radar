@@ -9,13 +9,20 @@ from jobradar.adapters.persistence.repositories.facts import load_facts
 from jobradar.adapters.persistence.repositories.llm_calls import spent_on
 from jobradar.adapters.persistence.repositories.posting_queries import (
     Sighting,
+    eligibility_of,
     get_posting,
     sightings_by_posting,
 )
+from jobradar.adapters.persistence.repositories.search_profiles import (
+    to_search_profile,
+)
 from jobradar.application.errors import NotFoundError
-from jobradar.domain.entities import Status
+from jobradar.application.search_profiles import chosen_profile
+from jobradar.domain.entities import SearchProfile, Status
 from jobradar.domain.match import Match, match
+from jobradar.domain.places import PlaceMark, place_mark
 from jobradar.domain.tech_vocabulary import default_vocabulary
+from jobradar.domain.years import YearsAsked, years_asked
 
 
 @dataclass(frozen=True)
@@ -25,10 +32,15 @@ class Job:
     Attributes:
         posting: The stored posting.
         sightings: Its listings, best source first.
+        place: What it says of hiring where the user is; None if nothing, or
+            if no profile says where that is.
+        years: The years of experience it asks for; None if it gives no figure.
     """
 
     posting: JobPostingRow
     sightings: list[Sighting]
+    place: PlaceMark | None
+    years: YearsAsked | None
 
 
 @dataclass(frozen=True)
@@ -47,17 +59,36 @@ class JobDetail(Job):
     spent_usd: Decimal | None
 
 
-def get_job(session: Session, posting_id: int) -> JobDetail:
+def place_of(posting: JobPostingRow, profile: SearchProfile) -> PlaceMark | None:
+    """What the posting says of hiring where the profile says the user is."""
+    return place_mark(
+        posting.description_md,
+        eligibility_of(posting),
+        profile.country,
+        profile.regions,
+    )
+
+
+def get_job(
+    session: Session, posting_id: int, *, profile_id: int | None = None
+) -> JobDetail:
     """The posting, open or closed. Reading it does not mark it as seen.
 
+    Args:
+        profile_id: The profile that says where the user is; None uses the
+            default one.
+
     Raises:
-        NotFoundError: No posting has this id.
+        NotFoundError: No posting, or no profile, has this id.
     """
+    profile = to_search_profile(chosen_profile(session, profile_id))
     posting = find_posting(session, posting_id)
     sightings = sightings_by_posting(session, [posting_id])
     return JobDetail(
         posting,
         sightings.get(posting_id, []),
+        place_of(posting, profile),
+        years_asked(posting.description_md),
         application_to(session, posting_id),
         match(
             posting.company,
@@ -69,15 +100,22 @@ def get_job(session: Session, posting_id: int) -> JobDetail:
     )
 
 
-def set_status(session: Session, posting_id: int, status: Status) -> JobDetail:
+def set_status(
+    session: Session, posting_id: int, status: Status, *, profile_id: int | None = None
+) -> JobDetail:
     """Store what the user did with the posting, and commit.
 
+    Args:
+        profile_id: As in get_job.
+
     Raises:
-        NotFoundError: No posting has this id.
+        NotFoundError: No posting, or no profile, has this id.
     """
+    # Before anything is stored: a request that is refused changes nothing.
+    chosen_profile(session, profile_id)
     find_posting(session, posting_id).status = status
     session.commit()
-    return get_job(session, posting_id)
+    return get_job(session, posting_id, profile_id=profile_id)
 
 
 def find_posting(session: Session, posting_id: int) -> JobPostingRow:

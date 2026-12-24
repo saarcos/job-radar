@@ -146,6 +146,91 @@ describe('the filters', () => {
   })
 })
 
+describe('whether a posting takes the country of the user', () => {
+  const region_hint = 'Anywhere in the World'
+  const place = (verdict: 'open' | 'check' | 'no', ...places: string[]) => ({
+    verdict,
+    places,
+    quote: 'What it says.',
+  })
+  const years = (most: number) => ({ most, quotes: [`${most}+ years`] })
+  const hide = () => screen.findByRole<HTMLInputElement>('checkbox', { name: 'Hide “Says no”' })
+
+  beforeEach(() => {
+    api.profiles = [
+      profile(1, 'All postings', true),
+      profile(2, 'Backend', false, { country: 'EC' }),
+    ]
+    api.marksPlacesFor = [2]
+    api.jobs = [
+      posting({ id: 1, region_hint, place: place('check', 'Canada', 'United States'), years: years(5) }),
+      posting({ id: 2, region_hint, place: place('no', 'India') }),
+      posting({ id: 3, region_hint, place: place('open', 'LATAM') }),
+      posting({ id: 4, region_hint, years: years(3) }),
+      posting({ id: 5, region_hint }),
+      posting({ id: 6, years: years(1) }),
+    ]
+  })
+
+  /** The second line of each row, after the company. */
+  const seconds = async () => (await rows()).map((text) => text?.split('Acme')[1])
+
+  test('is in its row, with the years it asks for', async () => {
+    renderScreen('/?profile=2')
+
+    expect(await seconds()).toEqual([
+      '5+ yrs · Maybe only: Canada, United States',
+      'Says no: India',
+      'Open to you',
+      '3+ yrs · Anywhere in the World',
+      'Anywhere in the World',
+      '1+ yrs',
+    ])
+    // Whole on hover: the column is narrow, and may cut it.
+    expect(screen.getByTitle('5+ yrs · Maybe only: Canada, United States')).toBeDefined()
+  })
+
+  test('hides those that say no only if asked, and the address keeps it', async () => {
+    const { user, currentAddress } = renderScreen('/?profile=2&status=new')
+    expect(await rows()).toHaveLength(6)
+    expect((await hide()).checked).toBe(false)
+
+    await user.click(await hide())
+
+    expect(currentAddress()).toBe('/?profile=2&status=new&hide=no')
+    await waitFor(async () => expect(await rows()).toHaveLength(5))
+    expect(await seconds()).not.toContain('Says no: India')
+    expect(screen.getByText('5, all evaluated')).toBeDefined()
+    expect(api.requests).toContain(
+      'GET /api/jobs?profile_id=2&status=new&hide_says_no=true&size=2000',
+    )
+
+    await user.click(screen.getByRole('link', { name: 'All' }))
+    expect(currentAddress()).toBe('/?profile=2&hide=no')
+
+    await user.click(await hide())
+    expect(currentAddress()).toBe('/?profile=2')
+  })
+
+  test('cannot be hidden without a country, nor among those sent from LinkedIn', async () => {
+    const { user } = renderScreen('/?profile=2')
+    await hide()
+
+    for (const other of ['All postings', 'Sent from LinkedIn']) {
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), other)
+      expect(screen.queryByRole('checkbox')).toBeNull()
+    }
+  })
+
+  test('does not filter those sent from LinkedIn, whatever the address says', async () => {
+    api.jobs = [posting({ id: 1, sources: ['linkedin'] })]
+    renderScreen('/?handpicked=1&hide=no')
+
+    expect(await rows()).toHaveLength(1)
+    expect(api.requests).toContain('GET /api/jobs?handpicked=true&size=2000')
+  })
+})
+
 describe('the postings sent from LinkedIn', () => {
   const selector = () => screen.findByRole<HTMLSelectElement>('combobox', { name: 'Profile' })
 
@@ -158,13 +243,14 @@ describe('the postings sent from LinkedIn', () => {
     ]
   })
 
-  test('are listed apart, last among the profiles', async () => {
+  test('are listed apart, after the profiles', async () => {
     const { user, currentAddress } = renderScreen('/?profile=2&status=new')
     await rows()
     expect([...(await selector()).options].map((option) => option.text)).toEqual([
       'All postings',
       'Backend',
       'Sent from LinkedIn',
+      '+ Add a profile',
     ])
 
     await user.selectOptions(await selector(), 'Sent from LinkedIn')

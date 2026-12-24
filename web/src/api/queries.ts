@@ -33,6 +33,7 @@ import {
   type ResumeIn,
   type SearchFilters,
 } from './client'
+import { useFilters } from '../filters'
 
 /** What other files read again after a change. */
 export const FACTS: QueryKey = ['facts']
@@ -62,8 +63,14 @@ export function useJobs(filters: Filters) {
   })
 }
 
-export const useJob = (id: number) =>
-  useQuery({ queryKey: ['job', id], queryFn: () => getJob(id) })
+/** Where a posting is kept: once per profile, whose country it is marked for. */
+export const jobKey = (id: number, profile: Filters['profile']): QueryKey => ['job', id, profile]
+
+/** The posting, for the profile in the address. */
+export function useJob(id: number) {
+  const { profile } = useFilters()
+  return useQuery({ queryKey: jobKey(id, profile), queryFn: () => getJob(id, profile) })
+}
 
 export const useProfiles = () => useQuery({ queryKey: PROFILES, queryFn: getProfiles })
 

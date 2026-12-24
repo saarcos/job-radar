@@ -14,6 +14,9 @@ const TABS: { label: string; status?: JobStatus }[] = [
 /** The option for the postings sent from LinkedIn: no profile, whose options are numbers. */
 const HANDPICKED = 'handpicked'
 
+/** The option that is none: it leads to the form of a new profile. */
+const ADD = 'add'
+
 /** Which postings to list. Changing it closes the open one, which may not be there. */
 export function Filters() {
   const filters = useFilters()
@@ -27,39 +30,57 @@ export function Filters() {
 
   return (
     <>
-      <div className="mt-1 flex justify-between gap-3">
+      <div className="mt-1.5 flex items-center gap-3.5">
+        <select
+          aria-label="Profile"
+          className="h-8.5 min-w-0 flex-1 border-2 border-[#7f856f] bg-scope-light px-2"
+          value={selected ?? ''}
+          onChange={({ target: { value } }) =>
+            navigate(
+              value === ADD
+                ? `/searches/new${searchFor(filters)}`
+                : `/${searchFor(
+                    value === HANDPICKED
+                      ? { handpicked: true, status: tab }
+                      : { profile: Number(value), status: tab, hideNo: filters.hideNo },
+                  )}`,
+            )
+          }
+        >
+          {/* A profile in the address that does not exist selects nothing. */}
+          {!shown && !handpicked && <option value={selected ?? ''} />}
+          {profiles.map((profile) => (
+            <option key={profile.id} value={profile.id}>
+              {profile.name}
+            </option>
+          ))}
+          <option value={HANDPICKED}>Sent from LinkedIn</option>
+          <option value={ADD}>+ Add a profile</option>
+        </select>
         {shown && (
-          <Link to={formOfProfile(shown.id, filters)} className="py-1 underline">
-            Edit profile
+          <Link
+            to={formOfProfile(shown.id, filters)}
+            aria-label="Edit profile"
+            className="py-1 underline"
+          >
+            Edit
           </Link>
         )}
-        <Link to={`/searches/new${searchFor(filters)}`} className="ml-auto py-1 underline">
-          Add a profile
-        </Link>
       </div>
-      <select
-        aria-label="Profile"
-        className="mt-0.5 h-8.5 w-full border-2 border-[#7f856f] bg-scope-light px-2"
-        value={selected ?? ''}
-        onChange={({ target: { value } }) =>
-          navigate(
-            `/${searchFor(
-              value === HANDPICKED
-                ? { handpicked: true, status: tab }
-                : { profile: Number(value), status: tab },
-            )}`,
-          )
-        }
-      >
-        {/* A profile in the address that does not exist selects nothing. */}
-        {!shown && !handpicked && <option value={selected ?? ''} />}
-        {profiles.map((profile) => (
-          <option key={profile.id} value={profile.id}>
-            {profile.name}
-          </option>
-        ))}
-        <option value={HANDPICKED}>Sent from LinkedIn</option>
-      </select>
+      {/* Without a country, no posting says no. */}
+      {shown?.country && (
+        <label className="mt-1.5 flex w-fit items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4 accent-ink"
+            checked={filters.hideNo ?? false}
+            onChange={({ target: { checked } }) =>
+              navigate(`/${searchFor({ ...filters, hideNo: checked || undefined })}`)
+            }
+          />
+          Hide “Says no”
+        </label>
+      )}
       <nav aria-label="Status" className="mt-0.5 flex justify-between gap-2">
         {TABS.map(({ label, status }) => (
           <Link

@@ -130,20 +130,23 @@ def postings_of(
     return list(session.scalars(query))
 
 
-def _to_stored_posting(row: JobPostingRow, applied: bool) -> StoredPosting:
+def eligibility_of(row: JobPostingRow) -> Eligibility | None:
+    """Where applicants may be, as the source said it; None if it did not."""
     regions, countries = row.eligible_regions, row.eligible_countries
     # Both NULL or neither, by the CHECK on the table.
     if regions is None or countries is None:
-        eligibility = None
-    else:
-        eligibility = Eligibility(frozenset(regions), frozenset(countries))
+        return None
+    return Eligibility(frozenset(regions), frozenset(countries))
+
+
+def _to_stored_posting(row: JobPostingRow, applied: bool) -> StoredPosting:
     return StoredPosting(
         id=row.id,
         title=row.title,
         description_md=row.description_md,
         posted_at=row.posted_at,
         expires_at=row.expires_at,
-        eligibility=eligibility,
+        eligibility=eligibility_of(row),
         seniority_hint=row.seniority_hint,
         language=row.language,
         status=row.status,

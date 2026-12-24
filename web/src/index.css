@@ -68,6 +68,11 @@
   --tw-prose-code: var(--color-ink);
   --tw-prose-bullets: var(--color-muted);
   --tw-prose-counters: var(--color-muted);
+
+  & mark {
+    background-color: #e3d27a;
+    color: inherit;
+  }
 }
 
 /* What lies on the desks of the relay: dark ink on a pale sheet. Its color is

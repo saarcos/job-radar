@@ -54,6 +54,17 @@ def find_default_profile(session: Session) -> SearchProfileRow:
     return row
 
 
+def chosen_profile(session: Session, profile_id: int | None) -> SearchProfileRow:
+    """The profile with this id, or the default one if None.
+
+    Raises:
+        NotFoundError: There is no such profile, or no default one.
+    """
+    if profile_id is None:
+        return find_default_profile(session)
+    return find_profile(session, profile_id)
+
+
 def create_profile(session: Session, values: Mapping[str, Any]) -> SearchProfileRow:
     """Store a new profile, and commit.
 

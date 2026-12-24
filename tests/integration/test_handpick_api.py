@@ -432,3 +432,11 @@ def test_only_a_posting_sent_from_linkedin_can_be_removed(client, session):
     assert missing.status_code == 404
     assert missing.json() == {"detail": "posting 999 not found"}
     assert postings(session)[0].is_open
+
+
+def test_the_list_says_how_many_years_a_posting_sent_by_hand_asks_for(client):
+    send(client, description_html="<p>At least <b>3 years</b> of experience.</p>")
+
+    [item] = client.get("/api/jobs", params={"handpicked": True}).json()["items"]
+
+    assert (item["years"], item["place"]) == (3, None)

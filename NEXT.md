@@ -334,6 +334,14 @@ on 2026-12-22: a clean clone starts with only the commands of the README, with n
 16 of the 17 API commands of the manual work on the testbed. Importing a PDF was not
 tried: it pays for a call. B21 in `IMPLEMENTATION.md` has what was decided.
 
+**B34 · Real place and years — done.** The list says whether a posting seems to take
+the user's country (`Open to you`, `Maybe only` or `Says no`) and how many years of
+experience it asks for, and the posting has those sentences highlighted. It is read from the
+description with rules, in `domain/places.py` and `domain/years.py`, with no model.
+The likeliest to take the user go first. **Hide “Says no”** is off by default. No migration. B34 in `IMPLEMENTATION.md` has what
+was decided, the errors found by hand and the times. Checked on 2026-12-24 in the
+browser, on a copy of the dev database and with no model key.
+
 ## Next
 
 The first version is complete. What follows is **B33, many applications marked as ghosted at once**, those with 65 days or more. It

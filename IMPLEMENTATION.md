@@ -789,6 +789,7 @@ now = datetime.now(UTC)
 ignore = ("status",) if status == "dismissed" else ()
 candidates = open_postings(session, now, profile.max_age_days, source_slugs, status)
 matched = [p for p in candidates if prefilter.matches(p, profile, now, ignore=ignore)]
+matched = sorted(matched, key=against)  # B34: lo que cada una dice del país del usuario
 return matched[(page - 1) * size : page * size], len(matched)
 ```
 
@@ -986,12 +987,12 @@ POST   /api/sync                         → corre el pipeline y espera (~8 s), 
                                             409 si hay otra corriendo
 GET    /api/sync/runs                    → las últimas 20 corridas, de todas las fuentes
 
-GET    /api/jobs?profile_id=&status=&page=&size=   → { items, total, page, size }, sin description_md;
+GET    /api/jobs?profile_id=&status=&hide_says_no=&page=&size=   → { items, total, page, size }, sin description_md;
                                             size hasta 2000: la pantalla pide la lista entera
                                             Con handpicked=true, las mandadas desde LinkedIn (B26), sin
                                             reglas de perfil; junto con profile_id es un 422
-GET    /api/jobs/{id}                    → con description_md y un link por avistamiento
-PATCH  /api/jobs/{id}                    → { status: 'seen' | 'dismissed' }
+GET    /api/jobs/{id}?profile_id=        → con description_md y un link por avistamiento
+PATCH  /api/jobs/{id}?profile_id=        → { status: 'seen' | 'dismissed' }
 POST   /api/jobs/linkedin                → la oferta que leyó la extensión (B26) → { id, new }:
                                             201 si es nueva, 200 si ya estaba, de cualquier fuente;
                                             422 si algo falta o no tiene sentido
@@ -1549,6 +1550,25 @@ Lo que se decidió al implementarlo:
 **Encontró un fallo:** si guardar que una oferta se vio tardaba más que ir a `Seen`, la lista llegaba sin ella y no se volvía a pedir. Ahora `marks.ts` recarga también esa lista.
 
 *Listo:* un PR que rompe un recorrido principal se ve antes del merge. Probado el 22-dic: cada una pasó 20 veces sin un fallo y, al quitar el bloqueo de B28, la del doble cobro falló, con dos llamadas.
+
+**B34 · Ubicación real y años** — la lista dice si una oferta parece admitir el país del usuario y cuántos años de experiencia pide, leyendo su texto con reglas (`domain/places.py` y `domain/years.py`), sin modelo. Sin migración: se calcula al leer y no se guarda.
+
+Lo que se decidió al implementarlo:
+- **Tres marcas, y ninguna descarta sola.** `Open to you` si el texto nombra el país o una región del perfil; `Says no` solo si una frase limita el puesto a otro lugar; `Maybe only` si la línea `Headquarters:` dice "Remote - USA" y nada más: una empresa con sede en EE. UU. puede contratar en cualquier parte. En pantalla fue `Check` hasta que el usuario lo leyó como una invitación a revisarla, no como una duda; en la API sigue siendo `check`. La casilla **Hide “Says no”** (`hide=no` en la dirección) está apagada al inicio.
+- **Solo se leen las ofertas `worldwide`.** En las demás la fuente ya dice dónde, y el prefiltro lo compara (§6). Sin país en el perfil no hay marcas, y en las mandadas desde LinkedIn tampoco.
+- **Las frases se resaltan en el original y no se citan arriba** (`web/src/highlight.ts`). Citadas, una oferta con 13 empujaba el resto fuera de la pantalla, y arriba se mira para descartar rápido; una frase equivocada solo queda resaltada de más. De las 887 de las 737 ofertas abiertas que pasan algún perfil, todas se encuentran en el texto.
+- **La zona del perfil no creció:** **Edit** va junto al selector y **+ Add a profile** es su última opción, así que la casilla ocupa la fila que tenían esos dos enlaces.
+- **La lista va de más a menos posibilidades:** primero las `Open to you`, después las que no tienen marca, las `Maybe only` y al final las `Says no`; en cada grupo, la más nueva primero. Los años y el Match no cuentan: el Match solo compara tecnologías, y una oferta que nombra una sola y está en los facts daría 100 %. Las mandadas desde LinkedIn siguen por fecha de envío.
+- **Un lugar que Get on Board nombra y la tabla no conoce deja pasar la oferta**, para no perderla. Así salía una de oficina en Londres: faltaban `united_kingdom` y las regiones `europe` y `north_america`.
+- **La marca depende del perfil:** `GET` y `PATCH /api/jobs/{id}` aceptan `profile_id`.
+- **De los años se muestra la mayor cifra pedida; de un rango, el mínimo.** "0 a 2 años" no muestra nada, y más de 15 solo cuenta con "+": sin él era casi siempre la edad de la empresa.
+- **Una frase de más de 300 caracteres se recorta alrededor de su cifra más alta:** algunas ofertas son un solo párrafo sin puntos.
+- **Rápido por construcción:** primero se buscan palabras sueltas, y los patrones corren solo en las líneas que las tienen. Cada lectura queda en memoria por el texto de la oferta.
+
+Probado el 24-dic sobre una copia de la base, con un perfil de Ecuador y 211 ofertas: las mismas, con la casilla apagada. De las 178 `worldwide`, 25 `Says no`, 140 `Maybe only`, 4 `Open to you` y 9 sin marca.
+- **Revisión a mano.** Las 15 `Says no` de la primera versión y las 4 `Open to you` estaban bien. En 40 `Maybe only` al azar, ninguna decía que admitía Ecuador, y 2 decían "US based applicants only": se agregó esa regla, que sumó otras 10 `Says no`. De 40 ofertas con años, 40 estaban bien.
+- **Errores conocidos.** Quedan en `Maybe only` una que busca a "someone located in the U.S." (la 695, porque la frase sigue con la visa) y las de Airbnb, "you must live in a state where Airbnb has a registered entity". "Remote - Georgia" sale como el país.
+- **La lista tarda lo mismo**, unos 0,28 s antes y después (mediana de 48 cargas). La primera carga después de reiniciar pasa de 0,25 a 0,53 s, porque ahí se leen todas las descripciones.
 
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 

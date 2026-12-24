@@ -26,8 +26,10 @@ from jobradar.domain.entities import ApplicationStatus, Seniority, Status
 from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
 from jobradar.domain.match import Match
+from jobradar.domain.places import PlaceMark, Verdict
 from jobradar.domain.region import Region
 from jobradar.domain.validation import Issue, ValidationReport
+from jobradar.domain.years import YearsAsked
 
 
 # What the list and the detail both copy from the stored posting.
@@ -52,15 +54,35 @@ class _PostingOut(BaseModel):
     last_seen_at: datetime
 
 
+class PlaceOut(BaseModel):
+    """Whether a posting seems to take the user's country.
+
+    `open` takes it, `no` hires only elsewhere, and `check` names other places
+    without saying that it hires only there.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    verdict: Verdict
+    # Those it names next to its headquarters.
+    places: list[str]
+
+
 class JobSummaryOut(_PostingOut):
     """A posting in the list: everything but its description, several KB each."""
 
     sources: list[str]
+    # None if it says nothing, or if the profile has no country.
+    place: PlaceOut | None
+    # The most years of experience it asks for; None if it gives no figure.
+    years: int | None
 
     @classmethod
     def of(cls, job: Job) -> Self:
         posting = _PostingOut.model_validate(job.posting)
-        return cls(**dict(posting), sources=_sources(job))
+        place = None if job.place is None else PlaceOut.model_validate(job.place)
+        years = None if job.years is None else job.years.most
+        return cls(**dict(posting), sources=_sources(job), place=place, years=years)
 
 
 class JobPageOut(BaseModel):
@@ -132,6 +154,10 @@ class JobDetailOut(_PostingDetailOut):
 
     sources: list[str]
     sightings: list[SightingOut]
+    # With the sentence it is based on. None as in the list.
+    place: PlaceMark | None
+    # With every sentence that gives a figure.
+    years: YearsAsked | None
     # None if the user has not applied.
     application: ApplicationOut | None
     # None if it names no technology, or if there are no facts.
@@ -152,6 +178,8 @@ class JobDetailOut(_PostingDetailOut):
             **dict(posting),
             sources=_sources(job),
             sightings=sightings,
+            place=job.place,
+            years=job.years,
             application=application,
             match=job.match,
             spent_usd=job.spent_usd,

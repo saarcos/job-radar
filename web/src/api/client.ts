@@ -66,9 +66,17 @@ export type Section = keyof Sections
 export type Item<S extends Section> = Sections[S]['item']
 export type ItemBody<S extends Section> = Sections[S]['body']
 
-/** What the list shows. An undefined profile is the default one. */
-/** `handpicked` is for the postings sent from LinkedIn, which no profile filters. */
-export type Filters = { profile?: number; handpicked?: true; status?: JobStatus }
+/**
+ * What the list shows. An undefined profile is the default one. `handpicked` is
+ * for the postings sent from LinkedIn, which no profile filters; `hideNo` leaves
+ * out those that say that they do not take the country of the profile.
+ */
+export type Filters = {
+  profile?: number
+  handpicked?: true
+  status?: JobStatus
+  hideNo?: true
+}
 
 /** As many as the API sends at once; more than the list has ever had. */
 const EVERY_JOB = 2000
@@ -143,19 +151,25 @@ export function messageOf(error: Error): string {
 
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function getJobs({ profile, handpicked, status }: Filters): Promise<JobPage> {
+export function getJobs({ profile, handpicked, status, hideNo }: Filters): Promise<JobPage> {
   const params = new URLSearchParams()
   if (handpicked) params.set('handpicked', 'true')
   if (profile !== undefined) params.set('profile_id', String(profile))
   if (status !== undefined) params.set('status', status)
+  if (hideNo) params.set('hide_says_no', 'true')
   params.set('size', String(EVERY_JOB))
   return request(`/jobs?${params}`)
 }
 
-export const getJob = (id: number) => request<JobDetail>(`/jobs/${id}`)
+/** Whether it takes the user's country is told for a profile, as in the list. */
+const jobPath = (id: number, profile: Filters['profile']) =>
+  `/jobs/${id}${profile === undefined ? '' : `?profile_id=${profile}`}`
 
-export const patchJob = (id: number, status: Mark) =>
-  send<JobDetail>('PATCH', `/jobs/${id}`, { status })
+export const getJob = (id: number, profile: Filters['profile']) =>
+  request<JobDetail>(jobPath(id, profile))
+
+export const patchJob = (id: number, status: Mark, profile: Filters['profile']) =>
+  send<JobDetail>('PATCH', jobPath(id, profile), { status })
 
 /** The resume for a posting: the one there is, or one a model writes, which costs money. */
 export const postResume = (jobId: number, body: ResumeIn) =>

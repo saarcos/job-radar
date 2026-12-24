@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from operator import itemgetter
 
 from sqlalchemy.orm import Session
 
@@ -13,10 +14,11 @@ from jobradar.adapters.persistence.repositories.search_profiles import (
     to_search_profile,
 )
 from jobradar.adapters.sources import linkedin
-from jobradar.application.job_detail import Job
-from jobradar.application.search_profiles import find_default_profile, find_profile
+from jobradar.application.job_detail import Job, place_of
+from jobradar.application.search_profiles import chosen_profile
 from jobradar.domain import prefilter
-from jobradar.domain.entities import Status
+from jobradar.domain.entities import SearchProfile, Status
+from jobradar.domain.years import years_asked
 
 
 @dataclass(frozen=True)
@@ -39,8 +41,12 @@ def list_jobs(
     status: Status | None,
     page: int,
     size: int,
+    hide_says_no: bool = False,
 ) -> JobPage:
-    """The open postings a search profile shows, most recently published first.
+    """The open postings a search profile shows, the likeliest to take the user first.
+
+    That is by what each says of hiring where the user is; among equals, the most
+    recently published goes first.
 
     SQL makes a coarse cut, the rules run in Python over what is left, and
     only then the page is taken: the total is known only after filtering
@@ -52,14 +58,13 @@ def list_jobs(
             dismissed postings that pass every other rule; None lists what the
             profile shows, which never includes them.
         page: From 1. A page past the end is empty.
+        hide_says_no: Leave out those whose text says that they hire only
+            elsewhere.
 
     Raises:
         NotFoundError: There is no such profile, or no default one.
     """
-    if profile_id is None:
-        row = find_default_profile(session)
-    else:
-        row = find_profile(session, profile_id)
+    row = chosen_profile(session, profile_id)
     profile = to_search_profile(row)
     now = datetime.now(UTC)
     ignore: tuple[prefilter.Rule, ...] = ("status",) if status == "dismissed" else ()
@@ -75,7 +80,29 @@ def list_jobs(
         for candidate in candidates
         if prefilter.matches(candidate.stored, profile, now, ignore=ignore)
     ]
-    return _page_of(session, matched, page, size)
+    # Sorting keeps the order of those that tie: by date, as SQL gives them.
+    ranked = sorted(
+        ((_against(posting, profile), posting) for posting in matched),
+        key=itemgetter(0),
+    )
+    matched = [
+        posting
+        for against, posting in ranked
+        if not (hide_says_no and against == _SAYS_NO)
+    ]
+    return _page_of(session, matched, page, size, profile)
+
+
+_SAYS_NO = 3
+
+
+def _against(posting: JobPostingRow, profile: SearchProfile) -> int:
+    """How much the posting says against hiring where the user is."""
+    place = place_of(posting, profile)
+    # Without a mark, nothing tells against it, nor for it.
+    if place is None:
+        return 1
+    return {"open": 0, "check": 2, "no": _SAYS_NO}[place.verdict]
 
 
 def list_handpicked(
@@ -83,7 +110,7 @@ def list_handpicked(
 ) -> JobPage:
     """The postings the user sent from LinkedIn, the last one sent first.
 
-    No profile filters them: the user chose each one.
+    No profile filters them, nor says where the user is: the user chose each one.
 
     Args:
         status: Only postings with this status; None means any but the dismissed.
@@ -94,11 +121,23 @@ def list_handpicked(
 
 
 def _page_of(
-    session: Session, postings: list[JobPostingRow], page: int, size: int
+    session: Session,
+    postings: list[JobPostingRow],
+    page: int,
+    size: int,
+    profile: SearchProfile | None = None,
 ) -> JobPage:
     shown = postings[(page - 1) * size : page * size]
     sightings = sightings_by_posting(session, [posting.id for posting in shown])
     return JobPage(
-        jobs=[Job(posting, sightings.get(posting.id, [])) for posting in shown],
+        jobs=[
+            Job(
+                posting,
+                sightings.get(posting.id, []),
+                None if profile is None else place_of(posting, profile),
+                years_asked(posting.description_md),
+            )
+            for posting in shown
+        ],
         total=len(postings),
     )

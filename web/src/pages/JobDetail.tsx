@@ -13,7 +13,7 @@ import { BigTerminal, EmptyDesk } from '../components/office/BigTerminal'
 import { Cursor, typedAt, typing, Words } from '../components/office/Typed'
 import { Press } from '../components/Press'
 import { Stamp } from '../components/Stamp'
-import { day, daysSince, LANGUAGES, sourceName, wordCount, words } from '../format'
+import { day, daysSince, LANGUAGES, placeText, sourceName, wordCount, words } from '../format'
 import type { JobsContext } from './Jobs'
 
 const NOTHING = 'No posting open.'
@@ -161,7 +161,9 @@ function whatItSays(job: Job): string[] {
   // As a place, 'Remote' says no more than a work mode that already does.
   const place = job.region_hint === 'Remote' && mode?.includes('remote') ? null : job.region_hint
   return [
-    [mode && words(mode), place].filter(Boolean).join(', '),
+    // What its text says of the place wins over what its source does.
+    [mode && words(mode), job.place ? null : place].filter(Boolean).join(', '),
+    job.place && placeText(job.place),
     job.seniority_hint && words(job.seniority_hint),
     job.language && LANGUAGES[job.language],
     job.salary_raw && `Salary ${job.salary_raw}`,
@@ -173,6 +175,7 @@ function Figures({ job, now }: { job: Job; now: number }) {
   const figures: [string, string | number | null][] = [
     ['Applicants', job.applications_count],
     ['Days posted', job.posted_at && daysSince(job.posted_at, now)],
+    ['Years asked', job.years && `${job.years.most}+`],
     ['Match', job.match && `${percentage(job.match)}%`],
     ['Chance of reply', '0%'],
   ]
@@ -210,6 +213,12 @@ const Technologies = ({ title, names }: { title: string; names: string[] }) => (
   </div>
 )
 
+/** The sentences that the place and the years come from, for the user to judge. */
+const quotesOf = ({ place, years }: Job): string[] => [
+  ...(place ? [place.quote] : []),
+  ...(years?.quotes ?? []),
+]
+
 /** The description as its source gives it, pinned to the sheet. */
 function Original({ job }: { job: Job }) {
   const text = job.description_md
@@ -232,6 +241,7 @@ function Original({ job }: { job: Job }) {
       </div>
       <Description
         text={text}
+        quotes={quotesOf(job)}
         className="prose-paper max-w-[640px] px-5 pt-4 pb-6 text-[15px] leading-[1.7]"
       />
     </section>

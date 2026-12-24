@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { FakeApi, posting, profile, refusal, suggestions } from '../test/fakeApi'
@@ -55,6 +56,11 @@ const opensWith = () =>
   screen.queryByRole<HTMLInputElement>('checkbox', { name: 'Open Job Radar with this profile' })
 const chosen = () =>
   screen.getByRole<HTMLSelectElement>('combobox', { name: 'Profile' }).selectedOptions[0]?.text
+/** Choose to add a profile, the last option of the list of them. */
+async function add(user: UserEvent) {
+  await screen.findByRole('option', { name: '+ Add a profile' })
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), '+ Add a profile')
+}
 const titles = () =>
   within(screen.getByRole('list', { name: 'Postings' }))
     .getAllByRole('link')
@@ -72,23 +78,27 @@ describe('next to the profile', () => {
   const address = async (name: string) => (await link(name)).getAttribute('href')
 
   test('there is a way to edit it and to add another, with the filters', async () => {
-    renderScreen('/?profile=2&status=seen')
+    const { user, currentAddress } = renderScreen('/?profile=2&status=seen')
 
     expect(await address('Edit profile')).toBe('/searches/2?profile=2&status=seen')
-    expect(await address('Add a profile')).toBe('/searches/new?profile=2&status=seen')
+    await add(user)
+    expect(currentAddress()).toBe('/searches/new?profile=2&status=seen')
+    // It is not one of them: the list is still that of the one chosen.
+    expect(chosen()).toBe('Backend')
   })
 
   test('the one to edit is the default when none is chosen', async () => {
-    renderScreen()
+    const { user, currentAddress } = renderScreen()
 
     expect(await address('Edit profile')).toBe('/searches/1?profile=1')
-    expect(await address('Add a profile')).toBe('/searches/new')
+    await add(user)
+    expect(currentAddress()).toBe('/searches/new')
   })
 
   test('there is none to edit if the address has one that does not exist', async () => {
     renderScreen('/?profile=9')
 
-    await link('Add a profile')
+    await screen.findByRole('option', { name: '+ Add a profile' })
 
     expect(screen.queryByRole('link', { name: 'Edit profile' })).toBeNull()
   })
@@ -97,7 +107,7 @@ describe('next to the profile', () => {
 describe('a new profile', () => {
   test('is stored whole and chosen, and saving it again edits it', async () => {
     const { user, currentAddress } = renderScreen('/?profile=2')
-    await user.click(await screen.findByRole('link', { name: 'Add a profile' }))
+    await add(user)
     expect(await screen.findByRole('heading', { name: 'New search profile' })).toBeDefined()
     // The list stays as it was while it is written.
     await waitFor(() => expect(titles()).toEqual(['One']))

@@ -10,9 +10,10 @@ import {
   messageOf,
   patchJob,
 } from './api/client'
+import { jobKey } from './api/queries'
 
 type Job = Pick<JobSummary, 'id' | 'title' | 'status'>
-type Marking = { job: Job; status: Mark }
+type Marking = { job: Job; status: Mark; profile: Filters['profile'] }
 
 export type Marks = ReturnType<typeof useMarks>
 
@@ -24,13 +25,13 @@ export type Marks = ReturnType<typeof useMarks>
  * one cannot be stored, taking it out of the list is all it takes to undo it,
  * whatever was marked before or after.
  */
-export function useMarks() {
+export function useMarks(profile: Filters['profile']) {
   const queryClient = useQueryClient()
   const [marks, setMarks] = useState<Marking[]>([])
   const [failure, setFailure] = useState<string | null>(null)
 
   const { mutate } = useMutation({
-    mutationFn: ({ job, status }: Marking) => patchJob(job.id, status),
+    mutationFn: ({ job, status, profile }: Marking) => patchJob(job.id, status, profile),
     // One at a time, in order. Opening and dismissing a posting send two
     // requests; if the first one arrived last, the dismissal would be lost.
     scope: { id: 'marks' },
@@ -41,8 +42,8 @@ export function useMarks() {
       const action = status === 'seen' ? `mark “${job.title}” as seen` : `dismiss “${job.title}”`
       setFailure(`Could not ${action}: ${messageOf(error)}`)
     },
-    onSuccess: (job) => {
-      queryClient.setQueryData(['job', job.id], job)
+    onSuccess: (job, { profile }) => {
+      queryClient.setQueryData(jobKey(job.id, profile), job)
       // If the Seen or the Dismissed tab was opened meanwhile, it loaded without
       // it. The others are left alone: in New, what the user is reading would go.
       return queryClient.invalidateQueries({
@@ -57,7 +58,7 @@ export function useMarks() {
     marks.findLast((marking) => marking.job.id === job.id)?.status ?? job.status
 
   return {
-    mark: (job: Job, status: Mark) => mutate({ job, status }),
+    mark: (job: Job, status: Mark) => mutate({ job, status, profile }),
     statusOf,
     /**
      * Why a mark could not be stored, until the user closes it. Not cleared by

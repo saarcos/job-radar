@@ -32,8 +32,13 @@ export interface paths {
          * Read Jobs
          * @description The open postings a search profile shows, the default one if none is given.
          *
+         *     First those that say they hire where the user is, then those that say nothing of
+         *     it, those that may hire only elsewhere, and those that say they do; the most
+         *     recent first in each.
          *     With `handpicked`, those you sent from LinkedIn, which no profile filters.
-         *     Dismissed postings are hidden; `status=dismissed` lists them.
+         *     Dismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`
+         *     leaves out those whose text says that they hire only outside the profile's
+         *     country.
          */
         get: operations["read_jobs_api_jobs_get"];
         put?: never;
@@ -54,6 +59,8 @@ export interface paths {
         /**
          * Read Job
          * @description One posting, open or closed. Reading it does not mark it as seen.
+         *
+         *     `place` is for the country of this profile, or of the default one.
          */
         get: operations["read_job_api_jobs__job_id__get"];
         put?: never;
@@ -1431,6 +1438,8 @@ export interface components {
             sources: string[];
             /** Sightings */
             sightings: components["schemas"]["SightingOut"][];
+            place: components["schemas"]["PlaceMark"] | null;
+            years: components["schemas"]["YearsAsked"] | null;
             application: components["schemas"]["ApplicationOut"] | null;
             match: components["schemas"]["Match"] | null;
             /** Spent Usd */
@@ -1504,6 +1513,9 @@ export interface components {
             last_seen_at: string;
             /** Sources */
             sources: string[];
+            place: components["schemas"]["PlaceOut"] | null;
+            /** Years */
+            years: number | null;
         };
         /**
          * LargerModel
@@ -1617,6 +1629,42 @@ export interface components {
             tokens_out: number;
             /** Cost Usd */
             cost_usd: string;
+        };
+        /**
+         * PlaceMark
+         * @description What a posting says of hiring where the user is.
+         *
+         *     Attributes:
+         *         verdict: Whether it seems to take them.
+         *         places: The places its line names, in alphabetical order.
+         *         quote: What it is based on: a sentence of the text, or the line.
+         */
+        PlaceMark: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "open" | "check" | "no";
+            /** Places */
+            places: string[];
+            /** Quote */
+            quote: string;
+        };
+        /**
+         * PlaceOut
+         * @description Whether a posting seems to take the user's country.
+         *
+         *     `open` takes it, `no` hires only elsewhere, and `check` names other places
+         *     without saying that it hires only there.
+         */
+        PlaceOut: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "open" | "check" | "no";
+            /** Places */
+            places: string[];
         };
         /**
          * Preview
@@ -2249,6 +2297,21 @@ export interface components {
             /** Technologies */
             technologies: string[];
         };
+        /**
+         * YearsAsked
+         * @description The years of experience a posting asks for.
+         *
+         *     Attributes:
+         *         most: The largest figure; of a range, its lowest counts.
+         *         quotes: Every sentence with a figure, in order. Of a very long one, only
+         *             the words around its largest figure.
+         */
+        YearsAsked: {
+            /** Most */
+            most: number;
+            /** Quotes */
+            quotes: string[];
+        };
     };
     responses: never;
     parameters: never;
@@ -2286,6 +2349,7 @@ export interface operations {
                 profile_id?: number | null;
                 handpicked?: boolean;
                 status?: ("new" | "seen" | "dismissed") | null;
+                hide_says_no?: boolean;
                 page?: number;
                 size?: number;
             };
@@ -2317,7 +2381,9 @@ export interface operations {
     };
     read_job_api_jobs__job_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                profile_id?: number | null;
+            };
             header?: never;
             path: {
                 job_id: number;
@@ -2348,7 +2414,9 @@ export interface operations {
     };
     mark_job_api_jobs__job_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                profile_id?: number | null;
+            };
             header?: never;
             path: {
                 job_id: number;
