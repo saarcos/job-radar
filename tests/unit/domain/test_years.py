@@ -110,6 +110,21 @@ def test_the_largest_counts_and_every_sentence_is_quoted():
     )
 
 
+def test_a_very_long_sentence_is_quoted_around_its_largest_figure():
+    # Some postings are one paragraph with no full stop.
+    text = f"{'We build tools, ' * 40}5+ years of Python, {'and we ship them, ' * 40}"
+
+    found = years_asked(text)
+
+    assert found is not None
+    [quote] = found.quotes
+    assert "5+ years of Python" in quote
+    assert len(quote) <= 300
+    assert quote.startswith("… ") and quote.endswith(" …")
+    # Whole words, as the posting has them.
+    assert quote.strip("… ") in text
+
+
 def test_a_sentence_said_twice_is_quoted_once():
     text = "5+ years of experience\n\n5+ years of experience"
 

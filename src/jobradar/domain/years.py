@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from jobradar.domain.normalize import fold
-from jobradar.domain.sentences import sentences_of
+from jobradar.domain.sentences import lines_with, lower, sentences_of
 
 
 @dataclass(frozen=True)
@@ -19,7 +19,8 @@ class YearsAsked:
 
     Attributes:
         most: The largest figure; of a range, its lowest counts.
-        quotes: Every sentence with a figure, in order.
+        quotes: Every sentence with a figure, in order. Of a very long one, only
+            the words around its largest figure.
     """
 
     most: int
@@ -79,6 +80,10 @@ _COMPANY_AFTER = re.compile(r"\b(?:we help|we specialize|hemos)\b")
 _FOR = re.compile(r"\bfor\s+(?:(?:the|over|almost|more than|past|last|next)\s+)*$")
 # Higher figures are the age of the company, unless they have a plus sign.
 _HIGHEST_ALONE = 15
+_LONGEST_QUOTE = 300
+# Every line with a figure has one: looking for them first is much cheaper than a
+# pattern.
+_HINTS = ("year", "yr", "año", "ano")
 
 
 # Kept in memory by the text, as domain.places does: the list reads them all.
@@ -88,25 +93,51 @@ def years_asked(description_md: str | None) -> YearsAsked | None:
     figures: list[int] = []
     # A dict for its order, and to say each sentence once.
     quotes: dict[str, None] = {}
-    for line in (description_md or "").split("\n"):
-        # Most lines have none of them, and this is much cheaper than a pattern.
-        lowered = line.lower()
-        if not any(word in lowered for word in ("year", "yr", "año", "ano")):
-            continue
+    text = description_md or ""
+    for line in lines_with(text, lower(text), _HINTS):
         for sentence in sentences_of(line):
-            found = _figures(fold(sentence))
+            folded = fold(sentence)
+            found = _figures(folded)
             if found:
-                figures += found
-                quotes[sentence] = None
+                figures += found.values()
+                largest = max(found, key=found.__getitem__)
+                quotes[_quote(sentence, folded, largest)] = None
     return YearsAsked(max(figures), tuple(quotes)) if figures else None
 
 
-def _figures(sentence: str) -> list[int]:
-    return [
-        _value(match["low"])
+def _figures(sentence: str) -> dict[int, int]:
+    """The figures a sentence asks for, by where each one starts."""
+    return {
+        match.start(): _value(match["low"])
         for match in _YEARS.finditer(sentence)
         if _is_asked(sentence, match)
-    ]
+    }
+
+
+def _quote(sentence: str, folded: str, start: int) -> str:
+    """The sentence or, if it is too long to read, the words around a figure.
+
+    Args:
+        start: Where the figure starts in the folded sentence.
+    """
+    if len(sentence) <= _LONGEST_QUOTE:
+        return sentence
+    words = sentence.split()
+    # Counted in words: folding can change how many letters there are.
+    first = last = min(len(folded[:start].split()), len(words) - 1)
+    # A third before the figure, and the rest after; the marks take 4.
+    while first > 0 and len(" ".join(words[first - 1 : last])) <= _LONGEST_QUOTE // 3:
+        first -= 1
+    while (
+        last < len(words)
+        and len(" ".join(words[first : last + 1])) <= _LONGEST_QUOTE - 4
+    ):
+        last += 1
+    return (
+        ("… " if first > 0 else "")
+        + " ".join(words[first:last])
+        + (" …" if last < len(words) else "")
+    )
 
 
 def _is_asked(sentence: str, match: re.Match[str]) -> bool:

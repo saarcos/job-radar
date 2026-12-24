@@ -10,6 +10,7 @@ import {
   job,
   noFacts,
   posting,
+  profile,
   project,
   resume,
   spend,
@@ -46,6 +47,8 @@ function titles(): string[] {
 
 const open = (title: string) => screen.findByRole('heading', { level: 2, name: title })
 const button = (name: string) => screen.findByRole('button', { name })
+/** What is highlighted in the original. */
+const highlighted = () => [...document.querySelectorAll('mark')].map((mark) => mark.textContent)
 const row = (title: RegExp) => screen.findByRole('link', { name: title })
 
 describe('reading a posting', () => {
@@ -152,6 +155,72 @@ describe('reading a posting', () => {
     expect(facts.getByText('Chance of reply')).toBeDefined()
     expect(facts.queryByText('Match')).toBeNull()
     expect(screen.queryByText(/on file|on your file/i)).toBeNull()
+  })
+
+  describe('that says something about where the user is', () => {
+    const quote = 'This role will be remote, and based in India.'
+
+    beforeEach(() => {
+      api.profiles = [
+        profile(1, 'All postings', true),
+        profile(2, 'Backend', false, { country: 'EC' }),
+      ]
+      api.marksPlacesFor = [2]
+      api.jobs = [
+        posting({
+          id: 1,
+          title: 'First',
+          remote_modality: 'fully_remote',
+          region_hint: 'Anywhere in the World',
+          place: { verdict: 'no', places: ['India'], quote },
+        }),
+      ]
+    })
+
+    test('says it in place of what its source does, and highlights why', async () => {
+      api.jobs = api.jobs.map((job) => ({ ...job, description_md: `Hello.\n\n${quote}` }))
+      renderScreen('/jobs/1?profile=2')
+
+      expect(await screen.findByText('Fully remote. Says no: India. English.')).toBeDefined()
+      expect(highlighted()).toEqual([quote])
+    })
+
+    test('says it for the profile chosen, also once it is marked as seen', async () => {
+      const { user } = renderScreen('/jobs/1?profile=2')
+      const said = 'Fully remote. Says no: India. English.'
+      await screen.findByText(said)
+      await waitFor(() => expect(api.marks).toEqual(['1 seen']))
+      expect(screen.getByText(said)).toBeDefined()
+      expect(api.requests).toContain('PATCH /api/jobs/1?profile_id=2')
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), 'All postings')
+      await user.click(await row(/First/))
+
+      expect(
+        await screen.findByText('Fully remote, Anywhere in the World. English.'),
+      ).toBeDefined()
+      expect(highlighted()).toEqual([])
+    })
+  })
+
+  test('says how many years it asks for, and highlights where', async () => {
+    const quotes = ['7+ years as an engineer', '2+ years leading a team']
+    const description_md = `- Python\n- ${quotes.join('\n- ')}`
+    api.jobs = [posting({ id: 1, years: { most: 7, quotes }, description_md })]
+    renderScreen('/jobs/1')
+
+    const facts = within(await screen.findByRole('group', { name: 'Facts' }))
+    expect(facts.getByText('Years asked').nextSibling?.textContent).toBe('7+')
+    // Only in the original: above it, they would push it out of sight.
+    expect(highlighted()).toEqual(quotes)
+    for (const quote of quotes) expect(screen.getAllByText(quote)).toHaveLength(1)
+  })
+
+  test('without a figure says nothing of the years', async () => {
+    renderScreen('/jobs/1')
+
+    const facts = within(await screen.findByRole('group', { name: 'Facts' }))
+    expect(facts.queryByText('Years asked')).toBeNull()
   })
 
   test('does not say twice that it is remote', async () => {

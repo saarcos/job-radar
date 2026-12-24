@@ -2300,7 +2300,8 @@ export interface components {
          *
          *     Attributes:
          *         most: The largest figure; of a range, its lowest counts.
-         *         quotes: Every sentence with a figure, in order.
+         *         quotes: Every sentence with a figure, in order. Of a very long one, only
+         *             the words around its largest figure.
          */
         YearsAsked: {
             /** Most */

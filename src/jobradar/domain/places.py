@@ -16,7 +16,7 @@ from typing import Literal, NamedTuple, Self
 
 from jobradar.domain.normalize import fold
 from jobradar.domain.region import REGIONS, WORLDWIDE, Eligibility, Region
-from jobradar.domain.sentences import sentences_of
+from jobradar.domain.sentences import lines_with, lower, sentences_of
 
 # 'open' takes the user's place, 'no' hires only elsewhere, and 'check' names
 # other places without confirming that it hires only there.
@@ -237,8 +237,10 @@ _PEOPLE = r"\b(?:candidates?|applicants?|applications|people|someone|individuals
 _FROM_ANYWHERE = re.compile(r"\bwork from anywhere\b(?! (?:in|within|across)\b)")
 _WORLD = Place("Worldwide", regions=frozenset({"worldwide"}))
 _MUST_LIVE = re.compile(
-    rf"\b(?:must|needs? to|required to|ha(?:ve|s) to)\b[^.;]{{0,40}}{_LIVE}"
-    rf"[^.;]{{0,20}}{_IN}"
+    rf"\b(?:must|needs? to|required to|ha(?:ve|s) to|looking for {_PEOPLE})\b"
+    rf"[^.;]{{0,40}}{_LIVE}[^.;]{{0,20}}{_IN}"
+    # 'US based applicants only'
+    rf"|\bbased {_PEOPLE} only\b"
 )
 _LIMITS = re.compile(
     "|".join(
@@ -272,8 +274,8 @@ _ANOTHER_MATTER = re.compile(
     r"\b(?:not|unable|cannot|except|excluding|salary|compensation|pay|benefits?"
     r"|sponsorship|equal opportunity)\b"
 )
-# Who else is somewhere. Only 'you must live in' is clear next to one of them: 'by
-# our customer's rules, you must be located in the US'.
+# Who else is somewhere. Only what says where the applicant must be is clear next to
+# one of them: 'by our customer's rules, you must be located in the US'.
 _OTHERS = re.compile(r"\b(?:teams?|customers?|clients?|headquartered|offices?)\b")
 # 'Work from anywhere, 4 weeks a year' is a benefit.
 _FOR_A_WHILE = re.compile(r"\b(?:days?|weeks?|months?)\b")
@@ -329,9 +331,7 @@ def _read(description_md: str) -> _Reading | None:
         return None
     line = match[1].strip()
     body = description_md[match.end() :]
-    # As long as the body, so that a place in one is the same in the other: only
-    # this letter grows in lower case.
-    lowered = body.replace("İ", "I").lower()
+    lowered = lower(body)
     return _Reading(
         line,
         default_places().in_text(line),
@@ -341,29 +341,13 @@ def _read(description_md: str) -> _Reading | None:
 
 
 def _about_hiring(body: str, lowered: str) -> Iterator[_Sentence]:
-    for line in _hinted_lines(body, lowered):
+    for line in lines_with(body, lowered, _HINTS):
+        if not _may_name_a_place(line.lower()):
+            continue
         for text in sentences_of(line):
             sentence = _Sentence.of(text)
             if sentence is not None:
                 yield sentence
-
-
-def _hinted_lines(body: str, lowered: str) -> Iterator[str]:
-    """The lines that may have a sentence about where they hire, in order.
-
-    Goes from one hint to the next instead of line by line: most lines have none.
-    """
-    found: dict[int, int] = {}
-    for hint in _HINTS:
-        at = lowered.find(hint)
-        while at != -1:
-            end = lowered.find("\n", at)
-            end = len(body) if end == -1 else end
-            found[lowered.rfind("\n", 0, at) + 1] = end
-            at = lowered.find(hint, end)
-    for start, end in sorted(found.items()):
-        if _may_name_a_place(lowered[start:end]):
-            yield body[start:end]
 
 
 def _may_name_a_place(lowered: str) -> bool:

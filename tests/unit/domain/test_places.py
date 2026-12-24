@@ -146,6 +146,12 @@ def test_naming_the_users_place_is_not_enough_to_open(sentence):
             " within the United States.",
         ),
         ("Remote Canada", "We are only hiring in the following provinces: Ontario."),
+        ("Seattle, WA, US; Remote, US", "US based applicants only"),
+        (
+            "US Remote",
+            "This is an all-remote team and we are looking for someone located in the"
+            " U.S.",
+        ),
     ],
 )
 def test_a_sentence_that_limits_the_place_says_no(line, sentence):

@@ -50,16 +50,29 @@ the model took some 15 seconds, and it cost about US$0.05 with Claude Opus 5.5.
 
 With your resume saved, it asks what you are looking for: words, levels, your
 country and regions, and languages. That is a search profile, the filter of the
-list. Above the list, **Edit profile** changes all it filters by and
-**Add a profile** makes another one. Mark every region you belong to: they are
+list. Next to its name, **Edit** changes all it filters by, and **+ Add a profile**, the
+last option of that list, makes another one. Mark every region you belong to: they are
 not deduced from your country.
 
 Press **Check sources** to fetch the postings. Your resume is under **Resume**,
 where you can change it whenever you want. **Download PDF** there gives it to you
 on A4, with all of it, in the language you wrote it in.
 
+With a country in the profile, the list also says what each posting that is open to
+the whole world tells of it in its text:
+
+- **Open to you**: it names your country or one of your regions.
+- **Maybe only**: it names other places, such as "Remote - USA", without saying that it hires
+  only there. Read it before you discard it.
+- **Says no**: a sentence limits it to somewhere else. **Hide “Says no”**, under the
+  profile, leaves these out.
+
+Next to it are the years of experience it asks for, the most if it names several. Open
+the posting to find the sentences they come from highlighted in its text. There is no model in it, only rules,
+and they can be wrong.
+
 **Match** compares the technologies that the posting names with those in your
-resume, with no model. It does not read years nor spoken languages, and does not
+resume, with no model. It does not count years nor spoken languages, and does not
 tell what is required from what is a plus.
 
 ## Adapt your resume

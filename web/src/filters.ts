@@ -16,18 +16,20 @@ export function useFilters(): Filters {
     profile: !handpicked && /^\d+$/.test(profile) ? Number(profile) : undefined,
     handpicked,
     status: isStatus(status) ? status : undefined,
+    hideNo: !handpicked && params.get('hide') === 'no' ? true : undefined,
   }
 }
 
 /** The address of the form of a profile, next to the postings it shows. */
-export const formOfProfile = (id: number, { status }: Filters): string =>
-  `/searches/${id}${searchFor({ profile: id, status })}`
+export const formOfProfile = (id: number, { status, hideNo }: Filters): string =>
+  `/searches/${id}${searchFor({ profile: id, status, hideNo })}`
 
 /** The end of an address that keeps these filters. */
-export function searchFor({ profile, handpicked, status }: Filters): string {
+export function searchFor({ profile, handpicked, status, hideNo }: Filters): string {
   const params = new URLSearchParams()
   if (handpicked) params.set('handpicked', '1')
   if (profile !== undefined) params.set('profile', String(profile))
   if (status !== undefined) params.set('status', status)
+  if (hideNo) params.set('hide', 'no')
   return params.size > 0 ? `?${params}` : ''
 }

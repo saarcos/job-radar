@@ -5665,7 +5665,7 @@
           "quotes"
         ],
         "title": "YearsAsked",
-        "description": "The years of experience a posting asks for.\n\nAttributes:\n    most: The largest figure; of a range, its lowest counts.\n    quotes: Every sentence with a figure, in order."
+        "description": "The years of experience a posting asks for.\n\nAttributes:\n    most: The largest figure; of a range, its lowest counts.\n    quotes: Every sentence with a figure, in order. Of a very long one, only\n        the words around its largest figure."
       }
     }
   }

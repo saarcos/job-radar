@@ -41,7 +41,7 @@ export function Jobs() {
   const navigate = useNavigate()
   const sync = useSync()
   const jobs = useJobs(filters)
-  const { mark, statusOf, failure, clearFailure } = useMarks()
+  const { mark, statusOf, failure, clearFailure } = useMarks(filters.profile)
   const [dismissed, setDismissed] = useState<{ job: Job; search: string } | null>(null)
   const [reply, setReply] = useState<Reply | null>(null)
   const open = useMatch('/jobs/:id')?.params.id

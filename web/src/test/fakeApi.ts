@@ -353,6 +353,8 @@ export class FakeApi {
   jobs: JobDetail[] = []
   /** The postings each profile shows; a profile not listed shows all. */
   shownBy: Record<number, number[]> = {}
+  /** The profiles whose country gives the postings their `place`; the rest get none. */
+  marksPlacesFor: number[] = []
   total: number | null = null
   profiles: SearchProfile[] = [profile(1, 'All postings', true)]
   sources: Source[] = [
@@ -438,7 +440,7 @@ export class FakeApi {
 
   private answer(method: string, url: URL, init?: RequestInit): Promise<Answer> | Answer {
     const id = /^\/api\/jobs\/(\d+)$/.exec(url.pathname)?.[1]
-    if (id) return this.one(method, Number(id), init)
+    if (id) return this.one(method, Number(id), url.searchParams, init)
     const resumeOf = /^\/api\/jobs\/(\d+)\/resume$/.exec(url.pathname)?.[1]
     if (resumeOf && method === 'POST') {
       const body = JSON.parse(String(init?.body)) as ResumeIn
@@ -642,9 +644,17 @@ export class FakeApi {
     return { status: before ? 200 : 201, body: stored }
   }
 
+  private profileIn(params: URLSearchParams): number {
+    return Number(params.get('profile_id') ?? this.profiles.find((p) => p.is_default)?.id)
+  }
+
+  private placed(job: JobDetail, params: URLSearchParams): JobDetail {
+    return this.marksPlacesFor.includes(this.profileIn(params)) ? job : { ...job, place: null }
+  }
+
   private list(params: URLSearchParams): Answer {
     if (params.get('handpicked') === 'true') return this.listOf(params, isHandpicked)
-    const id = Number(params.get('profile_id') ?? this.profiles.find((p) => p.is_default)?.id)
+    const id = this.profileIn(params)
     if (!this.profiles.some((p) => p.id === id)) {
       return { status: 404, body: { detail: `search profile ${id} not found` } }
     }
@@ -657,6 +667,8 @@ export class FakeApi {
       .filter(belongs)
       .filter((job) => job.is_open && job.application === null)
       .filter((job) => (status ? job.status === status : job.status !== 'dismissed'))
+      .map((job) => this.placed(job, params))
+      .filter((job) => params.get('hide_says_no') !== 'true' || job.place?.verdict !== 'no')
       .map((job) => ({ ...job, years: job.years?.most ?? null }))
     const page: JobPage = { items, total: this.total ?? items.length, page: 1, size: 2000 }
     return { body: page }
@@ -737,7 +749,12 @@ export class FakeApi {
     return { body: edited }
   }
 
-  private async one(method: string, id: number, init?: RequestInit): Promise<Answer> {
+  private async one(
+    method: string,
+    id: number,
+    params: URLSearchParams,
+    init?: RequestInit,
+  ): Promise<Answer> {
     if (method === 'PATCH') {
       const { status } = JSON.parse(String(init?.body)) as { status: JobStatus }
       this.marks.push(`${id} ${status}`)
@@ -749,6 +766,7 @@ export class FakeApi {
       this.jobs = this.jobs.map((job) => (job.id === id ? { ...job, status } : job))
     }
     const job = this.jobs.find((job) => job.id === id)
-    return job ? { body: job } : { status: 404, body: { detail: `posting ${id} not found` } }
+    if (!job) return { status: 404, body: { detail: `posting ${id} not found` } }
+    return { body: this.placed(job, params) }
   }
 }
