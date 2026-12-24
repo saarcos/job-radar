@@ -22,6 +22,7 @@ from jobradar.domain.entities import SearchProfile, Status
 from jobradar.domain.match import Match, match
 from jobradar.domain.places import PlaceMark, place_mark
 from jobradar.domain.tech_vocabulary import default_vocabulary
+from jobradar.domain.years import YearsAsked, years_asked
 
 
 @dataclass(frozen=True)
@@ -33,11 +34,13 @@ class Job:
         sightings: Its listings, best source first.
         place: What it says of hiring where the user is; None if nothing, or
             if no profile says where that is.
+        years: The years of experience it asks for; None if it gives no figure.
     """
 
     posting: JobPostingRow
     sightings: list[Sighting]
     place: PlaceMark | None
+    years: YearsAsked | None
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,7 @@ def get_job(
         posting,
         sightings.get(posting_id, []),
         place_of(posting, profile),
+        years_asked(posting.description_md),
         application_to(session, posting_id),
         match(
             posting.company,

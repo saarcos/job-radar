@@ -61,6 +61,7 @@ export function posting(fields: Partial<JobDetail> & { id: number }): JobDetail 
     sources: ['getonboard'],
     sightings: [],
     place: null,
+    years: null,
     application: null,
     match: null,
     spent_usd: '0',
@@ -656,6 +657,7 @@ export class FakeApi {
       .filter(belongs)
       .filter((job) => job.is_open && job.application === null)
       .filter((job) => (status ? job.status === status : job.status !== 'dismissed'))
+      .map((job) => ({ ...job, years: job.years?.most ?? null }))
     const page: JobPage = { items, total: this.total ?? items.length, page: 1, size: 2000 }
     return { body: page }
   }

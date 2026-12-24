@@ -1436,6 +1436,7 @@ export interface components {
             /** Sightings */
             sightings: components["schemas"]["SightingOut"][];
             place: components["schemas"]["PlaceMark"] | null;
+            years: components["schemas"]["YearsAsked"] | null;
             application: components["schemas"]["ApplicationOut"] | null;
             match: components["schemas"]["Match"] | null;
             /** Spent Usd */
@@ -1510,6 +1511,8 @@ export interface components {
             /** Sources */
             sources: string[];
             place: components["schemas"]["PlaceOut"] | null;
+            /** Years */
+            years: number | null;
         };
         /**
          * LargerModel
@@ -2290,6 +2293,20 @@ export interface components {
             roles: components["schemas"]["RoleWords"][];
             /** Technologies */
             technologies: string[];
+        };
+        /**
+         * YearsAsked
+         * @description The years of experience a posting asks for.
+         *
+         *     Attributes:
+         *         most: The largest figure; of a range, its lowest counts.
+         *         quotes: Every sentence with a figure, in order.
+         */
+        YearsAsked: {
+            /** Most */
+            most: number;
+            /** Quotes */
+            quotes: string[];
         };
     };
     responses: never;

@@ -3511,6 +3511,16 @@
               }
             ]
           },
+          "years": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearsAsked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "application": {
             "anyOf": [
               {
@@ -3566,6 +3576,7 @@
           "sources",
           "sightings",
           "place",
+          "years",
           "application",
           "match",
           "spent_usd"
@@ -3770,6 +3781,17 @@
                 "type": "null"
               }
             ]
+          },
+          "years": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years"
           }
         },
         "type": "object",
@@ -3790,7 +3812,8 @@
           "first_seen_at",
           "last_seen_at",
           "sources",
-          "place"
+          "place",
+          "years"
         ],
         "title": "JobSummaryOut",
         "description": "A posting in the list: everything but its description, several KB each."
@@ -5621,6 +5644,28 @@
         ],
         "title": "WordSuggestions",
         "description": "What a search offers to look for. A word is in one group only.\n\nAttributes:\n    titles: The headline and each job's position, in the resume's order.\n    roles: Every role, in the order of role_words.toml.\n    technologies: Those of the skills and then of the stacks, each by the\n        name the filter can find it by."
+      },
+      "YearsAsked": {
+        "properties": {
+          "most": {
+            "type": "integer",
+            "title": "Most"
+          },
+          "quotes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Quotes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "most",
+          "quotes"
+        ],
+        "title": "YearsAsked",
+        "description": "The years of experience a posting asks for.\n\nAttributes:\n    most: The largest figure; of a range, its lowest counts.\n    quotes: Every sentence with a figure, in order."
       }
     }
   }

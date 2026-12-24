@@ -297,6 +297,7 @@ def test_an_item_carries_the_listing_fields_without_the_description(client, sess
         "status": "new",
         "sources": ["getonboard"],
         "place": None,
+        "years": None,
     }
 
 
@@ -528,6 +529,28 @@ def test_a_posting_is_not_marked_for_an_unknown_profile(client, session):
     assert (read.status_code, marked.status_code) == (404, 404)
     assert read.json() == {"detail": "search profile 999 not found"}
     assert client.get(f"/api/jobs/{posting}").json()["status"] == "new"
+
+
+# The years it asks for
+
+SENIOR = "- 5+ years of experience with Python\n- 2 years leading a team, at least"
+
+
+def test_the_list_has_the_most_years_and_the_detail_quotes_them(client, session):
+    posting = add_posting(session, "Senior", description_md=SENIOR)
+    add_posting(session, "Unsaid", posted_at=days_ago(6))
+
+    items = client.get("/api/jobs").json()["items"]
+    detail = client.get(f"/api/jobs/{posting}").json()
+
+    assert [(item["title"], item["years"]) for item in items] == [
+        ("Senior", 5),
+        ("Unsaid", None),
+    ]
+    assert detail["years"] == {
+        "most": 5,
+        "quotes": ["5+ years of experience with Python"],
+    }
 
 
 # Marking

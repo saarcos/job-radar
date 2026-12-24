@@ -17,6 +17,7 @@ from jobradar.application.job_detail import Job, place_of
 from jobradar.application.search_profiles import chosen_profile
 from jobradar.domain import prefilter
 from jobradar.domain.entities import SearchProfile, Status
+from jobradar.domain.years import years_asked
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,7 @@ def _page_of(
                 posting,
                 sightings.get(posting.id, []),
                 None if profile is None else place_of(posting, profile),
+                years_asked(posting.description_md),
             )
             for posting in shown
         ],

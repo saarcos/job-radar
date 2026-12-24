@@ -16,6 +16,7 @@ from typing import Literal, NamedTuple, Self
 
 from jobradar.domain.normalize import fold
 from jobradar.domain.region import REGIONS, WORLDWIDE, Eligibility, Region
+from jobradar.domain.sentences import sentences_of
 
 # 'open' takes the user's place, 'no' hires only elsewhere, and 'check' names
 # other places without confirming that it hires only there.
@@ -224,9 +225,6 @@ class _Reading(NamedTuple):
 
 
 _LINE = re.compile(r"\s*\**Headquarters:\**[ \t]*(\S[^\n]*)")
-_MARKS = re.compile(r"[*_]+")
-# Not after a capital: 'the U.S. Government' is one sentence.
-_SENTENCE_END = re.compile(r"(?<=[a-z0-9)][.!?])\s+(?=[A-Z¿¡])")
 
 # Longer than any sentence about hiring: a list, or a legal notice.
 _LONGEST = 400
@@ -344,7 +342,7 @@ def _read(description_md: str) -> _Reading | None:
 
 def _about_hiring(body: str, lowered: str) -> Iterator[_Sentence]:
     for line in _hinted_lines(body, lowered):
-        for text in _SENTENCE_END.split(_MARKS.sub("", line).strip(" -#")):
+        for text in sentences_of(line):
             sentence = _Sentence.of(text)
             if sentence is not None:
                 yield sentence
