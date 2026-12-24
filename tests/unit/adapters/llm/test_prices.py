@@ -1,5 +1,7 @@
 """The exact prices are the library's, and change with it: not tested here."""
 
+from decimal import Decimal
+
 import pytest
 
 from jobradar.adapters.llm.prices import LARGEST, is_largest, priced
@@ -27,6 +29,13 @@ def test_a_model_without_a_price_has_no_cost():
     assert (usage.tokens_in, usage.cost_usd, usage.prices_version) == (1000, None, None)
 
 
+def test_a_local_model_costs_nothing():
+    # Zero, and not None, which is a price nobody knows.
+    usage = priced("ollama", "qwen3.5:9b", 1000, 1000)
+
+    assert (usage.cost_usd, usage.prices_version) == (Decimal(0), None)
+
+
 @pytest.mark.parametrize("provider", ["anthropic", "openai"])
 def test_the_largest_model_of_each_provider_has_a_price(provider):
     # An update of the prices that drops it would hide the figure in silence.
@@ -42,6 +51,8 @@ def test_the_largest_model_of_each_provider_has_a_price(provider):
         ("openai", "gpt-5.5-pro", True),
         ("anthropic", "claude-opus-5-5", False),
         ("anthropic", "some-model", False),
+        # Its provider sells none.
+        ("ollama", "qwen3.5:9b", True),
     ],
 )
 def test_there_is_none_to_upgrade_to_from_the_largest(provider, model, largest):

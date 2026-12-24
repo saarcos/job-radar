@@ -840,7 +840,7 @@ export interface paths {
         };
         /**
          * Read Model
-         * @description Which model it is, and whether its key is set. The key is never sent.
+         * @description Which model it is, and whether it can be asked. The key is never sent.
          */
         get: operations["read_model_api_model_get"];
         put?: never;
@@ -1597,7 +1597,7 @@ export interface components {
             /** Name */
             name: string;
             /** Key */
-            key: string;
+            key: string | null;
             /** Ready */
             ready: boolean;
         };

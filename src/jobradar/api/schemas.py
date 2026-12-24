@@ -521,9 +521,9 @@ class ModelOut(BaseModel):
     """The model that reads and writes resumes."""
 
     name: str
-    # The line of .env its key goes in.
-    key: str
-    # The key is set. It may still be refused.
+    # The line of .env its key goes in; null for a local model, which has none.
+    key: str | None
+    # The key is set, or not needed. It may still be refused.
     ready: bool
 
 

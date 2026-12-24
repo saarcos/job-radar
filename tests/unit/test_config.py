@@ -9,7 +9,12 @@ DATABASE_URL = "postgresql+psycopg://user:secret@127.0.0.1:5433/db"
 @pytest.fixture(autouse=True)
 def without_the_users_settings(monkeypatch):
     # A key or a model exported in the shell would win over the defaults.
-    for name in ("LLM_MODEL", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+    for name in (
+        "LLM_MODEL",
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "OLLAMA_URL",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -41,6 +46,42 @@ def test_the_model_says_its_provider():
 def test_a_model_without_a_known_provider_is_refused(wrong: str):
     with pytest.raises(ValidationError, match="provider:model"):
         settings(llm_model=wrong)
+
+
+def test_a_local_model_keeps_the_colon_of_its_name():
+    loaded = settings(llm_model="ollama:qwen3.5:9b")
+
+    assert (loaded.llm_provider, loaded.llm_model_name) == ("ollama", "qwen3.5:9b")
+
+
+def test_a_local_model_needs_no_key():
+    loaded = settings(llm_model="ollama:qwen3.5:9b")
+
+    assert loaded.llm_ready
+    assert loaded.llm_key_variable is None
+
+
+def test_a_model_of_a_provider_is_ready_with_its_key():
+    assert not settings().llm_ready
+    assert settings(anthropic_api_key="sk-ant-x").llm_ready
+
+
+@pytest.mark.parametrize("name", ["gpt-oss:120b-cloud", "some-model:cloud"])
+def test_a_model_that_ollama_runs_on_its_servers_is_refused(name: str):
+    # The screen says that nothing leaves the computer.
+    with pytest.raises(ValidationError, match="runs on Ollama's servers"):
+        settings(llm_model=f"ollama:{name}")
+
+
+def test_ollama_is_looked_for_on_this_computer():
+    # Not localhost: see DATABASE_URL in .env.example.
+    assert settings().ollama_address == "http://127.0.0.1:11434"
+
+
+def test_ollama_can_be_somewhere_else():
+    loaded = settings(ollama_url="http://host.docker.internal:11434/")
+
+    assert loaded.ollama_address == "http://host.docker.internal:11434"
 
 
 def test_an_empty_key_is_no_key():

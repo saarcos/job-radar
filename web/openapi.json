@@ -2042,7 +2042,7 @@
           "model"
         ],
         "summary": "Read Model",
-        "description": "Which model it is, and whether its key is set. The key is never sent.",
+        "description": "Which model it is, and whether it can be asked. The key is never sent.",
         "operationId": "read_model_api_model_get",
         "responses": {
           "200": {
@@ -3977,7 +3977,14 @@
             "title": "Name"
           },
           "key": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Key"
           },
           "ready": {

@@ -10,9 +10,9 @@ router = APIRouter(tags=["model"])
 
 @router.get("/model")
 def read_model(settings: AppSettings) -> ModelOut:
-    """Which model it is, and whether its key is set. The key is never sent."""
+    """Which model it is, and whether it can be asked. The key is never sent."""
     return ModelOut(
         name=settings.llm_model_name,
         key=settings.llm_key_variable,
-        ready=settings.llm_key is not None,
+        ready=settings.llm_ready,
     )

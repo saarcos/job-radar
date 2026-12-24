@@ -19,6 +19,8 @@ from jobradar.config import Settings, get_settings
             {"anthropic_api_key": "sk-ant-do-not-send"},
             {"name": "gpt-x", "key": "OPENAI_API_KEY", "ready": False},
         ),
+        # It runs on this computer: there is no key to set.
+        ("ollama:qwen3.5:9b", {}, {"name": "qwen3.5:9b", "key": None, "ready": True}),
     ],
 )
 def test_the_model_says_if_it_has_its_key_and_never_the_key(model, keys, answer):

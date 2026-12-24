@@ -31,6 +31,12 @@ services:
     environment:
       # Overrides the host value from .env: inside the compose network, Postgres is db:5432.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Ollama runs on the computer and not in a container, where 127.0.0.1 is
+      # the container itself.
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      # Docker Desktop knows that name by itself; on Linux it has to be told.
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
