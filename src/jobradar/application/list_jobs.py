@@ -13,10 +13,10 @@ from jobradar.adapters.persistence.repositories.search_profiles import (
     to_search_profile,
 )
 from jobradar.adapters.sources import linkedin
-from jobradar.application.job_detail import Job
-from jobradar.application.search_profiles import find_default_profile, find_profile
+from jobradar.application.job_detail import Job, place_of
+from jobradar.application.search_profiles import chosen_profile
 from jobradar.domain import prefilter
-from jobradar.domain.entities import Status
+from jobradar.domain.entities import SearchProfile, Status
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,7 @@ def list_jobs(
     status: Status | None,
     page: int,
     size: int,
+    hide_says_no: bool = False,
 ) -> JobPage:
     """The open postings a search profile shows, most recently published first.
 
@@ -52,14 +53,13 @@ def list_jobs(
             dismissed postings that pass every other rule; None lists what the
             profile shows, which never includes them.
         page: From 1. A page past the end is empty.
+        hide_says_no: Leave out those whose text says that they hire only
+            elsewhere.
 
     Raises:
         NotFoundError: There is no such profile, or no default one.
     """
-    if profile_id is None:
-        row = find_default_profile(session)
-    else:
-        row = find_profile(session, profile_id)
+    row = chosen_profile(session, profile_id)
     profile = to_search_profile(row)
     now = datetime.now(UTC)
     ignore: tuple[prefilter.Rule, ...] = ("status",) if status == "dismissed" else ()
@@ -75,7 +75,13 @@ def list_jobs(
         for candidate in candidates
         if prefilter.matches(candidate.stored, profile, now, ignore=ignore)
     ]
-    return _page_of(session, matched, page, size)
+    if hide_says_no:
+        matched = [
+            posting
+            for posting in matched
+            if (place := place_of(posting, profile)) is None or place.verdict != "no"
+        ]
+    return _page_of(session, matched, page, size, profile)
 
 
 def list_handpicked(
@@ -83,7 +89,7 @@ def list_handpicked(
 ) -> JobPage:
     """The postings the user sent from LinkedIn, the last one sent first.
 
-    No profile filters them: the user chose each one.
+    No profile filters them, nor says where the user is: the user chose each one.
 
     Args:
         status: Only postings with this status; None means any but the dismissed.
@@ -94,11 +100,22 @@ def list_handpicked(
 
 
 def _page_of(
-    session: Session, postings: list[JobPostingRow], page: int, size: int
+    session: Session,
+    postings: list[JobPostingRow],
+    page: int,
+    size: int,
+    profile: SearchProfile | None = None,
 ) -> JobPage:
     shown = postings[(page - 1) * size : page * size]
     sightings = sightings_by_posting(session, [posting.id for posting in shown])
     return JobPage(
-        jobs=[Job(posting, sightings.get(posting.id, [])) for posting in shown],
+        jobs=[
+            Job(
+                posting,
+                sightings.get(posting.id, []),
+                None if profile is None else place_of(posting, profile),
+            )
+            for posting in shown
+        ],
         total=len(postings),
     )

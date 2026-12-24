@@ -33,7 +33,7 @@
           "jobs"
         ],
         "summary": "Read Jobs",
-        "description": "The open postings a search profile shows, the default one if none is given.\n\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nDismissed postings are hidden; `status=dismissed` lists them.",
+        "description": "The open postings a search profile shows, the default one if none is given.\n\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nDismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`\nleaves out those whose text says that they hire only outside the profile's\ncountry.",
         "operationId": "read_jobs_api_jobs_get",
         "parameters": [
           {
@@ -81,6 +81,16 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "name": "hide_says_no",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Hide Says No"
             }
           },
           {
@@ -137,7 +147,7 @@
           "jobs"
         ],
         "summary": "Read Job",
-        "description": "One posting, open or closed. Reading it does not mark it as seen.",
+        "description": "One posting, open or closed. Reading it does not mark it as seen.\n\n`place` is for the country of this profile, or of the default one.",
         "operationId": "read_job_api_jobs__job_id__get",
         "parameters": [
           {
@@ -147,6 +157,22 @@
             "schema": {
               "type": "integer",
               "title": "Job Id"
+            }
+          },
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Id"
             }
           }
         ],
@@ -188,6 +214,22 @@
             "schema": {
               "type": "integer",
               "title": "Job Id"
+            }
+          },
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Id"
             }
           }
         ],
@@ -3459,6 +3501,16 @@
             "type": "array",
             "title": "Sightings"
           },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceMark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "application": {
             "anyOf": [
               {
@@ -3513,6 +3565,7 @@
           "closed_at",
           "sources",
           "sightings",
+          "place",
           "application",
           "match",
           "spent_usd"
@@ -3707,6 +3760,16 @@
             },
             "type": "array",
             "title": "Sources"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -3726,7 +3789,8 @@
           "status",
           "first_seen_at",
           "last_seen_at",
-          "sources"
+          "sources",
+          "place"
         ],
         "title": "JobSummaryOut",
         "description": "A posting in the list: everything but its description, several KB each."
@@ -3950,6 +4014,65 @@
         ],
         "title": "ModelSpend",
         "description": "What one model has cost, over all its recorded calls.\n\nAttributes:\n    model: The model, as the API names it.\n    calls: Its attempts to answer, also those that failed.\n    unpriced_calls: How many of them had no known price.\n    generations: How many of them gave a usable answer.\n    tokens_in: Tokens read.\n    tokens_out: Tokens written, reasoning included.\n    cost_usd: What the calls with a price add up to."
+      },
+      "PlaceMark": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "open",
+              "check",
+              "no"
+            ],
+            "title": "Verdict"
+          },
+          "places": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Places"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict",
+          "places",
+          "quote"
+        ],
+        "title": "PlaceMark",
+        "description": "What a posting says of hiring where the user is.\n\nAttributes:\n    verdict: Whether it seems to take them.\n    places: The places its line names, in alphabetical order.\n    quote: What it is based on: a sentence of the text, or the line."
+      },
+      "PlaceOut": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "open",
+              "check",
+              "no"
+            ],
+            "title": "Verdict"
+          },
+          "places": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Places"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict",
+          "places"
+        ],
+        "title": "PlaceOut",
+        "description": "Whether a posting seems to take the user's country.\n\n`open` takes it, `no` hires only elsewhere, and `check` names other places\nwithout saying that it hires only there."
       },
       "Preview": {
         "properties": {
