@@ -28,7 +28,7 @@ _SECTIONS = ("projects", "functions", "description", "desirable", "benefits")
 # of that company.
 _COMPANY_FIELDS_KEPT = frozenset({"name", "web", "country", "logo"})
 
-# Every location_tenants id seen on 2026-12-11, with its ISO 3166-1 alpha-2
+# Every location_tenants id seen up to 2026-12-24, with its ISO 3166-1 alpha-2
 # code. The names in countries become the same ids: "United States" is
 # united_states.
 _COUNTRY_CODES = {
@@ -48,13 +48,16 @@ _COUNTRY_CODES = {
     "panama": "PA",
     "paraguay": "PY",
     "peru": "PE",
+    "united_kingdom": "GB",
     "united_states": "US",
     "uruguay": "UY",
     "venezuela": "VE",
 }
-# Every location_regions id seen on 2026-12-11.
+# Every location_regions id seen up to 2026-12-24.
 _REGION_IDS: dict[str, Region] = {
     "central_america": "central_america",
+    "europe": "europe",
+    "north_america": "north_america",
     "south_america": "south_america",
 }
 

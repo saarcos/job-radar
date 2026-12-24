@@ -392,6 +392,13 @@ def located(
             [CENTRAL_AMERICA, SOUTH_AMERICA],
             Eligibility(regions=frozenset({"central_america", "south_america"})),
         ),
+        (
+            "remote_local",
+            ["Remote"],
+            [],
+            [place("north_america", "North America"), place("europe", "Europe")],
+            Eligibility(regions=frozenset({"north_america", "europe"})),
+        ),
         ("remote_local", ["Remote"], [], [], None),
         # At the office: where the office is.
         (
@@ -407,6 +414,13 @@ def located(
             [],
             [],
             Eligibility(countries=frozenset({"US", "SV", "CR"})),
+        ),
+        (
+            "no_remote",
+            ["United Kingdom"],
+            [],
+            [],
+            Eligibility(countries=frozenset({"GB"})),
         ),
         ("hybrid", [], [], [], None),
     ],
