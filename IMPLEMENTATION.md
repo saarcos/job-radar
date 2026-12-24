@@ -789,6 +789,7 @@ now = datetime.now(UTC)
 ignore = ("status",) if status == "dismissed" else ()
 candidates = open_postings(session, now, profile.max_age_days, source_slugs, status)
 matched = [p for p in candidates if prefilter.matches(p, profile, now, ignore=ignore)]
+matched = sorted(matched, key=against)  # B34: lo que cada una dice del país del usuario
 return matched[(page - 1) * size : page * size], len(matched)
 ```
 
@@ -1557,12 +1558,14 @@ Lo que se decidió al implementarlo:
 - **Solo se leen las ofertas `worldwide`.** En las demás la fuente ya dice dónde, y el prefiltro lo compara (§6). Sin país en el perfil no hay marcas, y en las mandadas desde LinkedIn tampoco.
 - **Las frases se resaltan en el original y no se citan arriba** (`web/src/highlight.ts`). Citadas, una oferta con 13 empujaba el resto fuera de la pantalla, y arriba se mira para descartar rápido; una frase equivocada solo queda resaltada de más. De las 887 de las 737 ofertas abiertas que pasan algún perfil, todas se encuentran en el texto.
 - **La zona del perfil no creció:** **Edit** va junto al selector y **+ Add a profile** es su última opción, así que la casilla ocupa la fila que tenían esos dos enlaces.
+- **La lista va de más a menos posibilidades:** primero las `Open to you`, después las que no tienen marca, las `Maybe only` y al final las `Says no`; en cada grupo, la más nueva primero. Los años y el Match no cuentan: el Match solo compara tecnologías, y una oferta que nombra una sola y está en los facts daría 100 %. Las mandadas desde LinkedIn siguen por fecha de envío.
+- **Un lugar que Get on Board nombra y la tabla no conoce deja pasar la oferta**, para no perderla. Así salía una de oficina en Londres: faltaban `united_kingdom` y las regiones `europe` y `north_america`.
 - **La marca depende del perfil:** `GET` y `PATCH /api/jobs/{id}` aceptan `profile_id`.
 - **De los años se muestra la mayor cifra pedida; de un rango, el mínimo.** "0 a 2 años" no muestra nada, y más de 15 solo cuenta con "+": sin él era casi siempre la edad de la empresa.
 - **Una frase de más de 300 caracteres se recorta alrededor de su cifra más alta:** algunas ofertas son un solo párrafo sin puntos.
 - **Rápido por construcción:** primero se buscan palabras sueltas, y los patrones corren solo en las líneas que las tienen. Cada lectura queda en memoria por el texto de la oferta.
 
-Probado el 24-dic sobre una copia de la base, con un perfil de Ecuador y 211 ofertas: las mismas, en el mismo orden, con la casilla apagada. De las 178 `worldwide`, 25 `Says no`, 140 `Maybe only`, 4 `Open to you` y 9 sin marca.
+Probado el 24-dic sobre una copia de la base, con un perfil de Ecuador y 211 ofertas: las mismas, con la casilla apagada. De las 178 `worldwide`, 25 `Says no`, 140 `Maybe only`, 4 `Open to you` y 9 sin marca.
 - **Revisión a mano.** Las 15 `Says no` de la primera versión y las 4 `Open to you` estaban bien. En 40 `Maybe only` al azar, ninguna decía que admitía Ecuador, y 2 decían "US based applicants only": se agregó esa regla, que sumó otras 10 `Says no`. De 40 ofertas con años, 40 estaban bien.
 - **Errores conocidos.** Quedan en `Maybe only` una que busca a "someone located in the U.S." (la 695, porque la frase sigue con la visa) y las de Airbnb, "you must live in a state where Airbnb has a registered entity". "Remote - Georgia" sale como el país.
 - **La lista tarda lo mismo**, unos 0,28 s antes y después (mediana de 48 cargas). La primera carga después de reiniciar pasa de 0,25 a 0,53 s, porque ahí se leen todas las descripciones.

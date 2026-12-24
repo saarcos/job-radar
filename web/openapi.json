@@ -33,7 +33,7 @@
           "jobs"
         ],
         "summary": "Read Jobs",
-        "description": "The open postings a search profile shows, the default one if none is given.\n\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nDismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`\nleaves out those whose text says that they hire only outside the profile's\ncountry.",
+        "description": "The open postings a search profile shows, the default one if none is given.\n\nFirst those that say they hire where the user is, then those that say nothing of\nit, those that may hire only elsewhere, and those that say they do; the most\nrecent first in each.\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nDismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`\nleaves out those whose text says that they hire only outside the profile's\ncountry.",
         "operationId": "read_jobs_api_jobs_get",
         "parameters": [
           {

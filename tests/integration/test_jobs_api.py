@@ -470,14 +470,38 @@ def test_those_that_say_no_are_hidden_only_if_asked(client, one_per_mark):
 
     assert titles(client, profile_id=one_per_mark) == [
         "Open",
+        "Unmarked",
         "Check",
         "No",
-        "Unmarked",
     ]
-    assert [item["title"] for item in first["items"]] == ["Open", "Check"]
-    assert [item["title"] for item in second["items"]] == ["Unmarked"]
+    assert [item["title"] for item in first["items"]] == ["Open", "Unmarked"]
+    assert [item["title"] for item in second["items"]] == ["Check"]
     # Counted after hiding, or the last page would be empty.
     assert (first["total"], second["total"]) == (3, 3)
+
+
+def test_the_likeliest_to_take_the_user_go_first(client, session, one_per_mark):
+    add_worldwide(session, "New no", "Remote - India", IN_INDIA, posted_at=days_ago(0))
+    add_worldwide(session, "New check", "Remote - USA", posted_at=days_ago(0))
+    add_posting(session, "New unmarked", posted_at=days_ago(0))
+
+    # An open one goes before a newer one without a mark. In each group, the most
+    # recent goes first.
+    assert titles(client, profile_id=one_per_mark) == [
+        "Open",
+        "New unmarked",
+        "Unmarked",
+        "New check",
+        "Check",
+        "New no",
+        "No",
+    ]
+
+
+def test_the_most_recent_go_first_if_no_profile_says_where_the_user_is(
+    client, one_per_mark
+):
+    assert titles(client) == ["Open", "Check", "No", "Unmarked"]
 
 
 def test_nothing_hides_what_was_sent_by_hand(client):

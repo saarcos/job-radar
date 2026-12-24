@@ -33,6 +33,9 @@ def read_jobs(
 ) -> JobPageOut:
     """The open postings a search profile shows, the default one if none is given.
 
+    First those that say they hire where the user is, then those that say nothing of
+    it, those that may hire only elsewhere, and those that say they do; the most
+    recent first in each.
     With `handpicked`, those you sent from LinkedIn, which no profile filters.
     Dismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`
     leaves out those whose text says that they hire only outside the profile's

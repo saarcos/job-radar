@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from operator import itemgetter
 
 from sqlalchemy.orm import Session
 
@@ -42,7 +43,10 @@ def list_jobs(
     size: int,
     hide_says_no: bool = False,
 ) -> JobPage:
-    """The open postings a search profile shows, most recently published first.
+    """The open postings a search profile shows, the likeliest to take the user first.
+
+    That is by what each says of hiring where the user is; among equals, the most
+    recently published goes first.
 
     SQL makes a coarse cut, the rules run in Python over what is left, and
     only then the page is taken: the total is known only after filtering
@@ -76,13 +80,29 @@ def list_jobs(
         for candidate in candidates
         if prefilter.matches(candidate.stored, profile, now, ignore=ignore)
     ]
-    if hide_says_no:
-        matched = [
-            posting
-            for posting in matched
-            if (place := place_of(posting, profile)) is None or place.verdict != "no"
-        ]
+    # Sorting keeps the order of those that tie: by date, as SQL gives them.
+    ranked = sorted(
+        ((_against(posting, profile), posting) for posting in matched),
+        key=itemgetter(0),
+    )
+    matched = [
+        posting
+        for against, posting in ranked
+        if not (hide_says_no and against == _SAYS_NO)
+    ]
     return _page_of(session, matched, page, size, profile)
+
+
+_SAYS_NO = 3
+
+
+def _against(posting: JobPostingRow, profile: SearchProfile) -> int:
+    """How much the posting says against hiring where the user is."""
+    place = place_of(posting, profile)
+    # Without a mark, nothing tells against it, nor for it.
+    if place is None:
+        return 1
+    return {"open": 0, "check": 2, "no": _SAYS_NO}[place.verdict]
 
 
 def list_handpicked(

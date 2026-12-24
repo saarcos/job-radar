@@ -67,6 +67,9 @@ the whole world tells of it in its text:
 - **Says no**: a sentence limits it to somewhere else. **Hide “Says no”**, under the
   profile, leaves these out.
 
+The list starts with the **Open to you**, then come those with no mark, the
+**Maybe only** and last the **Says no**; in each group, the most recent first.
+
 Next to it are the years of experience it asks for, the most if it names several. Open
 the posting to find the sentences they come from highlighted in its text. There is no model in it, only rules,
 and they can be wrong.
