@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, not_, select
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import LLMCallRow
@@ -21,6 +21,7 @@ class ModelSpend:
         tokens_in: Tokens read.
         tokens_out: Tokens written, reasoning included.
         cost_usd: What the calls with a price add up to.
+        local: Whether it runs on the user's computer, where nothing is paid.
     """
 
     model: str
@@ -30,6 +31,15 @@ class ModelSpend:
     tokens_in: int
     tokens_out: int
     cost_usd: Decimal
+    local: bool
+
+
+# As priced() leaves them: a call that was billed says with which prices, also
+# if it came to nothing.
+_LOCAL = and_(
+    func.coalesce(LLMCallRow.cost_usd == 0, False),
+    LLMCallRow.prices_version.is_(None),
+)
 
 
 def spend_by_model(session: Session) -> list[ModelSpend]:
@@ -44,6 +54,7 @@ def spend_by_model(session: Session) -> list[ModelSpend]:
             func.sum(row.tokens_in),
             func.sum(row.tokens_out),
             func.sum(func.coalesce(row.cost_usd, 0)),
+            func.bool_and(_LOCAL),
         )
         .group_by(row.model)
         .order_by(row.model)
@@ -52,8 +63,8 @@ def spend_by_model(session: Session) -> list[ModelSpend]:
 
 
 def tokens_by_call(session: Session) -> Sequence[tuple[int, int]]:
-    """What each recorded call read and wrote, whichever its model."""
-    query = select(LLMCallRow.tokens_in, LLMCallRow.tokens_out)
+    """What each billed call read and wrote, whichever its model."""
+    query = select(LLMCallRow.tokens_in, LLMCallRow.tokens_out).where(not_(_LOCAL))
     return [(read, written) for read, written in session.execute(query)]
 
 

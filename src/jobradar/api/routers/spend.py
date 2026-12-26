@@ -11,4 +11,5 @@ router = APIRouter(tags=["spend"])
 @router.get("/spend")
 def read_spend(session: DbSession, settings: AppSettings) -> Spend:
     """An estimate, at public prices. Amounts are text, to lose no decimals."""
-    return get_spend(session, settings.llm_provider, settings.llm_model_name)
+    model = settings.resume_model
+    return get_spend(session, model.provider, model.name)

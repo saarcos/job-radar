@@ -839,10 +839,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read Model
-         * @description Which model it is, and whether it can be asked. The key is never sent.
+         * Read Models
+         * @description The model of each task, and whether it can be asked. Keys are never sent.
          */
-        get: operations["read_model_api_model_get"];
+        get: operations["read_models_api_model_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1523,7 +1523,7 @@ export interface components {
          *
          *     Attributes:
          *         model: The model, as the API names it.
-         *         cost_usd: The recorded calls, failed ones included, at its price of
+         *         cost_usd: The billed calls, failed ones included, at its price of
          *             today. It is a guess: it would not write the same. None with no
          *             calls, or if it is no more than what was spent.
          */
@@ -1591,7 +1591,7 @@ export interface components {
         };
         /**
          * ModelOut
-         * @description The model that reads and writes resumes.
+         * @description A model that the app is set up to ask.
          */
         ModelOut: {
             /** Name */
@@ -1600,6 +1600,8 @@ export interface components {
             key: string | null;
             /** Ready */
             ready: boolean;
+            /** Local */
+            local: boolean;
         };
         /**
          * ModelSpend
@@ -1613,6 +1615,7 @@ export interface components {
          *         tokens_in: Tokens read.
          *         tokens_out: Tokens written, reasoning included.
          *         cost_usd: What the calls with a price add up to.
+         *         local: Whether it runs on the user's computer, where nothing is paid.
          */
         ModelSpend: {
             /** Model */
@@ -1629,6 +1632,16 @@ export interface components {
             tokens_out: number;
             /** Cost Usd */
             cost_usd: string;
+            /** Local */
+            local: boolean;
+        };
+        /**
+         * ModelsOut
+         * @description The model of each task.
+         */
+        ModelsOut: {
+            resume: components["schemas"]["ModelOut"];
+            import: components["schemas"]["ModelOut"];
         };
         /**
          * PlaceMark
@@ -2137,9 +2150,10 @@ export interface components {
         };
         /**
          * Spend
-         * @description What every recorded call adds up to, at the price of its day.
+         * @description What every billed call adds up to, at the price of its day.
          *
-         *     An estimate: the bill is the provider's.
+         *     An estimate: the bill is the provider's. A local model is only in by_model:
+         *     its calls are free, and would lower the average of the ones that are paid.
          *
          *     Attributes:
          *         cost_usd: What the calls with a known price add up to.
@@ -2148,9 +2162,9 @@ export interface components {
          *         generations: How many of them gave a usable answer.
          *         average_cost_usd: The whole cost over the generations, so a failed call
          *             raises it. None with no generation, or if a price is missing.
-         *         by_model: The same, for each model.
+         *         by_model: The same, for each model, the local ones too.
          *         larger_model: The one to upgrade to; None if there is none larger than
-         *             the one that is set up.
+         *             the one that is set up, or if that one is local.
          */
         Spend: {
             /** Cost Usd */
@@ -3875,7 +3889,7 @@ export interface operations {
             };
         };
     };
-    read_model_api_model_get: {
+    read_models_api_model_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3890,7 +3904,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ModelOut"];
+                    "application/json": components["schemas"]["ModelsOut"];
                 };
             };
         };

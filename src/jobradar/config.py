@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import cast, get_args
 
@@ -5,6 +6,36 @@ from pydantic import HttpUrl, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from jobradar.ports.llm import LLMProvider
+
+
+@dataclass(frozen=True)
+class ModelChoice:
+    """The model that a task asks.
+
+    Attributes:
+        provider: Who runs it.
+        name: Its id, without the provider.
+        key: The provider's key; None if it is not set, or if it has none.
+    """
+
+    provider: LLMProvider
+    name: str
+    key: SecretStr | None
+
+    @property
+    def local(self) -> bool:
+        """Whether it runs on the user's own computer, for free."""
+        return self.provider == "ollama"
+
+    @property
+    def key_variable(self) -> str | None:
+        """The line of .env its key goes in; None if it needs none."""
+        return None if self.local else f"{self.provider.upper()}_API_KEY"
+
+    @property
+    def ready(self) -> bool:
+        """Whether .env has all it takes to ask it."""
+        return self.local or self.key is not None
 
 
 class Settings(BaseSettings):
@@ -17,6 +48,9 @@ class Settings(BaseSettings):
 
     # "provider:model", so one line changes both and they cannot disagree.
     llm_model: str = "anthropic:claude-opus-5-5"
+    # In place of llm_model, for one task. The properties below have the result.
+    llm_model_resume: str | None = None
+    llm_model_import: str | None = None
     # Optional: without them everything but what calls a model works. SecretStr
     # keeps them out of logs and tracebacks.
     anthropic_api_key: SecretStr | None = None
@@ -25,9 +59,11 @@ class Settings(BaseSettings):
     # docker-compose.yml points the api container at the computer it runs on.
     ollama_url: HttpUrl = HttpUrl("http://127.0.0.1:11434")
 
-    @field_validator("llm_model")
+    @field_validator("llm_model", "llm_model_resume", "llm_model_import")
     @classmethod
-    def _names_a_known_provider(cls, value: str) -> str:
+    def _names_a_known_provider(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         provider, _, model = value.partition(":")
         providers = get_args(LLMProvider)
         if provider not in providers or not model:
@@ -41,40 +77,32 @@ class Settings(BaseSettings):
         return value
 
     # As .env.example leaves them until the user fills them in.
-    @field_validator("anthropic_api_key", "openai_api_key", mode="before")
+    @field_validator(
+        "anthropic_api_key",
+        "openai_api_key",
+        "llm_model_resume",
+        "llm_model_import",
+        mode="before",
+    )
     @classmethod
     def _empty_is_missing(cls, value: object) -> object:
         return None if value == "" else value
 
     @property
-    def llm_provider(self) -> LLMProvider:
-        # The validator refuses any other.
-        return cast(LLMProvider, self.llm_model.partition(":")[0])
+    def resume_model(self) -> ModelChoice:
+        """The model that adapts the resume to a posting."""
+        return self._chosen(self.llm_model_resume)
 
     @property
-    def llm_model_name(self) -> str:
-        return self.llm_model.partition(":")[2]
+    def import_model(self) -> ModelChoice:
+        """The model that reads a resume, or what the user types about themselves."""
+        return self._chosen(self.llm_model_import)
 
-    @property
-    def llm_key(self) -> SecretStr | None:
-        """The key of llm_model's provider; None if it is not set or has none."""
-        return {
-            "anthropic": self.anthropic_api_key,
-            "openai": self.openai_api_key,
-            "ollama": None,
-        }[self.llm_provider]
-
-    @property
-    def llm_key_variable(self) -> str | None:
-        """The line of .env that key goes in; None if the provider has no keys."""
-        if self.llm_provider == "ollama":
-            return None
-        return f"{self.llm_provider.upper()}_API_KEY"
-
-    @property
-    def llm_ready(self) -> bool:
-        """Whether nothing is missing in .env to call llm_model."""
-        return self.llm_key_variable is None or self.llm_key is not None
+    def _chosen(self, own: str | None) -> ModelChoice:
+        provider, _, name = (own or self.llm_model).partition(":")
+        keys = {"anthropic": self.anthropic_api_key, "openai": self.openai_api_key}
+        # The validator refuses any other provider.
+        return ModelChoice(cast(LLMProvider, provider), name, keys.get(provider))
 
     @property
     def ollama_address(self) -> str:

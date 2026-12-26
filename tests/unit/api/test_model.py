@@ -4,31 +4,48 @@ from fastapi.testclient import TestClient
 from jobradar.api.main import app
 from jobradar.config import Settings, get_settings
 
+OPUS = {
+    "name": "claude-opus-5-5",
+    "key": "ANTHROPIC_API_KEY",
+    "ready": True,
+    "local": False,
+}
+# It runs on this computer: there is no key to set.
+QWEN = {"name": "qwen3.5:9b", "key": None, "ready": True, "local": True}
+
 
 @pytest.mark.parametrize(
-    ("model", "keys", "answer"),
+    ("models", "answer"),
     [
+        ({}, {"resume": OPUS, "import": OPUS}),
         (
-            "anthropic:claude-opus-5-5",
-            {"anthropic_api_key": "sk-ant-do-not-send"},
-            {"name": "claude-opus-5-5", "key": "ANTHROPIC_API_KEY", "ready": True},
+            {"llm_model_import": "ollama:qwen3.5:9b"},
+            {"resume": OPUS, "import": QWEN},
         ),
         # The key of the other provider is of no use.
         (
-            "openai:gpt-x",
-            {"anthropic_api_key": "sk-ant-do-not-send"},
-            {"name": "gpt-x", "key": "OPENAI_API_KEY", "ready": False},
+            {"llm_model_resume": "openai:gpt-x"},
+            {
+                "resume": {
+                    "name": "gpt-x",
+                    "key": "OPENAI_API_KEY",
+                    "ready": False,
+                    "local": False,
+                },
+                "import": OPUS,
+            },
         ),
-        # It runs on this computer: there is no key to set.
-        ("ollama:qwen3.5:9b", {}, {"name": "qwen3.5:9b", "key": None, "ready": True}),
     ],
 )
-def test_the_model_says_if_it_has_its_key_and_never_the_key(model, keys, answer):
+def test_each_task_says_if_its_model_has_its_key_and_never_the_key(models, answer):
     settings = Settings(
         _env_file=None,
         database_url="postgresql://x:x@localhost/x",
-        llm_model=model,
-        **{"anthropic_api_key": None, "openai_api_key": None} | keys,
+        anthropic_api_key="sk-ant-do-not-send",
+        openai_api_key=None,
+        **{"llm_model": "anthropic:claude-opus-5-5"}
+        | {"llm_model_resume": None, "llm_model_import": None}
+        | models,
     )
     app.dependency_overrides[get_settings] = lambda: settings
     try:

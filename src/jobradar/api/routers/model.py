@@ -1,18 +1,17 @@
-"""The language model the app is set up to ask."""
+"""The language models the app is set up to ask."""
 
 from fastapi import APIRouter
 
 from jobradar.api.dependencies import AppSettings
-from jobradar.api.schemas import ModelOut
+from jobradar.api.schemas import ModelOut, ModelsOut
 
 router = APIRouter(tags=["model"])
 
 
 @router.get("/model")
-def read_model(settings: AppSettings) -> ModelOut:
-    """Which model it is, and whether it can be asked. The key is never sent."""
-    return ModelOut(
-        name=settings.llm_model_name,
-        key=settings.llm_key_variable,
-        ready=settings.llm_ready,
+def read_models(settings: AppSettings) -> ModelsOut:
+    """The model of each task, and whether it can be asked. Keys are never sent."""
+    return ModelsOut(
+        resume=ModelOut.of(settings.resume_model),
+        import_=ModelOut.of(settings.import_model),
     )

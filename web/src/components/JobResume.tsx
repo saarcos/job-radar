@@ -18,7 +18,7 @@ export function JobResume({ job }: { job: JobDetail }) {
   const [language, setLanguage] = useState<Language | ''>(job.language ?? '')
   const versions = useVersions(job.id)
   const facts = useFacts()
-  const model = useModel()
+  const model = useModel('resume')
   const spend = useSpend()
   const resume = useResume(job.id)
   const navigate = useNavigate()

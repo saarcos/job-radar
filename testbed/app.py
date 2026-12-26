@@ -17,7 +17,7 @@ from fastapi import FastAPI, Query
 from pydantic import BaseModel
 
 from jobradar.adapters.persistence.db import get_sessionmaker
-from jobradar.api.dependencies import job_sources, llm_client
+from jobradar.api.dependencies import import_model, job_sources, resume_model
 from jobradar.api.main import app as jobradar
 from jobradar.config import get_settings
 from jobradar.domain.entities import JobData
@@ -110,7 +110,8 @@ class SlowSource(FakeSource):
         )
 
 
-jobradar.dependency_overrides[llm_client] = SlowModel
+jobradar.dependency_overrides[resume_model] = SlowModel
+jobradar.dependency_overrides[import_model] = SlowModel
 jobradar.dependency_overrides[job_sources] = lambda: (SlowSource(),)
 
 

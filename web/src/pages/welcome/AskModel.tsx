@@ -30,7 +30,7 @@ export function AskModel({
   onBack,
   children,
 }: Props) {
-  const model = useModel()
+  const model = useModel('import')
 
   function submit(event: React.FormEvent) {
     event.preventDefault()

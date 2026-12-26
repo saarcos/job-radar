@@ -15,7 +15,7 @@ import type {
   JobDetail,
   JobPage,
   JobStatus,
-  Model,
+  Models,
   Profile,
   ProfileIn,
   Project,
@@ -376,7 +376,10 @@ export class FakeApi {
   beforeMarking: (id: number, status: JobStatus) => Promise<void> | void = () => {}
   /** By default, the least that can be adapted to a posting. */
   facts: Facts = { ...noFacts(), profile: aboutUser(), experiences: [job(1)] }
-  model: Model = { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true }
+  models: Models = {
+    resume: { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true, local: false },
+    import: { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true, local: false },
+  }
   /** What a model answers when it reads a PDF or what the user typed. */
   draft: () => Promise<Answer> | Answer = () => ({
     body: { facts: importedFacts(), doubts: [] } satisfies FactsDraft,
@@ -508,7 +511,7 @@ export class FakeApi {
       case 'GET /api/facts':
         return { body: this.facts }
       case 'GET /api/model':
-        return { body: this.model }
+        return { body: this.models }
       case 'POST /api/facts/import': {
         // A form with a file, and not JSON.
         const form = init?.body as FormData

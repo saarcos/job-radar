@@ -201,7 +201,13 @@ describe('the office', () => {
 
 describe('without the key of the model', () => {
   beforeEach(() => {
-    api.model = { name: 'gpt-example', key: 'OPENAI_API_KEY', ready: false }
+    // The other task has its key: only the one of this screen counts.
+    api.models.import = {
+      name: 'gpt-example',
+      key: 'OPENAI_API_KEY',
+      ready: false,
+      local: false,
+    }
   })
 
   test('it says how to set it, and what can be done without it', async () => {

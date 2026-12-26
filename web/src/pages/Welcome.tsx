@@ -62,7 +62,7 @@ type Looking = 'model' | 'hand' | null
 
 /** How the resume is started: from a PDF, from what they write, or by hand. */
 function Start({ onReview }: { onReview: (start: FactsDraft | null) => void }) {
-  const { data: model } = useModel()
+  const { data: model } = useModel('import')
   const asking = useDraftFacts()
   const [step, setStep] = useState<'choose' | 'pdf' | 'text'>('choose')
   const [looking, setLooking] = useState<Looking>(null)
@@ -169,7 +169,7 @@ type WaysProps = {
 }
 
 function Ways({ noKey, onLook, onChoose, onByHand }: WaysProps) {
-  const { data: model } = useModel()
+  const { data: model } = useModel('import')
   return (
     <section className={SHEET}>
       <StepTitle>Start with your resume</StepTitle>

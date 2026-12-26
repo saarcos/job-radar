@@ -794,7 +794,7 @@ describe('the resume for a posting', () => {
   })
 
   test('without the key of the model says how to set it, but opens one that is there', async () => {
-    api.model = { ...api.model, ready: false }
+    api.models.resume.ready = false
     api.versions = [version({ id: 7, language: 'es' })]
     const { user } = renderScreen('/jobs/1')
 

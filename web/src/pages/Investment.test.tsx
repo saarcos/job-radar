@@ -33,6 +33,7 @@ const model = (fields: Partial<ModelSpend>): ModelSpend => ({
   tokens_in: 1000,
   tokens_out: 200,
   cost_usd: '0.07',
+  local: false,
   ...fields,
 })
 

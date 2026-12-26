@@ -2041,16 +2041,16 @@
         "tags": [
           "model"
         ],
-        "summary": "Read Model",
-        "description": "Which model it is, and whether it can be asked. The key is never sent.",
-        "operationId": "read_model_api_model_get",
+        "summary": "Read Models",
+        "description": "The model of each task, and whether it can be asked. Keys are never sent.",
+        "operationId": "read_models_api_model_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ModelOut"
+                  "$ref": "#/components/schemas/ModelsOut"
                 }
               }
             }
@@ -3842,7 +3842,7 @@
           "cost_usd"
         ],
         "title": "LargerModel",
-        "description": "The largest model of the provider that is set up, and what it would cost.\n\nAttributes:\n    model: The model, as the API names it.\n    cost_usd: The recorded calls, failed ones included, at its price of\n        today. It is a guess: it would not write the same. None with no\n        calls, or if it is no more than what was spent."
+        "description": "The largest model of the provider that is set up, and what it would cost.\n\nAttributes:\n    model: The model, as the API names it.\n    cost_usd: The billed calls, failed ones included, at its price of\n        today. It is a guess: it would not write the same. None with no\n        calls, or if it is no more than what was spent."
       },
       "Link": {
         "properties": {
@@ -3990,16 +3990,21 @@
           "ready": {
             "type": "boolean",
             "title": "Ready"
+          },
+          "local": {
+            "type": "boolean",
+            "title": "Local"
           }
         },
         "type": "object",
         "required": [
           "name",
           "key",
-          "ready"
+          "ready",
+          "local"
         ],
         "title": "ModelOut",
-        "description": "The model that reads and writes resumes."
+        "description": "A model that the app is set up to ask."
       },
       "ModelSpend": {
         "properties": {
@@ -4030,6 +4035,10 @@
           "cost_usd": {
             "type": "string",
             "title": "Cost Usd"
+          },
+          "local": {
+            "type": "boolean",
+            "title": "Local"
           }
         },
         "type": "object",
@@ -4040,10 +4049,28 @@
           "generations",
           "tokens_in",
           "tokens_out",
-          "cost_usd"
+          "cost_usd",
+          "local"
         ],
         "title": "ModelSpend",
-        "description": "What one model has cost, over all its recorded calls.\n\nAttributes:\n    model: The model, as the API names it.\n    calls: Its attempts to answer, also those that failed.\n    unpriced_calls: How many of them had no known price.\n    generations: How many of them gave a usable answer.\n    tokens_in: Tokens read.\n    tokens_out: Tokens written, reasoning included.\n    cost_usd: What the calls with a price add up to."
+        "description": "What one model has cost, over all its recorded calls.\n\nAttributes:\n    model: The model, as the API names it.\n    calls: Its attempts to answer, also those that failed.\n    unpriced_calls: How many of them had no known price.\n    generations: How many of them gave a usable answer.\n    tokens_in: Tokens read.\n    tokens_out: Tokens written, reasoning included.\n    cost_usd: What the calls with a price add up to.\n    local: Whether it runs on the user's computer, where nothing is paid."
+      },
+      "ModelsOut": {
+        "properties": {
+          "resume": {
+            "$ref": "#/components/schemas/ModelOut"
+          },
+          "import": {
+            "$ref": "#/components/schemas/ModelOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resume",
+          "import"
+        ],
+        "title": "ModelsOut",
+        "description": "The model of each task."
       },
       "PlaceMark": {
         "properties": {
@@ -5377,7 +5404,7 @@
           "larger_model"
         ],
         "title": "Spend",
-        "description": "What every recorded call adds up to, at the price of its day.\n\nAn estimate: the bill is the provider's.\n\nAttributes:\n    cost_usd: What the calls with a known price add up to.\n    calls: The attempts of a model to answer, also those that failed.\n    unpriced_calls: How many of them cost_usd leaves out.\n    generations: How many of them gave a usable answer.\n    average_cost_usd: The whole cost over the generations, so a failed call\n        raises it. None with no generation, or if a price is missing.\n    by_model: The same, for each model.\n    larger_model: The one to upgrade to; None if there is none larger than\n        the one that is set up."
+        "description": "What every billed call adds up to, at the price of its day.\n\nAn estimate: the bill is the provider's. A local model is only in by_model:\nits calls are free, and would lower the average of the ones that are paid.\n\nAttributes:\n    cost_usd: What the calls with a known price add up to.\n    calls: The attempts of a model to answer, also those that failed.\n    unpriced_calls: How many of them cost_usd leaves out.\n    generations: How many of them gave a usable answer.\n    average_cost_usd: The whole cost over the generations, so a failed call\n        raises it. None with no generation, or if a price is missing.\n    by_model: The same, for each model, the local ones too.\n    larger_model: The one to upgrade to; None if there is none larger than\n        the one that is set up, or if that one is local."
       },
       "StatusChangeOut": {
         "properties": {
