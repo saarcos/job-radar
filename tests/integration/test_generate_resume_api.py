@@ -1,7 +1,9 @@
 """Adapting the resume to a posting and reading what was adapted, against a real
 Postgres and a fake model."""
 
+import copy
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from typing import Any
@@ -20,6 +22,7 @@ from jobradar.application.resume_prompt import PROMPT_VERSION
 from jobradar.domain.adaptation import AdaptedEntry, AdaptedResume
 from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 from tests.fakes import BlockedLLMClient, FakeLLMClient
+from tests.integration.database import meet
 
 PROFILE = {
     "full_name": "Ada Example",
@@ -603,6 +606,225 @@ def test_a_version_is_edited_by_hand(client: TestClient, session: Session):
     assert client.get(f"/api/resume-versions/{generated['id']}").json() == body
     assert "Designed the public API." in pdf_text(client, generated["id"])
     assert len(versions(client, generated["job_posting_id"])) == 1
+
+
+QA_JOB = {**JOB, "role": "Analista QA", "company": "Globex", "bullets": ["Probé."]}
+
+
+def content_of(client: TestClient, version: int) -> dict[str, Any]:
+    return client.get(f"/api/resume-versions/{version}").json()["content"]
+
+
+def job_ids(content: dict[str, Any]) -> list[int]:
+    return [entry["id"] for entry in content["experiences"]]
+
+
+def test_a_new_resume_has_every_job_in_the_order_of_the_facts(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    written = answer(client)
+    qa = client.post("/api/experiences", json=QA_JOB).json()["id"]
+    (acme,) = written.experiences
+    ids = [job["id"] for job in client.get("/api/facts").json()["experiences"]]
+    entries = {acme.id: acme, qa: AdaptedEntry(id=qa, bullets=[])}
+    posting = add_posting(session)
+
+    use(FakeLLMClient(written))
+    forgotten = generate(client, posting).json()["id"]
+    backwards = [entries[job] for job in reversed(ids)]
+    use(FakeLLMClient(written.model_copy(update={"experiences": backwards})))
+    reordered = generate(client, posting, regenerate=True).json()["id"]
+
+    assert job_ids(content_of(client, forgotten)) == ids
+    assert job_ids(content_of(client, reordered)) == ids
+
+
+def test_the_user_orders_the_jobs_and_leaves_some_out(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    client.post("/api/experiences", json=QA_JOB)
+    version = generate(client, add_posting(session)).json()["id"]
+    content = content_of(client, version)
+    before = re.findall("Acme|Globex", pdf_text(client, version))
+
+    content["experiences"].reverse()
+    reordered = edit(client, version, content).json()["content"]
+    after = re.findall("Acme|Globex", pdf_text(client, version))
+    content["experiences"].pop()
+    shorter = edit(client, version, content).json()["content"]
+
+    assert job_ids(shorter) == job_ids(reordered)[:1]
+    assert sorted(before) == ["Acme", "Globex"]
+    assert after == before[::-1]
+    assert re.findall("Acme|Globex", pdf_text(client, version)) == after[:1]
+
+
+def test_a_note_keeps_the_jobs_as_the_user_left_them(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    # What it says of the job left out is not in the facts, nor is it printed.
+    invented = answer(client, bullet="Designed the API in 40 days.")
+    client.post("/api/experiences", json=QA_JOB)
+    client.post("/api/experiences", json={**QA_JOB, "company": "Initech"})
+    use(FakeLLMClient(invented))
+    posting = add_posting(session)
+    version = generate(client, posting).json()["id"]
+    content = content_of(client, version)
+    everyone = job_ids(content)
+    acme = invented.experiences[0].id
+    kept = [entry for entry in content["experiences"] if entry["id"] != acme][::-1]
+    edit(client, version, {**content, "experiences": kept})
+
+    revised = generate(client, posting, regenerate=True, note="Shorter.").json()
+    again = generate(client, posting, regenerate=True).json()
+
+    assert content_of(client, revised["id"])["experiences"] == kept
+    assert revised["validation"] == {"ok": True, "issues": []}
+    # With no note it is written again from the facts, with all of them.
+    assert job_ids(content_of(client, again["id"])) == everyone
+    assert again["validation"]["ok"] is False
+
+
+ADDED = {"source_id": "", "text": "Trained 4 developers."}
+
+
+def test_a_bullet_is_added_by_hand(client: TestClient, session: Session):
+    add_facts(client)
+    facts = client.get("/api/facts").json()
+    use(FakeLLMClient(answer(client)))
+    version = generate(client, add_posting(session)).json()["id"]
+    content = content_of(client, version)
+    content["experiences"][0]["bullets"].append(ADDED)
+
+    response = edit(client, version, content)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert client.get(f"/api/resume-versions/{version}").json() == body
+    (first, added) = body["facts"]["experiences"][0]["bullets"]
+    assert (first["added"], added["added"], added["text"]) == (
+        False,
+        True,
+        ADDED["text"],
+    )
+    assert body["content"]["experiences"][0]["bullets"][1] == {
+        "source_id": f"exp:{added['id']}",
+        "text": ADDED["text"],
+    }
+    assert body["validation"] == {"ok": True, "issues": []}
+    assert ADDED["text"] in pdf_text(client, version)
+    # It is of this version, and not one more fact of the user's.
+    assert client.get("/api/facts").json() == facts
+
+
+def test_a_note_gives_the_model_the_added_bullet(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session)
+    version = generate(client, posting).json()["id"]
+    content = content_of(client, version)
+    content["experiences"][0]["bullets"].append(ADDED)
+    edited = edit(client, version, content).json()
+    reworded = AdaptedResume.model_validate(edited["content"])
+    reworded.experiences[0].bullets[1].text = "Coached 4 developers."
+    model = use(FakeLLMClient(reworded))
+
+    revised = generate(client, posting, regenerate=True, note="Say coached.").json()
+
+    ((_, user, _),) = model.calls
+    facts_sent = user.split("Current version:")[0]
+    assert ADDED["text"] in facts_sent
+    assert revised["validation"] == {"ok": True, "issues": []}
+    assert "Coached 4 developers." in pdf_text(client, revised["id"])
+    new = client.get(f"/api/resume-versions/{revised['id']}").json()
+    assert new["facts"] == edited["facts"]
+
+
+def added_to(version: dict[str, Any]) -> list[tuple[int, str]]:
+    return [
+        (bullet["id"], bullet["text"])
+        for bullet in version["facts"]["experiences"][0]["bullets"]
+        if bullet["added"]
+    ]
+
+
+# The first is the one printed, and so the one the user saw.
+def test_a_bullet_that_a_model_listed_twice_is_not_the_users_word(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session)
+    version = generate(client, posting).json()["id"]
+    content = content_of(client, version)
+    content["experiences"][0]["bullets"].append(ADDED)
+    twice = AdaptedResume.model_validate(
+        edit(client, version, content).json()["content"]
+    )
+    bullets = twice.experiences[0].bullets
+    bullets.append(bullets[1].model_copy(update={"text": "Coached 4 developers."}))
+    bullets[1].text = "Coached 40 developers."
+    use(FakeLLMClient(twice))
+    revised = generate(client, posting, regenerate=True, note="Coached.").json()["id"]
+
+    shown = content_of(client, revised)
+    saved = edit(client, revised, {**shown, "headline": "Developer"}).json()
+
+    assert [text for _, text in added_to(saved)] == [ADDED["text"]]
+    assert [issue["found"] for issue in saved["validation"]["issues"]] == ["40"]
+
+
+# The screen compares a version with the one before by the ids.
+def test_a_bullet_added_to_another_version_has_another_id(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session)
+
+    def add_to(version: int, text: str) -> list[tuple[int, str]]:
+        content = content_of(client, version)
+        content["experiences"][0]["bullets"].append({"source_id": "", "text": text})
+        return added_to(edit(client, version, content).json())
+
+    first = generate(client, posting).json()["id"]
+    second = generate(client, posting, regenerate=True).json()["id"]
+    ids = [
+        add_to(first, "Trained 4.")[-1][0],
+        add_to(second, "Hired 2.")[-1][0],
+        add_to(first, "Wrote 3.")[-1][0],
+    ]
+
+    assert len(set(ids)) == 3
+
+
+# Each edit adds to the facts of the version as it reads them: one that did not
+# wait would write over what the other added.
+def test_two_edits_at_once_lose_no_added_bullet(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    version = generate(client, add_posting(session)).json()["id"]
+    content = content_of(client, version)
+    content["experiences"][0]["bullets"].append(ADDED)
+    row = session.get_one(ResumeVersionRow, version)
+    facts = copy.deepcopy(row.facts_json)
+    bullets = facts["experiences"][0]["bullets"]
+    bullets.append({"id": 900, "text": "Hired 2 people.", "added": True})
+    row.facts_json = facts
+    session.flush()
+
+    response = meet(session, lambda: edit(client, version, content))
+
+    texts = [
+        bullet["text"]
+        for bullet in response.json()["facts"]["experiences"][0]["bullets"]
+        if bullet["added"]
+    ]
+    assert texts == ["Hired 2 people.", ADDED["text"]]
 
 
 def apply(client: TestClient, posting: int, version: int) -> int:

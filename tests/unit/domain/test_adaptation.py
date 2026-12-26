@@ -7,6 +7,7 @@ from jobradar.domain.adaptation import (
     Translation,
     adapt,
     printed,
+    with_jobs,
 )
 from jobradar.domain.facts import (
     Bullet,
@@ -141,7 +142,7 @@ def test_bullets_are_the_chosen_ones_in_the_models_order() -> None:
     assert [bullet.id for bullet in job.bullets] == [2, 1]
 
 
-def test_every_job_stays_in_its_place() -> None:
+def test_only_the_jobs_listed_are_printed_in_their_order() -> None:
     reordered = answer(
         experiences=[
             {"id": 2, "bullets": []},
@@ -151,8 +152,9 @@ def test_every_job_stays_in_its_place() -> None:
 
     jobs = adapt(FACTS, reordered, "en").experiences
 
-    assert [job.company for job in jobs] == ["Acme", "Globex"]
-    assert jobs[1].bullets == ()
+    assert [job.company for job in jobs] == ["Globex", "Acme"]
+    assert jobs[0].bullets == ()
+    assert [job.company for job in adapt(FACTS, answer(), "en").experiences] == ["Acme"]
 
 
 def test_only_the_chosen_projects_are_printed_in_the_models_order() -> None:
@@ -320,20 +322,35 @@ MESSY = answer(
 )
 
 
-def test_printed_has_every_job_in_the_order_of_the_facts() -> None:
-    one = answer(
-        experiences=[
-            {"id": 2, "bullets": [{"source_id": "exp:3", "text": "Tested it."}]}
-        ]
+def test_an_answer_gets_the_jobs_it_is_told_in_their_order() -> None:
+    tested = AdaptedEntry(
+        id=2, bullets=[AdaptedBullet(source_id="exp:3", text="Tested it.")]
     )
+    designed = answer().experiences[0]
 
-    jobs = printed(FACTS, one, "en").experiences
+    def jobs(entries: list[AdaptedEntry], ids: list[int]) -> list[AdaptedEntry]:
+        return with_jobs(FACTS, answer(experiences=entries), ids).experiences
 
-    assert jobs == [
-        AdaptedEntry(id=1, bullets=[]),
-        AdaptedEntry(
-            id=2, bullets=[AdaptedBullet(source_id="exp:3", text="Tested it.")]
-        ),
+    assert jobs([tested, designed], [1, 2]) == [designed, tested]
+    # One the model forgot has no bullets, and one it was not asked for is out.
+    assert jobs([tested], [1, 2]) == [AdaptedEntry(id=1, bullets=[]), tested]
+    assert jobs([designed, tested], [2]) == [tested]
+
+
+def test_what_is_wrong_in_the_jobs_of_an_answer_is_still_reported() -> None:
+    told = with_jobs(FACTS, MESSY, [2, 1])
+
+    codes = [
+        issue.code
+        for issue in validate(told, FACTS, "en", default_vocabulary()).issues
+        if issue.field.startswith("experience:")
+    ]
+
+    assert codes == ["duplicate_entry", "unknown_entry"]
+    # Of a job listed twice, still the first.
+    assert printed(FACTS, told, "en").experiences == [
+        AdaptedEntry(id=2, bullets=[]),
+        *printed(FACTS, MESSY, "en").experiences,
     ]
 
 
@@ -345,7 +362,6 @@ def test_printed_leaves_out_what_adapt_does_not_print() -> None:
             id=1,
             bullets=[AdaptedBullet(source_id="exp:1", text="Designed the API.")],
         ),
-        AdaptedEntry(id=2, bullets=[]),
     ]
     assert resume.projects == [AdaptedEntry(id=2, bullets=[])]
     assert resume.skills_highlighted == [3, 1]

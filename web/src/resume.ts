@@ -1,4 +1,4 @@
-import type { Content, Facts, Issue, Language, ResumeVersion } from './api/client'
+import type { Bullet, Content, Facts, Issue, Language, ResumeVersion } from './api/client'
 
 /** What the screen says of each field of a resume besides its text. */
 export type Review = {
@@ -15,6 +15,9 @@ export type Review = {
 /** How a resume names the bullets of a job or of a project: 'exp:12', 'proj:3'. */
 export type Kind = 'exp' | 'proj'
 
+/** How the validator names a job or a project: 'experience:3', 'project:2'. */
+export const ENTRY = { exp: 'experience', proj: 'project' } as const satisfies Record<Kind, string>
+
 export const sourceId = (kind: Kind, id: number) => `${kind}:${id}`
 
 /**
@@ -29,19 +32,36 @@ export const previousOf = (versions: ResumeVersion[], version: ResumeVersion) =>
 export type Changes = {
   /** The text before of what was rewritten: a bullet, 'headline', 'summary' or 'translation:' and its original. */
   before: Map<string, string>
-  /** Bullets ('exp:12') and projects ('project:2') that were not in it. */
+  /** Bullets ('exp:12'), jobs ('experience:3') and projects ('project:2') that were not in it. */
   added: Set<string>
   /** Bullets that were in it and are not. */
   dropped: Set<string>
-  /** Ids of the projects that were in it and are not. */
-  droppedProjects: number[]
+  /** The jobs and projects that were in it and are not, named as in `added`. */
+  droppedEntries: string[]
 }
 
+type Compared = { facts: Facts; content: Content }
+
 /**
- * Whether two versions were made from the same facts. If not, their bullets
- * cannot be compared: saving a job gives its bullets new ids.
+ * What changed from the version before; null if they were not made from the
+ * same facts of the user. Then their bullets cannot be compared: saving a job
+ * gives its bullets new ids. One added to a version has an id of its own.
  */
-export const sameFacts = (one: Facts, other: Facts) => JSON.stringify(one) === JSON.stringify(other)
+export function compared(previous: Compared, current: Compared): Changes | null {
+  if (JSON.stringify(usersOwn(previous.facts)) !== JSON.stringify(usersOwn(current.facts))) {
+    return null
+  }
+  return changes(previous.content, current.content)
+}
+
+/** The facts without the bullets added to a version. */
+function usersOwn(facts: Facts): Facts {
+  const own = <T extends { bullets: Bullet[] }>(entry: T) => ({
+    ...entry,
+    bullets: entry.bullets.filter(({ added }) => !added),
+  })
+  return { ...facts, experiences: facts.experiences.map(own), projects: facts.projects.map(own) }
+}
 
 export function changes(previous: Content, current: Content): Changes {
   const was = texts(previous)
@@ -52,29 +72,30 @@ export function changes(previous: Content, current: Content): Changes {
       return old !== undefined && old !== text ? [[field, old] as const] : []
     }),
   )
-  const projects = (content: Content) => content.projects.map(({ id }) => id)
+  const entries = ({ experiences, projects }: Content) => [
+    ...experiences.map(({ id }) => `${ENTRY.exp}:${id}`),
+    ...projects.map(({ id }) => `${ENTRY.proj}:${id}`),
+  ]
   const bullets = (content: Content) =>
     [...content.experiences, ...content.projects].flatMap((entry) =>
       entry.bullets.map(({ source_id }) => source_id),
     )
   const bulletsBefore = new Set(bullets(previous))
-  const projectsBefore = new Set(projects(previous))
-  const projectsNow = new Set(projects(current))
+  const entriesBefore = new Set(entries(previous))
+  const entriesNow = new Set(entries(current))
   return {
     before,
     added: new Set([
       ...bullets(current).filter((field) => !bulletsBefore.has(field)),
-      ...projects(current)
-        .filter((id) => !projectsBefore.has(id))
-        .map((id) => `project:${id}`),
+      ...entries(current).filter((field) => !entriesBefore.has(field)),
     ]),
     dropped: new Set(bullets(previous).filter((field) => !is.has(field))),
-    droppedProjects: projects(previous).filter((id) => !projectsNow.has(id)),
+    droppedEntries: entries(previous).filter((field) => !entriesNow.has(field)),
   }
 }
 
 /** Every text of a resume that can be rewritten, by the field the validator names it with. */
-function texts(content: Content): Map<string, string> {
+export function texts(content: Content): Map<string, string> {
   return new Map([
     ['headline', content.headline],
     ['summary', content.summary],
@@ -89,17 +110,23 @@ function texts(content: Content): Map<string, string> {
 
 /**
  * The fields the screen shows a resume with: its headline and summary, every
- * bullet of its jobs and chosen projects, in it or left out, and its
+ * bullet of its chosen jobs and projects, in it or left out, and its
  * translations.
  */
-export function fieldsShown(facts: Facts, content: Content): Set<string> {
-  const chosen = new Set(content.projects.map(({ id }) => id))
+export function fieldsShown(
+  facts: Facts,
+  content: Chosen & Pick<Content, 'translations'>,
+): Set<string> {
+  const jobs = new Set(content.experiences.map(({ id }) => id))
+  const projects = new Set(content.projects.map(({ id }) => id))
   return new Set([
     'headline',
     'summary',
-    ...facts.experiences.flatMap((job) => job.bullets.map(({ id }) => sourceId('exp', id))),
+    ...facts.experiences
+      .filter(({ id }) => jobs.has(id))
+      .flatMap((job) => job.bullets.map(({ id }) => sourceId('exp', id))),
     ...facts.projects
-      .filter(({ id }) => chosen.has(id))
+      .filter(({ id }) => projects.has(id))
       .flatMap((project) => project.bullets.map(({ id }) => sourceId('proj', id))),
     ...content.translations.map(({ original }) => `translation:${original}`),
   ])

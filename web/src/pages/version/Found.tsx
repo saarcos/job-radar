@@ -106,7 +106,7 @@ function List({ title, items, className }: ListProps) {
   )
 }
 
-/** Which version this one is compared with, and the projects it no longer has. */
+/** Which version this one is compared with, and the jobs and projects it no longer has. */
 function Comparison({ previous, review }: { previous: ResumeVersionDetail; review: Review }) {
   const when = day(previous.created_at)
   if (!review.changes) {
@@ -114,8 +114,9 @@ function Comparison({ previous, review }: { previous: ResumeVersionDetail; revie
       <p className="text-[#3c3f34]">{`Not compared with the version of ${when}: your facts changed since.`}</p>
     )
   }
-  const names = new Map(previous.facts.projects.map(({ id, name }) => [id, name]))
-  const gone = review.changes.droppedProjects.map((id) => names.get(id) ?? `Project ${id}`)
+  const gone = review.changes.droppedEntries.map((field) =>
+    place(field, previous.facts, previous.content),
+  )
   return (
     <div className="text-[#3c3f34]">
       <p>{`Compared with the version of ${when}.`}</p>

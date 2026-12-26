@@ -117,14 +117,17 @@ export const Doubts = ({ field, warnings }: { field: string; warnings: Issue[] }
 type BelowProps = NotesProps & {
   /** What the user wrote, which it comes from. */
   original?: string | null
+  /** Whether the user added it to this version by hand. */
+  added?: boolean
 }
 
 /** What to say below a text of the resume: the user's own, and its notes. Nothing if neither. */
-export function below({ original, ...about }: BelowProps) {
+export function below({ original, added = false, ...about }: BelowProps) {
   const { field, review } = about
   const { issues, changes, language } = review
   if (
     !original &&
+    !added &&
     !issues.has(field) &&
     !changes?.added.has(field) &&
     !changes?.before.has(field)
@@ -133,7 +136,14 @@ export function below({ original, ...about }: BelowProps) {
   }
   return (
     <>
-      {original && <Original language={language}>{original}</Original>}
+      {added && (
+        <p className="mt-1.5 text-[13.5px] leading-[1.45] text-[#33362b]">
+          <span className="font-bold text-sheet-ink">Added by you.</span> It is in this version only,
+          not in your resume.
+        </p>
+      )}
+      {/* What the user added is in the language of the resume. */}
+      {original && <Original language={added ? undefined : language}>{original}</Original>}
       <Notes {...about} />
     </>
   )

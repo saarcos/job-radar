@@ -15,7 +15,7 @@ from jobradar.application.ask_model import ask_model
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.application.resume_prompt import PROMPT_VERSION, SYSTEM, user_message
 from jobradar.application.resumes import stored_content, stored_facts, stored_report
-from jobradar.domain.adaptation import AdaptedResume, printed
+from jobradar.domain.adaptation import AdaptedResume, printed, with_jobs
 from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
 from jobradar.domain.tech_vocabulary import default_vocabulary
@@ -58,7 +58,8 @@ def generate_resume(
             gets the latest version in this language as it prints, and the
             facts it was written from: saving a job gives its bullets new ids,
             and the version's would no longer be found in the facts there are
-            now. The new version keeps those same facts.
+            now. The new version keeps those same facts, and the same jobs in
+            the same order: the user may have changed them.
 
     Raises:
         NotFoundError: No posting has this id.
@@ -128,11 +129,13 @@ def _write(
         job_posting_id=posting_id,
     )
 
-    report = validate(result.value, facts, language, default_vocabulary())
+    jobs = facts.experiences if current is None else current.experiences
+    content = with_jobs(facts, result.value, [job.id for job in jobs])
+    report = validate(content, facts, language, default_vocabulary())
     version = ResumeVersionRow(
         job_posting_id=posting_id,
         language=language,
-        content_json=result.value.model_dump(),
+        content_json=content.model_dump(),
         facts_json=asdict(facts),
         validation_json=asdict(report),
         model=result.model,

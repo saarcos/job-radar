@@ -56,6 +56,7 @@ export type ResumeVersionDetail = Schemas['ResumeVersionDetailOut']
 export type Content = Schemas['AdaptedResume']
 export type ContentIn = Schemas['ResumeContentIn']
 export type AdaptedEntry = Schemas['AdaptedEntry']
+export type Bullet = Schemas['Bullet']
 export type Validation = Schemas['ValidationOut']
 export type Issue = Schemas['Issue']
 

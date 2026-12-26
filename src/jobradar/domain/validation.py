@@ -12,7 +12,7 @@ make in that place.
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from jobradar.domain.adaptation import (
@@ -149,6 +149,22 @@ def validate(
     return ValidationReport(tuple(issues))
 
 
+def _own(facts: FactsBundle) -> FactsBundle:
+    """The facts without what was added to one resume."""
+
+    def without[T: (Experience, Project)](entries: tuple[T, ...]) -> tuple[T, ...]:
+        return tuple(
+            replace(entry, bullets=tuple(b for b in entry.bullets if not b.added))
+            for entry in entries
+        )
+
+    return replace(
+        facts,
+        experiences=without(facts.experiences),
+        projects=without(facts.projects),
+    )
+
+
 class _Checker:
     """What the facts declare, read once, to check each text against it."""
 
@@ -162,11 +178,14 @@ class _Checker:
         self._vocabulary = vocabulary.with_names(stacks(facts))
         self._language = language
         self._facts_language = profile.facts_language
-        texts = texts_of(facts)
+        entries: tuple[Experience | Project, ...]
+        entries = (*facts.experiences, *facts.projects)
+        # Added to this resume, and so in its language: 'once' is 11 in Spanish.
+        added = [b.text for entry in entries for b in entry.bullets if b.added]
         self._numbers = _union(
-            numbers_in(text, profile.facts_language) for text in texts
-        )
-        self._technologies = self._vocabulary.declared(texts)
+            numbers_in(text, profile.facts_language) for text in texts_of(_own(facts))
+        ) | _union(numbers_in(text, language) for text in added)
+        self._technologies = self._vocabulary.declared(texts_of(facts))
         self._skills = self._vocabulary.declared(s.name for s in facts.skills)
         self._levels = set(
             _levels(profile.headline, *(job.role for job in facts.experiences))
@@ -286,7 +305,7 @@ class _Checker:
         entry: Experience | Project,
         chosen: Iterable[AdaptedBullet],
     ) -> list[Issue]:
-        own = {f"{kind.prefix}:{bullet.id}": bullet.text for bullet in entry.bullets}
+        own = {f"{kind.prefix}:{bullet.id}": bullet for bullet in entry.bullets}
         stack = self._vocabulary.declared(entry.stack)
         seen: set[str] = set()
         issues: list[Issue] = []
@@ -307,7 +326,10 @@ class _Checker:
                 continue
             seen.add(field)
             new_numbers = numbers_in(bullet.text, self._language)
-            new_numbers -= numbers_in(original, self._facts_language)
+            new_numbers -= numbers_in(
+                original.text,
+                self._language if original.added else self._facts_language,
+            )
             issues += [
                 _blocking(
                     "invented_number",
@@ -318,7 +340,7 @@ class _Checker:
                 )
                 for n in sorted(new_numbers)
             ]
-            declared = stack | self._vocabulary.declared([original])
+            declared = stack | self._vocabulary.declared([original.text])
             for key in self._sorted(self._vocabulary.find(bullet.text) - declared):
                 name = self._vocabulary.name(key)
                 if key in self._skills:

@@ -11,11 +11,13 @@ from jobradar.adapters.persistence.repositories.applications import was_sent
 from jobradar.adapters.persistence.repositories.facts import load_facts
 from jobradar.adapters.persistence.repositories.resume_versions import (
     get_version,
+    lock_version,
     save_edit,
     versions_of,
 )
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.domain.adaptation import AdaptedResume, adapt, printed
+from jobradar.domain.editing import with_added_bullets
 from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
 from jobradar.domain.tech_vocabulary import default_vocabulary
@@ -103,23 +105,27 @@ def edit_version(
 ) -> ResumeVersion:
     """A generated resume, as the user edited it by hand.
 
-    Stored as it comes, in place of what there was: it is still the same
-    version. It is validated again against the facts it was generated from,
-    with the vocabulary there is now.
+    Stored in place of what there was: it is still the same version. The
+    bullets the user added go into its facts. It is validated again against
+    them, with the vocabulary there is now.
 
     Raises:
         NotFoundError: No version has this id.
         ConflictError: It was sent with an application, which keeps what was sent.
     """
-    version = _version(session, version_id)
+    # Locked: what is added is added to the facts that are read here.
+    version = _found(lock_version(session, version_id), version_id)
     if was_sent(session, version_id):
         raise ConflictError(
             "this resume was sent with your application: regenerate it to change it"
         )
-    report = validate(
-        content, stored_facts(version), version.language, default_vocabulary()
+    facts = stored_facts(version)
+    shown = printed(facts, stored_content(version), version.language)
+    facts, content = with_added_bullets(
+        facts, shown, content, _next_bullet_id(session, version)
     )
-    save_edit(session, version, content.model_dump(), asdict(report))
+    report = validate(content, facts, version.language, default_vocabulary())
+    save_edit(session, version, content.model_dump(), asdict(facts), asdict(report))
     session.commit()
     return _whole(session, renderer, version)
 
@@ -170,8 +176,26 @@ def _whole(
     )
 
 
+def _next_bullet_id(session: Session, version: ResumeVersionRow) -> int:
+    """An id that no bullet has in any resume for the same posting.
+
+    A version made from another keeps its bullets, and both can be edited since:
+    the same id has to be the same bullet to compare them.
+    """
+    posting = version.job_posting_id
+    versions = [version] if posting is None else versions_of(session, posting)
+    ids = [0]
+    for facts in map(stored_facts, versions):
+        ids += [bullet.id for job in facts.experiences for bullet in job.bullets]
+        ids += [bullet.id for project in facts.projects for bullet in project.bullets]
+    return max(ids) + 1
+
+
 def _version(session: Session, version_id: int) -> ResumeVersionRow:
-    version = get_version(session, version_id)
+    return _found(get_version(session, version_id), version_id)
+
+
+def _found(version: ResumeVersionRow | None, version_id: int) -> ResumeVersionRow:
     if version is None:
         raise NotFoundError(f"resume version {version_id} not found")
     return version

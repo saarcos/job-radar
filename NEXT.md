@@ -365,6 +365,14 @@ Migrations 010 and 011. B37 in `IMPLEMENTATION.md` has what was decided and how 
 model reads. Checked on 2026-12-26 in the browser, on throwaway copies: with the fake model,
 with a real `qwen3.5:9b`, with Ollama out of reach and with no key.
 
+**B38 · The adapted resume, by hand — done.** Its jobs and projects are put in another order,
+left out and put back, and bullets are added, with no model. The stored content now decides
+which jobs are printed and in what order (`with_jobs()` keeps that from the model), and
+migration 012 writes in the old versions the order they already printed. An added bullet goes
+into the facts of its version, marked `added`, and not into the user's
+(`domain/editing.py`). B38 in `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-26
+in the browser, on a throwaway copy and with the fake model.
+
 ## Next
 
 The first version is complete. What follows is **B33, many applications marked as ghosted at
@@ -376,6 +384,10 @@ notes.
 
 Decisions deferred to later blocks, and things worth knowing before them:
 
+- **A technology cannot be removed from a job in an adapted resume.** The stack is printed as
+  the facts have it. It was left out of B38, for a block of its own.
+- **No real model has revised a resume with a bullet added by hand.** It gets it as one more
+  fact, and the tests use a fake model.
 - **Reloading while a resume is written forgets it.** The screen offers **Adapt resume**
   again, and the API answers that one is being written. Nothing is paid twice, but the
   user has to come back later to open it. The same happens with a summary.
