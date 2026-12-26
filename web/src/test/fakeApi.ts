@@ -383,9 +383,9 @@ export class FakeApi {
   profiles: SearchProfile[] = [profile(1, 'All postings', true)]
   sources: Source[] = [
     { slug: 'getonboard', name: 'Get on Board' },
-    { slug: 'weworkremotely', name: 'We Work Remotely' },
+    { slug: 'himalayas', name: 'Himalayas' },
   ]
-  runs: SyncRun[] = [run('getonboard'), run('weworkremotely')]
+  runs: SyncRun[] = [run('getonboard'), run('himalayas')]
   /** What POST /api/sync does. */
   sync: () => Promise<Answer> | Answer = () => ({ body: this.summary() })
   /** What GET /api/search-profiles/suggestions answers. */

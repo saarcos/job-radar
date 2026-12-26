@@ -88,7 +88,7 @@ def test_a_sync_stores_the_postings_and_returns_its_summary(client):
 def test_a_source_that_fails_is_reported_and_the_rest_is_stored(client):
     use_sources(
         FakeSource("getonboard", [("1", POSTING)]),
-        FakeSource("weworkremotely", error=TimeoutError("feed timed out")),
+        FakeSource("himalayas", error=TimeoutError("feed timed out")),
     )
 
     response = client.post("/api/sync")
@@ -99,7 +99,7 @@ def test_a_source_that_fails_is_reported_and_the_rest_is_stored(client):
         for source in response.json()["sources"]
     ] == [
         ("getonboard", "ok", None),
-        ("weworkremotely", "failed", "TimeoutError: feed timed out"),
+        ("himalayas", "failed", "TimeoutError: feed timed out"),
     ]
     assert client.get("/api/jobs").json()["total"] == 1
 
@@ -155,7 +155,7 @@ def test_runs_lists_the_latest_twenty_newest_first(client, session):
     for hour in range(21):
         add_run(
             session,
-            "getonboard" if hour % 2 else "weworkremotely",
+            "getonboard" if hour % 2 else "himalayas",
             status="ok",
             started_at=start + timedelta(hours=hour),
             finished_at=start + timedelta(hours=hour, seconds=8),
@@ -167,13 +167,20 @@ def test_runs_lists_the_latest_twenty_newest_first(client, session):
     assert [run["postings_seen"] for run in listed] == list(range(20, 0, -1))
     assert {**listed[0], "id": None} == {
         "id": None,
-        "source": "weworkremotely",
+        "source": "himalayas",
         "status": "ok",
         "started_at": "2026-12-02T08:00:00Z",
         "finished_at": "2026-12-02T08:00:08Z",
         "postings_seen": 20,
         "error": None,
     }
+
+
+def test_runs_leaves_out_a_source_no_sync_reads_anymore(client, session):
+    add_run(session, "getonboard", status="ok")
+    add_run(session, "weworkremotely", status="failed", error="feed timed out")
+
+    assert [run["source"] for run in runs(client)] == ["getonboard"]
 
 
 # Himalayas has over 100,000 postings: it is asked only for those of one place.

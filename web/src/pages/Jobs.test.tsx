@@ -383,12 +383,12 @@ describe('syncing', () => {
   test('names the sources whose latest run failed, also after reloading', async () => {
     api.runs = [
       run('getonboard', { status: 'failed', error: 'TimeoutError: timed out' }),
-      run('weworkremotely'),
-      run('weworkremotely', { status: 'failed', error: 'an older failure' }),
+      run('himalayas'),
+      run('himalayas', { status: 'failed', error: 'an older failure' }),
     ]
     renderScreen()
 
     expect(await screen.findByText('Get on Board failed: TimeoutError: timed out')).toBeDefined()
-    expect(screen.queryByText(/We Work Remotely failed/)).toBeNull()
+    expect(screen.queryByText(/Himalayas failed/)).toBeNull()
   })
 })

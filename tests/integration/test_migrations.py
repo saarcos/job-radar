@@ -286,6 +286,65 @@ def test_going_back_from_015_drops_what_himalayas_brought(empty_database: URL):
     assert (runs, sightings, postings) == (1, 0, 1)
 
 
+def test_016_closes_what_only_we_work_remotely_listed(empty_database: URL):
+    alembic(empty_database, "upgrade", "015")
+    listed_by = {
+        "Only there": ["weworkremotely"],
+        "Twice there": ["weworkremotely", "weworkremotely"],
+        "There, with a resume": ["weworkremotely"],
+        "There and elsewhere": ["weworkremotely", "himalayas"],
+        "Elsewhere": ["getonboard"],
+        # The next sync closes it, and counts it.
+        "Nowhere": [],
+    }
+    with connect(empty_database) as conn:
+        for title, slugs in listed_by.items():
+            posting = conn.scalar(
+                text(
+                    "INSERT INTO job_postings (canonical_key, company, title, url)"
+                    " VALUES (:title, 'Acme', :title, 'https://a.example')"
+                    " RETURNING id"
+                ),
+                {"title": title},
+            )
+            for index, slug in enumerate(slugs):
+                conn.execute(
+                    text(
+                        "INSERT INTO job_posting_sources (job_posting_id, source_id,"
+                        " external_id, url, payload_json, content_hash)"
+                        " SELECT :posting, id, :external_id, 'https://a.example',"
+                        " '{}', 'a' FROM sources WHERE slug = :slug"
+                    ),
+                    {
+                        "posting": posting,
+                        "external_id": f"{title} {index}",
+                        "slug": slug,
+                    },
+                )
+        conn.execute(
+            text(
+                "INSERT INTO resume_versions (job_posting_id, language, content_json,"
+                " facts_json) SELECT id, 'en', '{}', '{}' FROM job_postings"
+                " WHERE title = 'There, with a resume'"
+            )
+        )
+        conn.commit()
+
+    alembic(empty_database, "upgrade", "016")
+
+    with connect(empty_database) as conn:
+        closed = conn.scalars(
+            text(
+                "SELECT title FROM job_postings"
+                " WHERE NOT is_open AND closed_at IS NOT NULL ORDER BY id"
+            )
+        ).all()
+        resumes = conn.scalar(text("SELECT count(*) FROM resume_versions"))
+        sightings = conn.scalar(text("SELECT count(*) FROM job_posting_sources"))
+    assert closed == ["Only there", "Twice there"]
+    assert (resumes, sightings) == (1, 7)
+
+
 def test_seed_has_the_five_sources_and_the_default_profile(empty_database: URL):
     alembic(empty_database, "upgrade", "head")
 
@@ -304,13 +363,13 @@ def test_seed_has_the_five_sources_and_the_default_profile(empty_database: URL):
 
     assert sources == [
         ("getonboard", "Get on Board", True, 0),
-        ("weworkremotely", "We Work Remotely", True, 1),
         # Seeded enabled by 001, turned off by 003: evaluated and left out of
         # v1 (IMPLEMENTATION.md §1).
         ("remotive", "Remotive", False, 2),
         # Disabled since 009 added it: the user sends its postings by hand.
         ("linkedin", "LinkedIn", False, 3),
         ("himalayas", "Himalayas", True, 4),
+        ("weworkremotely", "We Work Remotely", False, 5),
     ]
     # Neutral since 004 (IMPLEMENTATION.md §6): whoever clones the repo sees
     # every open posting until they write their own filters.
@@ -320,15 +379,17 @@ def test_seed_has_the_five_sources_and_the_default_profile(empty_database: URL):
 
 
 # The sync finds each source's row by its slug. A source in code that the seed
-# lacks or has turned off would never sync; one enabled in the seed with no
-# adapter would never run successfully.
-def test_sources_in_code_are_the_enabled_ones_in_the_seed(empty_database: URL):
+# lacks or has turned off would never sync, so each one turned off is named here;
+# one enabled in the seed with no adapter would never sync either.
+def test_sources_in_code_are_the_enabled_ones_but_we_work_remotely(empty_database: URL):
     alembic(empty_database, "upgrade", "head")
 
     with connect(empty_database) as conn:
         enabled = set(conn.scalars(text("SELECT slug FROM sources WHERE enabled")))
 
-    assert {source.slug for source in sources_for(None)} == enabled
+    in_code = {source.slug for source in sources_for(None)}
+    assert in_code == enabled | {"weworkremotely"}
+    assert "weworkremotely" not in enabled
 
 
 def test_migrations_and_models_define_the_same_constraints_and_indexes(

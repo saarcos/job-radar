@@ -2,7 +2,7 @@
 
 Sources are FakeSources with the slugs seeded by the migrations, so priority
 and enabled come from the sources table as in a real sync: getonboard (0),
-weworkremotely (1) and remotive, which is disabled.
+himalayas (4) and remotive, which is disabled.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -17,6 +17,7 @@ from jobradar.adapters.persistence.models import (
     JobPostingSourceRow,
     SyncRunRow,
 )
+from jobradar.adapters.persistence.repositories.postings import source_id_of
 from jobradar.application.sync_jobs import SourceSummary, sync
 from jobradar.domain.entities import JobData
 from jobradar.domain.region import WORLDWIDE, Eligibility
@@ -51,8 +52,8 @@ def getonboard(*postings: tuple[str, JobData], error: Exception | None = None):
     return FakeSource("getonboard", postings, error)
 
 
-def weworkremotely(*postings: tuple[str, JobData], error: Exception | None = None):
-    return FakeSource("weworkremotely", postings, error)
+def himalayas(*postings: tuple[str, JobData], error: Exception | None = None):
+    return FakeSource("himalayas", postings, error)
 
 
 def count(session: Session, table: str) -> int:
@@ -75,7 +76,7 @@ def runs(session: Session) -> list[SyncRunRow]:
 def test_a_second_run_with_the_same_postings_adds_no_rows(session: Session):
     sources = [
         getonboard(("1", job("Backend Engineer")), ("2", job("Frontend Engineer"))),
-        weworkremotely(("w1", job("Data Engineer", "weworkremotely"))),
+        himalayas(("w1", job("Data Engineer", "himalayas"))),
     ]
 
     first = sync(session, sources)
@@ -92,9 +93,9 @@ def test_postings_never_outnumber_sightings(session: Session):
         session,
         [
             getonboard(("1", job("Backend Engineer")), ("2", job("Frontend Engineer"))),
-            weworkremotely(
-                ("w1", job("Backend Engineer", "weworkremotely")),
-                ("w2", job("Data Engineer", "weworkremotely")),
+            himalayas(
+                ("w1", job("Backend Engineer", "himalayas")),
+                ("w2", job("Data Engineer", "himalayas")),
             ),
         ],
     )
@@ -111,12 +112,12 @@ def test_a_posting_listed_by_both_sources_is_one_row_with_two_sightings(
         [
             getonboard(("1", job("Backend Engineer"))),
             # Same canonical key: "(Remote)" is decoration.
-            weworkremotely(
+            himalayas(
                 (
                     "w1",
                     job(
                         "Backend Engineer (Remote)",
-                        "weworkremotely",
+                        "himalayas",
                         expires_at=EXPIRES,
                     ),
                 )
@@ -128,7 +129,7 @@ def test_a_posting_listed_by_both_sources_is_one_row_with_two_sightings(
     assert posting.title == "Backend Engineer"
     assert posting.url == "https://getonboard.example/backend-engineer"
     assert posting.description_md == "Backend Engineer at Acme, from getonboard"
-    # Get on Board publishes no expiry date; We Work Remotely does.
+    # Only the second one says when it expires.
     assert posting.expires_at == EXPIRES
     # Each sighting keeps its own listing's expiry date.
     assert [(s.external_id, s.expires_at) for s in sightings(session)] == [
@@ -218,7 +219,7 @@ def test_a_failed_run_is_recorded_and_the_other_source_still_syncs(session: Sess
         session,
         [
             getonboard(error=RuntimeError("feed down")),
-            weworkremotely(("w1", job("Data Engineer", "weworkremotely"))),
+            himalayas(("w1", job("Data Engineer", "himalayas"))),
         ],
     )
 
@@ -238,7 +239,7 @@ def test_a_failed_run_is_recorded_and_the_other_source_still_syncs(session: Sess
             0,
             0,
         ),
-        SourceSummary("weworkremotely", "ok", 1, None, "evaluated", 1, 0),
+        SourceSummary("himalayas", "ok", 1, None, "evaluated", 1, 0),
     )
 
 
@@ -265,7 +266,7 @@ def test_a_link_that_leaves_the_site_of_the_source_fails_its_run(
             getonboard(
                 ("1", job("Backend Engineer", url=url)), ("2", job("Data Engineer"))
             ),
-            weworkremotely(("w1", job("Frontend Engineer", "weworkremotely"))),
+            himalayas(("w1", job("Frontend Engineer", "himalayas"))),
         ],
     )
 
@@ -276,7 +277,7 @@ def test_a_link_that_leaves_the_site_of_the_source_fails_its_run(
     ]
     assert [(s.external_id, s.url) for s in sightings(session)] == [
         ("1", "https://getonboard.example/backend-engineer"),
-        ("w1", "https://weworkremotely.example/frontend-engineer"),
+        ("w1", "https://himalayas.example/frontend-engineer"),
     ]
     assert all(posting.is_open for posting in postings(session))
 
@@ -289,7 +290,7 @@ def test_a_run_whose_postings_cannot_be_stored_ends_failed(session: Session):
             session,
             [
                 getonboard(("1", job(language="xx"))),
-                weworkremotely(("w1", job("Data Engineer", "weworkremotely"))),
+                himalayas(("w1", job("Data Engineer", "himalayas"))),
             ],
         )
 
@@ -346,7 +347,7 @@ def test_a_posting_one_of_its_two_sources_stops_listing_stays_open(session: Sess
         session,
         [
             listing("getonboard", "Backend Engineer", "Frontend Engineer"),
-            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+            listing("himalayas", "Frontend Engineer", "Data Engineer"),
         ],
     )
 
@@ -354,7 +355,7 @@ def test_a_posting_one_of_its_two_sources_stops_listing_stays_open(session: Sess
         session,
         [
             listing("getonboard", "Backend Engineer"),
-            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+            listing("himalayas", "Frontend Engineer", "Data Engineer"),
         ],
     )
 
@@ -367,7 +368,7 @@ def test_a_posting_no_source_lists_anymore_is_closed(session: Session):
         session,
         [
             listing("getonboard", "Backend Engineer", "Frontend Engineer"),
-            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+            listing("himalayas", "Frontend Engineer", "Data Engineer"),
         ],
     )
 
@@ -375,7 +376,7 @@ def test_a_posting_no_source_lists_anymore_is_closed(session: Session):
         session,
         [
             listing("getonboard", "Backend Engineer"),
-            listing("weworkremotely", "Data Engineer"),
+            listing("himalayas", "Data Engineer"),
         ],
     )
 
@@ -387,8 +388,8 @@ def test_a_posting_no_source_lists_anymore_is_closed(session: Session):
 
 
 def test_sightings_that_died_on_different_days_close_the_posting(session: Session):
-    # Day 2: Get on Board drops Frontend Engineer, We Work Remotely still lists
-    # it, which refreshes job_postings.last_seen_at. Day 3: We Work Remotely
+    # Day 2: Get on Board drops Frontend Engineer, Himalayas still lists
+    # it, which refreshes job_postings.last_seen_at. Day 3: Himalayas
     # drops it too, and Get on Board fails, so its cutoff stays at day 2. Each
     # sighting is dead by its own source's cutoff. Closing that read
     # job_postings.last_seen_at instead would keep it open: day 2 is not
@@ -397,14 +398,14 @@ def test_sightings_that_died_on_different_days_close_the_posting(session: Sessio
         session,
         [
             listing("getonboard", "Backend Engineer", "Frontend Engineer"),
-            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+            listing("himalayas", "Frontend Engineer", "Data Engineer"),
         ],
     )
     sync(
         session,
         [
             listing("getonboard", "Backend Engineer"),
-            listing("weworkremotely", "Frontend Engineer", "Data Engineer"),
+            listing("himalayas", "Frontend Engineer", "Data Engineer"),
         ],
     )
 
@@ -412,7 +413,7 @@ def test_sightings_that_died_on_different_days_close_the_posting(session: Sessio
         session,
         [
             getonboard(error=RuntimeError("feed down")),
-            listing("weworkremotely", "Data Engineer"),
+            listing("himalayas", "Data Engineer"),
         ],
     )
 
@@ -423,31 +424,31 @@ def test_a_future_expiry_date_vetoes_closing_and_a_past_one_does_not(
     session: Session,
 ):
     now = datetime.now(UTC)
-    wwr = "weworkremotely"
+    slug = "himalayas"
     keep = [
-        ("w3", job("Data Engineer", wwr)),
-        ("w4", job("DevOps Engineer", wwr)),
+        ("w3", job("Data Engineer", slug)),
+        ("w4", job("DevOps Engineer", slug)),
     ]
     sync(
         session,
         [
-            weworkremotely(
+            himalayas(
                 (
                     "w1",
-                    job("Backend Engineer", wwr, expires_at=now + timedelta(days=20)),
+                    job("Backend Engineer", slug, expires_at=now + timedelta(days=20)),
                 ),
                 (
                     "w2",
-                    job("Frontend Engineer", wwr, expires_at=now - timedelta(days=1)),
+                    job("Frontend Engineer", slug, expires_at=now - timedelta(days=1)),
                 ),
                 *keep,
             )
         ],
     )
 
-    summary = sync(session, [weworkremotely(*keep)])
+    summary = sync(session, [himalayas(*keep)])
 
-    assert closing(summary, wwr) == ("evaluated", 4, 2)
+    assert closing(summary, slug) == ("evaluated", 4, 2)
     assert posting(session, "Backend Engineer").is_open
     assert not posting(session, "Frontend Engineer").is_open
 
@@ -466,12 +467,12 @@ def test_a_source_that_never_ran_well_is_not_evaluated(session: Session):
         session,
         [
             getonboard(error=RuntimeError("feed down")),
-            listing("weworkremotely", "Data Engineer"),
+            listing("himalayas", "Data Engineer"),
         ],
     )
 
     assert closing(summary, "getonboard") == ("never_succeeded", 0, 0)
-    assert closing(summary, "weworkremotely") == ("evaluated", 1, 0)
+    assert closing(summary, "himalayas") == ("evaluated", 1, 0)
 
 
 def test_more_than_half_missing_closes_nothing_of_that_source(session, caplog):
@@ -546,11 +547,11 @@ def test_a_renamed_posting_leaves_its_old_posting_closed(session: Session):
 
 
 def test_a_renamed_posting_another_source_still_lists_stays_open(session: Session):
-    wwr = weworkremotely(("w1", job("Frontend Engineer", "weworkremotely")))
-    sync(session, [getonboard(KEEPER, ("123", job("Frontend Engineer"))), wwr])
+    other = himalayas(("w1", job("Frontend Engineer", "himalayas")))
+    sync(session, [getonboard(KEEPER, ("123", job("Frontend Engineer"))), other])
 
     summary = sync(
-        session, [getonboard(KEEPER, ("123", job("Frontend Developer"))), wwr]
+        session, [getonboard(KEEPER, ("123", job("Frontend Developer"))), other]
     )
 
     assert posting(session, "Frontend Engineer").is_open
@@ -569,3 +570,48 @@ def test_a_rename_undone_reopens_the_old_posting_and_closes_the_new(
     assert posting(session, "Frontend Engineer").is_open
     assert not posting(session, "Frontend Developer").is_open
     assert summary.orphans_closed == 1
+
+
+def add_retired_listing(session: Session, title: str) -> None:
+    """The posting, as We Work Remotely listed it when a sync still read it."""
+    source_id = source_id_of(session, "weworkremotely")
+    session.add_all(
+        [
+            SyncRunRow(source_id=source_id, status="ok"),
+            JobPostingSourceRow(
+                job_posting_id=posting(session, title).id,
+                source_id=source_id,
+                external_id=title,
+                url="https://weworkremotely.example/1",
+                payload_json={},
+                content_hash="a",
+                expires_at=datetime.now(UTC) + timedelta(days=20),
+            ),
+        ]
+    )
+    session.commit()
+
+
+def test_what_a_retired_source_listed_keeps_no_posting_open(session: Session):
+    sync(session, [listing("himalayas", "Backend Engineer", "Data Engineer")])
+    add_retired_listing(session, "Data Engineer")
+
+    summary = sync(session, [listing("himalayas", "Backend Engineer")])
+
+    assert not posting(session, "Data Engineer").is_open
+    assert summary.closed_postings == 1
+
+
+# One the migration left open, for whoever adapted a resume for it.
+def test_a_posting_only_a_retired_source_listed_is_not_closed(session: Session):
+    session.add(
+        JobPostingRow(
+            canonical_key="acme::qa", company="Acme", title="QA", url="https://a"
+        )
+    )
+    session.flush()
+    add_retired_listing(session, "QA")
+
+    sync(session, [listing("himalayas", "Backend Engineer")])
+
+    assert posting(session, "QA").is_open

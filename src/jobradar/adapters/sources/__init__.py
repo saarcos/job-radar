@@ -5,7 +5,10 @@ from jobradar.ports.job_source import JobSource
 
 
 def sources_for(country: str | None) -> tuple[JobSource, ...]:
-    """Every source the sync runs, for someone who lives in this country.
+    """Every source with an adapter, for someone who lives in this country.
+
+    The sync runs those enabled in the sources table: not We Work Remotely,
+    which charges to apply.
 
     Typed with the port, so mypy checks that each adapter has what JobSource
     asks for: a missing or mistyped method fails the type check here, not the

@@ -22,6 +22,7 @@ from jobradar.adapters.persistence.repositories.sync_runs import (
     finish_run,
     last_successful_start,
     latest_runs,
+    retired_sources,
     start_run,
     sync_lock,
 )
@@ -175,7 +176,7 @@ def _sync(session: Session, sources: Sequence[JobSource]) -> SyncSummary:
         save_sightings(session, listed, key_to_id)
         orphans_closed = close_orphans(session)
         summaries, cutoffs = _judge_sources(session, ran)
-        closed_postings = close_missing(session, cutoffs)
+        closed_postings = close_missing(session, cutoffs, retired_sources(session))
         session.commit()
     except Exception as exc:
         session.rollback()

@@ -1,6 +1,6 @@
 import hashlib
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -213,23 +213,27 @@ def count_open_sightings(
     return open_sightings, missing
 
 
-def close_missing(session: Session, cutoffs: Mapping[int, datetime]) -> int:
+def close_missing(
+    session: Session, cutoffs: Mapping[int, datetime], retired: Collection[int]
+) -> int:
     """Close the open postings none of whose sightings is alive; return how many.
 
     Args:
         cutoffs: The start of the latest successful run of each source that
             can be judged, by source id. A source left out tells nothing: its
             sightings stay alive.
+        retired: The ids of the sources no sync reads anymore. Their sightings
+            are dead: nothing would ever say that the listing is gone.
 
-    A sighting is alive when its source is not in cutoffs, when it was seen at
-    or after its source's cutoff, or when its listing has not expired yet. A
-    posting closes only if a judged source saw it, and none of its sightings
-    is alive.
+    A sighting is alive when its source is not retired and one of these is true:
+    its source is not in cutoffs, it was seen at or after its source's cutoff,
+    or its listing has not expired yet. A posting closes only if a judged source
+    saw it, and none of its sightings is alive.
     """
     if not cutoffs:
         return 0
     sighting = JobPostingSourceRow
-    alive = or_(
+    listed = or_(
         sighting.source_id.not_in(cutoffs),
         # One condition per source: each has its own cutoff. The cutoff is
         # compared with the sighting's last_seen_at, refreshed only by its own
@@ -240,6 +244,7 @@ def close_missing(session: Session, cutoffs: Mapping[int, datetime]) -> int:
         ),
         sighting.expires_at > func.now(),
     )
+    alive = and_(sighting.source_id.not_in(retired), listed)
     statement = (
         update(JobPostingRow)
         .where(
