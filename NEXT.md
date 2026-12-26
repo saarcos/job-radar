@@ -349,6 +349,14 @@ answers with the one of each, and the screens say when nothing leaves the comput
 migration. B35 in `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-25 in the
 browser with a real `qwen3.5:9b`, on a throwaway database with a made-up resume.
 
+**B36 · The country, read from the data — done.** `Headquarters: Remote - US` says no
+instead of maybe: that line is the location of the job, not of the company. Only a line where
+"Remote" stands alone, or a text that considers other locations, stays at `Maybe only`. It is
+a rule in `domain/places.py`, with no model and no migration. On 2026-12-25, of 178 postings
+for a profile of Ecuador, those that say no went from 22 to 136, and no application form of
+their employers contradicts it. B36 in `IMPLEMENTATION.md` has the evidence. Next is B37, a
+button that summarizes a posting.
+
 ## Next
 
 The first version is complete. What follows is **reading postings with a local model**: a

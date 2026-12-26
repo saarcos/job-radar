@@ -1,9 +1,10 @@
 """Whether a posting seems to take the country of the user, by what it says.
 
 We Work Remotely files most postings under "Anywhere in the World", and starts
-their descriptions with a "Headquarters:" line. At times it says where they hire
-and at times only where the company is, so that line alone never rules a posting
-out: a sentence of the text has to confirm it.
+their descriptions with a "Headquarters:" line. Despite its name, it is the
+location of the job: on 2026-12-25 it was the same as on the employer's own job
+board in 137 of 140 postings. So "Remote - US" rules out whoever is elsewhere,
+unless the text takes them.
 """
 
 import re
@@ -19,7 +20,7 @@ from jobradar.domain.region import REGIONS, WORLDWIDE, Eligibility, Region
 from jobradar.domain.sentences import lines_with, lower, sentences_of
 
 # 'open' takes the user's place, 'no' hires only elsewhere, and 'check' names
-# other places without confirming that it hires only there.
+# other places but may hire outside them.
 Verdict = Literal["open", "check", "no"]
 
 
@@ -172,9 +173,10 @@ def place_mark(
         for sentence in reading.sentences:
             if sentence.limits:
                 return PlaceMark("no", names, sentence.text)
-    if "remot" in reading.line.casefold():
-        return PlaceMark("check", names, reading.line)
-    return None
+    if not _says_remote(reading.line):
+        return None
+    tied = not reading.ajar and _ties_remote(reading.line)
+    return PlaceMark("no" if tied else "check", names, reading.line)
 
 
 class _Sentence(NamedTuple):
@@ -225,6 +227,9 @@ class _Reading(NamedTuple):
 
 
 _LINE = re.compile(r"\s*\**Headquarters:\**[ \t]*(\S[^\n]*)")
+
+# Only as it is written: 'OR' is Oregon.
+_BETWEEN_OPTIONS = re.compile(r"[;|/]|\bor\b")
 
 # Longer than any sentence about hiring: a list, or a legal notice.
 _LONGEST = 400
@@ -279,7 +284,11 @@ _ANOTHER_MATTER = re.compile(
 _OTHERS = re.compile(r"\b(?:teams?|customers?|clients?|headquartered|offices?)\b")
 # 'Work from anywhere, 4 weeks a year' is a benefit.
 _FOR_A_WHILE = re.compile(r"\b(?:days?|weeks?|months?)\b")
-_AJAR = ("other locations will be considered", "any country in which")
+_AJAR = (
+    "other locations will be considered",
+    "any country in which",
+    "from a different location than listed",
+)
 
 # Every sentence that the patterns above find has one of the first and one of the
 # second. Looking for them first is what makes reading hundreds of descriptions
@@ -338,6 +347,21 @@ def _read(description_md: str) -> _Reading | None:
         tuple(_about_hiring(body, lowered)),
         any(phrase in lowered for phrase in _AJAR),
     )
+
+
+def _says_remote(text: str) -> bool:
+    # 'Remoto' too.
+    return "remot" in text.casefold()
+
+
+def _ties_remote(line: str) -> bool:
+    """Whether each remote option of the line names its place.
+
+    'New York, NY; Remote, US' does. 'United States | Remote' does not: it may be
+    the office, or remote from anywhere.
+    """
+    options = filter(_says_remote, _BETWEEN_OPTIONS.split(line))
+    return all(default_places().in_text(option) for option in options)
 
 
 def _about_hiring(body: str, lowered: str) -> Iterator[_Sentence]:

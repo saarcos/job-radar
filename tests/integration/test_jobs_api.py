@@ -437,7 +437,7 @@ def add_worldwide(session: Session, title: str, line: str, *text: str, **kw) -> 
 def one_per_mark(session) -> int:
     """A posting with each mark, and one without; the id of a profile of Ecuador."""
     add_worldwide(session, "Open", "Remote - LATAM", posted_at=days_ago(1))
-    add_worldwide(session, "Check", "Remote - USA", posted_at=days_ago(2))
+    add_worldwide(session, "Check", "United States | Remote", posted_at=days_ago(2))
     add_worldwide(session, "No", "Remote - India", IN_INDIA, posted_at=days_ago(3))
     add_posting(session, "Unmarked", posted_at=days_ago(4))
     return add_profile(session, country="EC", regions=["latam"])
@@ -482,7 +482,7 @@ def test_those_that_say_no_are_hidden_only_if_asked(client, one_per_mark):
 
 def test_the_likeliest_to_take_the_user_go_first(client, session, one_per_mark):
     add_worldwide(session, "New no", "Remote - India", IN_INDIA, posted_at=days_ago(0))
-    add_worldwide(session, "New check", "Remote - USA", posted_at=days_ago(0))
+    add_worldwide(session, "New check", "United States | Remote", posted_at=days_ago(0))
     add_posting(session, "New unmarked", posted_at=days_ago(0))
 
     # An open one goes before a newer one without a mark. In each group, the most

@@ -1557,7 +1557,7 @@ Lo que se decidió al implementarlo:
 **B34 · Ubicación real y años** — la lista dice si una oferta parece admitir el país del usuario y cuántos años de experiencia pide, leyendo su texto con reglas (`domain/places.py` y `domain/years.py`), sin modelo. Sin migración: se calcula al leer y no se guarda.
 
 Lo que se decidió al implementarlo:
-- **Tres marcas, y ninguna descarta sola.** `Open to you` si el texto nombra el país o una región del perfil; `Says no` solo si una frase limita el puesto a otro lugar; `Maybe only` si la línea `Headquarters:` dice "Remote - USA" y nada más: una empresa con sede en EE. UU. puede contratar en cualquier parte. En pantalla fue `Check` hasta que el usuario lo leyó como una invitación a revisarla, no como una duda; en la API sigue siendo `check`. La casilla **Hide “Says no”** (`hide=no` en la dirección) está apagada al inicio.
+- **Tres marcas, y ninguna descarta sola.** `Open to you` si el texto nombra el país o una región del perfil; `Says no` solo si una frase limita el puesto a otro lugar; `Maybe only` si la línea `Headquarters:` dice "Remote - USA" y nada más: una empresa con sede en EE. UU. puede contratar en cualquier parte. B36 midió que esa línea es la ubicación del puesto, y ahora dice que no. En pantalla fue `Check` hasta que el usuario lo leyó como una invitación a revisarla, no como una duda; en la API sigue siendo `check`. La casilla **Hide “Says no”** (`hide=no` en la dirección) está apagada al inicio.
 - **Solo se leen las ofertas `worldwide`.** En las demás la fuente ya dice dónde, y el prefiltro lo compara (§6). Sin país en el perfil no hay marcas, y en las mandadas desde LinkedIn tampoco.
 - **Las frases se resaltan en el original y no se citan arriba** (`web/src/highlight.ts`). Citadas, una oferta con 13 empujaba el resto fuera de la pantalla, y arriba se mira para descartar rápido; una frase equivocada solo queda resaltada de más. De las 887 de las 737 ofertas abiertas que pasan algún perfil, todas se encuentran en el texto.
 - **La zona del perfil no creció:** **Edit** va junto al selector y **+ Add a profile** es su última opción, así que la casilla ocupa la fila que tenían esos dos enlaces.
@@ -1586,6 +1586,20 @@ Lo que se decidió al implementarlo:
 - **Las pantallas no hablan de cobros con un modelo local:** el aviso del import, el pie de `Draft`, el precio de `Regenerate` y las preguntas al salir tienen otro texto.
 
 *Listo:* adaptar e importar un CV sin key y sin gastar. Probado el 25-dic en el navegador, con `qwen3.5:9b` de verdad, sobre una base desechable, sin ninguna key y con datos inventados: escribir el primer CV desde texto libre (unos 35 s, con la carga del modelo), adaptarlo a una oferta (unos 10 s, un CV corto, sin ningún issue del validador), el PDF, y `Investment` con las dos llamadas en `By model` y nada pagado. No se probó en Linux ni con otro modelo.
+
+**B36 · La ubicación, leída de los datos** — una oferta que dice `Headquarters: Remote - US` pasa de `Maybe only` a `Says no`. Corrige una premisa de B34, sin modelo, sin migración y sin cambiar la API.
+
+Salió de una duda del usuario: el resumen con un modelo (B37) iba a preguntar también si la oferta admite su país, y eso trataba el síntoma. El dato ya llega en cada sync.
+- **La línea `Headquarters:` es la ubicación del puesto y no la sede.** Comprobado el 25-dic: de 140 ofertas encontradas en el tablero de Greenhouse de su empresa, en 137 era idéntica a la ubicación de ahí; las otras 3 son de Airbnb. Y 42 de las 48 empresas con tres o más ofertas tienen varias "sedes".
+- **Dice que no si cada opción remota de la línea nombra su lugar** y ninguno es el del usuario. `;`, `|`, `/` y "or" separan las opciones. "United States | Remote" sigue en `Maybe only`, porque ahí "Remote" puede ser desde cualquier parte.
+- **El texto todavía puede abrir la puerta:** una frase que admite el lugar del usuario gana, y "other locations will be considered" o "from a different location than listed" dejan la oferta en `Maybe only`. Ante la duda, `Maybe only`: un `Says no` equivocado puede esconder una oferta, y un `Maybe only` de más cuesta un minuto.
+- **El costo:** una empresa que escribe "Remote - US" podría hacer una excepción. Por eso nada se oculta sin marcar **Hide “Says no”**.
+
+Probado el 25-dic con las 178 ofertas del perfil de Ecuador: 136 `Says no` (eran 22), 18 `Maybe only` (eran 132), 3 `Open to you` y 21 sin marca. Se compararon con el tablero y el formulario de cada empresa, que suelen preguntar dónde vive la persona o si puede trabajar en ese país:
+- **En las 136, ninguna dice que admite Ecuador.** En 122 lo respaldan el formulario, la empresa o el texto; en 14 solo está la ubicación.
+- **Con 108 ofertas que el perfil no muestra, y que no se usaron para escribir la regla:** 97 `Says no`; el formulario respalda 76 y no contradice ninguna. En las otras 21 no se pudo comprobar.
+- **Un error encontrado así:** 8 ofertas de Grafana Labs decían que no, aunque su texto habla de postular desde otro lugar. De ahí salió la segunda frase.
+- **Lo que no prueba:** preguntar por el permiso de trabajo no es rechazar, y muchas ofertas son de las mismas empresas.
 
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 
