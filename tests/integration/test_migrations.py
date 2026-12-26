@@ -178,7 +178,7 @@ def test_the_resumes_before_012_keep_the_jobs_they_printed(empty_database: URL):
         )
     engine.dispose()
 
-    alembic(empty_database, "upgrade", "head")
+    alembic(empty_database, "upgrade", "012")
 
     with connect(empty_database) as conn:
         row = conn.execute(
@@ -194,6 +194,58 @@ def test_the_resumes_before_012_keep_the_jobs_they_printed(empty_database: URL):
         ]
     }
     assert (row.facts_json, row.edited_at) == (facts, None)
+
+
+def test_the_resumes_before_013_say_nothing_of_why_the_user_wants_the_job(
+    empty_database: URL,
+):
+    alembic(empty_database, "upgrade", "012")
+    engine = engine_for(empty_database)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO resume_versions (language, content_json, facts_json)"
+                """ VALUES ('en', '{"headline": "QA"}', '{}')"""
+            )
+        )
+    alembic(empty_database, "upgrade", "head")
+    with engine.begin() as conn:
+        first = conn.scalar(text("SELECT content_json FROM resume_versions"))
+        conn.execute(
+            text(
+                "UPDATE resume_versions"
+                """ SET content_json = content_json || '{"interest": "You test."}'"""
+            )
+        )
+
+    # Going back and forth loses nothing of what was written since.
+    alembic(empty_database, "downgrade", "012")
+    alembic(empty_database, "upgrade", "head")
+
+    with engine.connect() as conn:
+        again = conn.scalar(text("SELECT content_json FROM resume_versions"))
+    engine.dispose()
+    assert first == {"headline": "QA", "interest": ""}
+    assert again == {"headline": "QA", "interest": "You test."}
+
+
+# What was spent does not go with the feature that spent it.
+def test_going_back_from_014_keeps_what_was_spent(empty_database: URL):
+    alembic(empty_database, "upgrade", "head")
+    with connect(empty_database) as conn:
+        conn.execute(
+            text(
+                "INSERT INTO llm_calls (task, model, tokens_in, tokens_out, cost_usd)"
+                " VALUES ('interest', 'a', 1, 1, 0.02)"
+            )
+        )
+        conn.commit()
+
+    alembic(empty_database, "downgrade", "013")
+
+    with connect(empty_database) as conn:
+        spent = conn.execute(text("SELECT task, cost_usd::float FROM llm_calls")).all()
+    assert spent == [("summary", 0.02)]
 
 
 def test_seed_has_the_four_sources_and_the_default_profile(empty_database: URL):

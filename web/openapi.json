@@ -1857,7 +1857,7 @@
           "resumes"
         ],
         "summary": "Edit Resume Version",
-        "description": "Replace what a generated resume says with what the user wrote.\n\nIt stays the same version, marked as edited, and is validated again. A\nbullet with an empty `source_id` is added to the facts of this version, and\nto no other. No model is called. One you applied with cannot be edited.",
+        "description": "Replace what a generated resume says with what the user wrote.\n\nIt stays the same version, marked as edited, and is validated again. A\nbullet with an empty `source_id` is added to the facts of this version, and\nto no other. An `interest` of null leaves the one there is. No model is called.\nOne you applied with cannot be edited.",
         "operationId": "edit_resume_version_api_resume_versions__version_id__put",
         "parameters": [
           {
@@ -1896,6 +1896,68 @@
           },
           "409": {
             "description": "It was sent with an application"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resume-versions/{version_id}/interest": {
+      "post": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Rewrite Resume Interest",
+        "description": "Write again only why the user wants the job, which costs money.\n\nThe rest of the version stays as it is.",
+        "operationId": "rewrite_resume_interest_api_resume_versions__version_id__interest_post",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeVersionDetailOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version"
+          },
+          "409": {
+            "description": "It was sent with an application, its posting has no description, or a model is already writing for it"
+          },
+          "502": {
+            "description": "The model gave no answer"
           },
           "422": {
             "description": "Validation Error",
@@ -2255,6 +2317,10 @@
             },
             "type": "array",
             "title": "Translations"
+          },
+          "interest": {
+            "type": "string",
+            "title": "Interest"
           }
         },
         "type": "object",
@@ -2264,7 +2330,8 @@
           "experiences",
           "projects",
           "skills_highlighted",
-          "translations"
+          "translations",
+          "interest"
         ],
         "title": "AdaptedResume",
         "description": "What a model answers when it adapts the facts to a posting."
@@ -3337,6 +3404,26 @@
         ],
         "title": "ImportedSkill"
       },
+      "InterestIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InterestIn",
+        "description": "What to write again why the user wants the job from."
+      },
       "Issue": {
         "properties": {
           "severity": {
@@ -3384,7 +3471,7 @@
           "message"
         ],
         "title": "Issue",
-        "description": "One thing the validator found.\n\nAttributes:\n    severity: 'blocking' if the resume would print what the facts do not\n        say, 'warning' if it is worth a look.\n    code: What kind of issue it is ('invented_number').\n    field: Where: 'headline', 'summary', the source_id of a bullet as the\n        model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'\n        or 'translation:' and the original.\n    message: What is wrong, for the user.\n    found: The number, the technology or the level it is about, as the\n        message names it. None if it is about none, or if the report is\n        from before this was kept.\n    elsewhere: Whether the facts do say what was found, but of something\n        else: another bullet, or the skills."
+        "description": "One thing the validator found.\n\nAttributes:\n    severity: 'blocking' if the resume would print what the facts do not\n        say, 'warning' if it is worth a look.\n    code: What kind of issue it is ('invented_number').\n    field: Where: 'headline', 'summary', 'interest', the source_id of a\n        bullet as the model wrote it ('exp:12'), 'experience:3',\n        'project:2', 'skill:7' or 'translation:' and the original.\n    message: What is wrong, for the user.\n    found: The number, the technology or the level it is about, as the\n        message names it. None if it is about none, or if the report is\n        from before this was kept.\n    elsewhere: Whether the facts do say what was found, but of something\n        else: another bullet, or the skills."
       },
       "JobDetailOut": {
         "properties": {
@@ -4535,6 +4622,17 @@
             },
             "type": "array",
             "title": "Translations"
+          },
+          "interest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interest"
           }
         },
         "additionalProperties": false,
@@ -4545,10 +4643,11 @@
           "experiences",
           "projects",
           "skills_highlighted",
-          "translations"
+          "translations",
+          "interest"
         ],
         "title": "ResumeContentIn",
-        "description": "What a resume adapted to a posting says, as the user edited it.\n\nThe shape of AdaptedResume, with no text left empty but the summary."
+        "description": "What a resume adapted to a posting says, as the user edited it.\n\nThe shape of AdaptedResume, with no text left empty but the summary and the\ninterest."
       },
       "ResumeIn": {
         "properties": {
@@ -5600,7 +5699,8 @@
             "enum": [
               "resume",
               "import",
-              "summary"
+              "summary",
+              "interest"
             ],
             "title": "Task"
           },

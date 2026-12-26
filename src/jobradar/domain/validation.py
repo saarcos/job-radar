@@ -29,7 +29,7 @@ from jobradar.domain.facts import (
     stacks,
     texts_of,
 )
-from jobradar.domain.language import Language
+from jobradar.domain.language import Language, detect
 from jobradar.domain.numbers import numbers_in
 from jobradar.domain.tech_vocabulary import TechVocabulary
 
@@ -44,9 +44,9 @@ class Issue:
         severity: 'blocking' if the resume would print what the facts do not
             say, 'warning' if it is worth a look.
         code: What kind of issue it is ('invented_number').
-        field: Where: 'headline', 'summary', the source_id of a bullet as the
-            model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'
-            or 'translation:' and the original.
+        field: Where: 'headline', 'summary', 'interest', the source_id of a
+            bullet as the model wrote it ('exp:12'), 'experience:3',
+            'project:2', 'skill:7' or 'translation:' and the original.
         message: What is wrong, for the user.
         found: The number, the technology or the level it is about, as the
             message names it. None if it is about none, or if the report is
@@ -118,6 +118,8 @@ def validate(
     facts: FactsBundle,
     language: Language,
     vocabulary: TechVocabulary,
+    *,
+    posting: str,
 ) -> ValidationReport:
     """What the adapted resume says that the facts do not.
 
@@ -129,6 +131,9 @@ def validate(
             printed.
         vocabulary: The technologies to recognize. The stacks of the facts are
             added to it.
+        posting: The text of the posting. Why the user wants the job speaks of
+            it too, so what only the posting says is there no more than a
+            warning. '' if there is none.
 
     Raises:
         ValueError: There is no profile.
@@ -146,6 +151,7 @@ def validate(
     ]
     if language != profile.facts_language:
         issues += check.translations(adapted)
+    issues += check.interest(adapted.interest, posting)
     return ValidationReport(tuple(issues))
 
 
@@ -199,7 +205,7 @@ class _Checker:
         self._translatable = set(translatable(facts))
 
     def statement(self, field: str, text: str) -> list[Issue]:
-        """The headline or the summary, against every fact."""
+        """A text about no job or project in particular, against every fact."""
         issues = [
             _blocking(
                 "invented_number", field, f"{n} appears nowhere in your facts.", str(n)
@@ -226,6 +232,29 @@ class _Checker:
             if level not in self._levels
         ]
         return issues
+
+    def interest(self, text: str, posting: str) -> list[Issue]:
+        """Why the user wants the job, against every fact and the posting.
+
+        Which of the two a number or a technology is said of, only the user can
+        tell: "I have 5 years" is an invention, and "you ask for 5" is not.
+        """
+        # Its own language, and not that of the resume: "once" is 11 in Spanish.
+        spoken = detect("", posting) or self._language
+        in_posting = {str(n) for n in numbers_in(posting, spoken)}
+        in_posting.update(self._names(self._vocabulary.find(posting)))
+        return [
+            _warning(
+                "only_in_posting",
+                "interest",
+                f"{issue.found} is in the posting and not in your facts:"
+                " check that you say it of them, not of yourself.",
+                issue.found,
+            )
+            if issue.severity == "blocking" and issue.found in in_posting
+            else issue
+            for issue in self.statement("interest", text)
+        ]
 
     def entries(
         self,

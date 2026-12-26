@@ -19,6 +19,8 @@ type Props = {
   /** The request that saves what was edited by hand. */
   saving: React.ComponentProps<typeof SaveFoot>['saving']
   unsaved: boolean
+  /** Whether a model is writing only why the user wants the job: one at a time. */
+  rewriting: boolean
   regenerate: ReturnType<typeof useResume>
   note: string
   onNote: (note: string) => void
@@ -29,7 +31,7 @@ type Props = {
  * change or from scratch. The last two wait for the changes to be saved: the
  * PDF is made from what is stored, and the model revises what is stored.
  */
-export function Desk({ version, saving, unsaved, regenerate, note, onNote }: Props) {
+export function Desk({ version, saving, unsaved, rewriting, regenerate, note, onNote }: Props) {
   const navigate = useNavigate()
   const why = useId()
   const { isPending: writing, error } = regenerate
@@ -74,7 +76,7 @@ export function Desk({ version, saving, unsaved, regenerate, note, onNote }: Pro
           </p>
           <button
             type="button"
-            disabled={unsaved || writing}
+            disabled={unsaved || writing || rewriting}
             onClick={() =>
               regenerate.mutate(
                 { language: version.language, regenerate: true, note: orNull(note) },

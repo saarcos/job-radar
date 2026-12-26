@@ -42,6 +42,7 @@ Name only what a user does, the handles, the state it needs and what proves it.
 - [Summarize a posting](./summarize-posting.md): have a model read it, and its cost.
 - [Adapt a resume](./adapt-resume.md): write it, check it, edit it, download it, and its cost.
 - [Edit an adapted resume](./edit-adapted.md): the order of its jobs, what is left out, and new bullets.
+- [Why them](./why-them.md): the answer for the form, written with the resume or on its own, and copied.
 - [Track an application](./track-application.md): apply, follow its status, delete it.
 - [Check the sources](./check-sources.md): fetch new postings.
 - [The first resume](./first-resume.md): the welcome, its six steps and the first search.

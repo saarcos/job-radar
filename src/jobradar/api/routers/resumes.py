@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response, status
 
 from jobradar.api.dependencies import DbSession, Renderer, ResumeModel
 from jobradar.api.schemas import (
+    InterestIn,
     ResumeContentIn,
     ResumeIn,
     ResumeOut,
@@ -19,6 +20,7 @@ from jobradar.application.resumes import (
     read_version,
     version_resume,
 )
+from jobradar.application.rewrite_interest import rewrite_interest
 from jobradar.domain.adaptation import AdaptedResume
 
 router = APIRouter(tags=["resumes"])
@@ -118,11 +120,42 @@ def edit_resume_version(
 
     It stays the same version, marked as edited, and is validated again. A
     bullet with an empty `source_id` is added to the facts of this version, and
-    to no other. No model is called. One you applied with cannot be edited.
+    to no other. An `interest` of null leaves the one there is. No model is called.
+    One you applied with cannot be edited.
     """
-    content = AdaptedResume.model_validate(body.model_dump())
+    content = AdaptedResume.model_validate(
+        body.model_dump() | {"interest": body.interest or ""}
+    )
+    keep_interest = body.interest is None
     return ResumeVersionDetailOut.of(
-        edit_version(session, renderer, version_id, content)
+        edit_version(session, renderer, version_id, content, keep_interest)
+    )
+
+
+@router.post(
+    "/resume-versions/{version_id}/interest",
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "No such version"},
+        status.HTTP_409_CONFLICT: {
+            "description": "It was sent with an application, its posting has no"
+            " description, or a model is already writing for it"
+        },
+        status.HTTP_502_BAD_GATEWAY: {"description": "The model gave no answer"},
+    },
+)
+def rewrite_resume_interest(
+    session: DbSession,
+    model: ResumeModel,
+    renderer: Renderer,
+    version_id: int,
+    body: InterestIn,
+) -> ResumeVersionDetailOut:
+    """Write again only why the user wants the job, which costs money.
+
+    The rest of the version stays as it is.
+    """
+    return ResumeVersionDetailOut.of(
+        rewrite_interest(session, model, renderer, version_id, body.reason)
     )
 
 

@@ -49,6 +49,7 @@ export type Education = Schemas['Education']
 export type Certification = Schemas['Certification']
 export type Language = Schemas['Profile']['facts_language']
 export type ResumeIn = Schemas['ResumeIn']
+export type InterestIn = Schemas['InterestIn']
 export type Resume = Schemas['ResumeOut']
 export type ResumeVersion = Schemas['ResumeVersionOut']
 export type ResumeVersionDetail = Schemas['ResumeVersionDetailOut']
@@ -193,6 +194,10 @@ export const getVersion = (id: number) => request<ResumeVersionDetail>(`/resume-
 
 export const putVersion = (id: number, body: ContentIn) =>
   send<ResumeVersionDetail>('PUT', `/resume-versions/${id}`, body)
+
+/** Have a model write again only why the user wants the job of a version. */
+export const postInterest = (id: number, body: InterestIn) =>
+  send<ResumeVersionDetail>('POST', `/resume-versions/${id}/interest`, body)
 
 /** Everything the user applied to, the latest first. */
 /** Take a posting out of those sent from LinkedIn. */

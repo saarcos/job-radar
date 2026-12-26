@@ -781,10 +781,33 @@ export interface paths {
          *
          *     It stays the same version, marked as edited, and is validated again. A
          *     bullet with an empty `source_id` is added to the facts of this version, and
-         *     to no other. No model is called. One you applied with cannot be edited.
+         *     to no other. An `interest` of null leaves the one there is. No model is called.
+         *     One you applied with cannot be edited.
          */
         put: operations["edit_resume_version_api_resume_versions__version_id__put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/resume-versions/{version_id}/interest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite Resume Interest
+         * @description Write again only why the user wants the job, which costs money.
+         *
+         *     The rest of the version stays as it is.
+         */
+        post: operations["rewrite_resume_interest_api_resume_versions__version_id__interest_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -950,6 +973,8 @@ export interface components {
             skills_highlighted: number[];
             /** Translations */
             translations: components["schemas"]["Translation"][];
+            /** Interest */
+            interest: string;
         };
         /**
          * ApplicationIn
@@ -1378,6 +1403,14 @@ export interface components {
             name: string;
         };
         /**
+         * InterestIn
+         * @description What to write again why the user wants the job from.
+         */
+        InterestIn: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
          * Issue
          * @description One thing the validator found.
          *
@@ -1385,9 +1418,9 @@ export interface components {
          *         severity: 'blocking' if the resume would print what the facts do not
          *             say, 'warning' if it is worth a look.
          *         code: What kind of issue it is ('invented_number').
-         *         field: Where: 'headline', 'summary', the source_id of a bullet as the
-         *             model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'
-         *             or 'translation:' and the original.
+         *         field: Where: 'headline', 'summary', 'interest', the source_id of a
+         *             bullet as the model wrote it ('exp:12'), 'experience:3',
+         *             'project:2', 'skill:7' or 'translation:' and the original.
          *         message: What is wrong, for the user.
          *         found: The number, the technology or the level it is about, as the
          *             message names it. None if it is about none, or if the report is
@@ -1814,7 +1847,8 @@ export interface components {
          * ResumeContentIn
          * @description What a resume adapted to a posting says, as the user edited it.
          *
-         *     The shape of AdaptedResume, with no text left empty but the summary.
+         *     The shape of AdaptedResume, with no text left empty but the summary and the
+         *     interest.
          */
         ResumeContentIn: {
             /** Headline */
@@ -1829,6 +1863,8 @@ export interface components {
             skills_highlighted: number[];
             /** Translations */
             translations: components["schemas"]["TranslationIn"][];
+            /** Interest */
+            interest: string | null;
         };
         /**
          * ResumeIn
@@ -2280,7 +2316,7 @@ export interface components {
              * Task
              * @enum {string}
              */
-            task: "resume" | "import" | "summary";
+            task: "resume" | "import" | "summary" | "interest";
             /** Model */
             model: string;
             /** Calls */
@@ -3848,6 +3884,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    rewrite_resume_interest_api_resume_versions__version_id__interest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeVersionDetailOut"];
+                };
+            };
+            /** @description No such version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was sent with an application, its posting has no description, or a model is already writing for it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The model gave no answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

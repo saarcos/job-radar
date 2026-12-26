@@ -354,6 +354,15 @@ class ResumeIn(BaseModel):
         return self
 
 
+class InterestIn(BaseModel):
+    """What to write again why the user wants the job from."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Their own reason, in their words.
+    reason: Word | None = None
+
+
 class ValidationOut(BaseModel):
     """What the validator found in a resume, in the order of the resume."""
 
@@ -591,7 +600,8 @@ class TranslationIn(_WholeIn):
 class ResumeContentIn(_WholeIn):
     """What a resume adapted to a posting says, as the user edited it.
 
-    The shape of AdaptedResume, with no text left empty but the summary.
+    The shape of AdaptedResume, with no text left empty but the summary and the
+    interest.
     """
 
     headline: Word
@@ -601,6 +611,9 @@ class ResumeContentIn(_WholeIn):
     projects: list[AdaptedEntryIn]
     skills_highlighted: list[int]
     translations: list[TranslationIn]
+    # Why the user wants the job; it is not printed. '' for none, and null to leave
+    # the one there is: a model may have written another since it was read.
+    interest: Annotated[str, StringConstraints(strip_whitespace=True)] | None
 
 
 class ApplicationIn(_WholeIn):

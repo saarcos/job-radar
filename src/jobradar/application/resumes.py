@@ -1,14 +1,15 @@
 """The user's resumes, as they are read and downloaded: the base one, with every
 fact, and those adapted to a posting."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import ResumeVersionRow
+from jobradar.adapters.persistence.models import JobPostingRow, ResumeVersionRow
 from jobradar.adapters.persistence.repositories.applications import was_sent
 from jobradar.adapters.persistence.repositories.facts import load_facts
+from jobradar.adapters.persistence.repositories.posting_queries import get_posting
 from jobradar.adapters.persistence.repositories.resume_versions import (
     get_version,
     lock_version,
@@ -94,7 +95,7 @@ def read_version(
     Raises:
         NotFoundError: No version has this id.
     """
-    return _whole(session, renderer, _version(session, version_id))
+    return whole(session, renderer, _version(session, version_id))
 
 
 def edit_version(
@@ -102,6 +103,7 @@ def edit_version(
     renderer: ResumeRenderer,
     version_id: int,
     content: AdaptedResume,
+    keep_interest: bool = False,
 ) -> ResumeVersion:
     """A generated resume, as the user edited it by hand.
 
@@ -109,25 +111,25 @@ def edit_version(
     bullets the user added go into its facts. It is validated again against
     them, with the vocabulary there is now.
 
+    Args:
+        keep_interest: Leave the interest there is, and not that of the content.
+
     Raises:
         NotFoundError: No version has this id.
         ConflictError: It was sent with an application, which keeps what was sent.
     """
-    # Locked: what is added is added to the facts that are read here.
-    version = _found(lock_version(session, version_id), version_id)
-    if was_sent(session, version_id):
-        raise ConflictError(
-            "this resume was sent with your application: regenerate it to change it"
-        )
+    version = version_to_change(session, version_id)
     facts = stored_facts(version)
     shown = printed(facts, stored_content(version), version.language)
+    if keep_interest:
+        content = content.model_copy(update={"interest": shown.interest})
     facts, content = with_added_bullets(
         facts, shown, content, _next_bullet_id(session, version)
     )
-    report = validate(content, facts, version.language, default_vocabulary())
-    save_edit(session, version, content.model_dump(), asdict(facts), asdict(report))
+    report = checked(session, version, content, facts)
+    save_edit(session, version, content, facts, report)
     session.commit()
-    return _whole(session, renderer, version)
+    return whole(session, renderer, version)
 
 
 def version_resume(
@@ -141,6 +143,44 @@ def version_resume(
     version = _version(session, version_id)
     resume = adapt(stored_facts(version), stored_content(version), version.language)
     return ResumePdf(version.language, renderer.to_pdf(resume, version.language))
+
+
+def version_to_change(session: Session, version_id: int) -> ResumeVersionRow:
+    """A version that no one else changes until the session commits.
+
+    Raises:
+        NotFoundError: No version has this id.
+        ConflictError: It was sent with an application, which keeps what was sent.
+    """
+    version = _found(lock_version(session, version_id), version_id)
+    if was_sent(session, version_id):
+        raise ConflictError(
+            "this resume was sent with your application: regenerate it to change it"
+        )
+    return version
+
+
+def checked(
+    session: Session,
+    version: ResumeVersionRow,
+    content: AdaptedResume,
+    facts: FactsBundle,
+) -> ValidationReport:
+    """What the validator finds in a version that now says this, from these facts."""
+    posting_id = version.job_posting_id
+    posting = None if posting_id is None else get_posting(session, posting_id)
+    return validate(
+        content,
+        facts,
+        version.language,
+        default_vocabulary(),
+        posting="" if posting is None else posting_text(posting),
+    )
+
+
+def posting_text(posting: JobPostingRow) -> str:
+    """What a posting says, to check a resume against it."""
+    return f"{posting.title}\n{posting.company}\n{posting.description_md or ''}"
 
 
 def stored_facts(version: ResumeVersionRow) -> FactsBundle:
@@ -160,9 +200,10 @@ def stored_report(version: ResumeVersionRow) -> ValidationReport | None:
     return _REPORT.validate_python(version.validation_json)
 
 
-def _whole(
+def whole(
     session: Session, renderer: ResumeRenderer, version: ResumeVersionRow
 ) -> ResumeVersion:
+    """A stored version, as it prints."""
     facts = stored_facts(version)
     content = printed(facts, stored_content(version), version.language)
     pages = renderer.pages(adapt(facts, content, version.language), version.language)

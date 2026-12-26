@@ -5,6 +5,7 @@ import {
   skipToken,
   useIsMutating,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
@@ -27,12 +28,14 @@ import {
   getVersion,
   getVersions,
   postPreview,
+  postInterest,
   postResume,
   postSummary,
   postSync,
   putVersion,
   type Models,
   type ResumeIn,
+  type ResumeVersion,
   type SearchFilters,
 } from './client'
 import { useFilters } from '../filters'
@@ -185,6 +188,41 @@ export function useEditVersion(id: number) {
       return queryClient.invalidateQueries({ queryKey: ['resume-versions', saved.job_posting_id] })
     },
   })
+}
+
+/**
+ * Have a model write again only why the user wants the job of a version. What
+ * was spent is read again: a call that fails is paid for too.
+ */
+export function useRewriteInterest({ id, job_posting_id }: ResumeVersion) {
+  const queryClient = useQueryClient()
+  const mutationKey = ['interest', id]
+  // The last one, also if it was asked for before leaving the version and coming back.
+  const last = useMutationState({
+    filters: { mutationKey },
+    select: ({ state: { status, error } }) => ({ status, error }),
+  }).at(-1)
+  const { mutate } = useMutation({
+    mutationKey,
+    mutationFn: (reason: string | null) => postInterest(id, { reason }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(['resume-version', id], saved)
+    },
+    // If it was refused, what is on screen may be old.
+    onError: () => queryClient.invalidateQueries({ queryKey: ['resume-version', id] }),
+    onSettled: () =>
+      Promise.all(
+        [['job', job_posting_id], ['spend']].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
+  })
+  /** So that how the last one went is not said again. */
+  function forget() {
+    const cache = queryClient.getMutationCache()
+    for (const mutation of cache.findAll({ mutationKey })) cache.remove(mutation)
+  }
+  return { write: mutate, writing: last?.status === 'pending', error: last?.error ?? null, forget }
 }
 
 /**

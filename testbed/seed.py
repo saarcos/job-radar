@@ -1,9 +1,12 @@
 """What the testbed's database starts with: made up, and the same every time."""
 
 import random
+import time
 from datetime import UTC, datetime, timedelta
 
+from psycopg.errors import LockNotAvailable
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import Base, SearchProfileRow
@@ -23,6 +26,9 @@ _SOURCE = "weworkremotely"
 
 # Postgres takes at most 65535 values per statement, and a posting has 17.
 _BATCH = 1000
+
+# More than any request of the testbed takes.
+_LOCK_SECONDS = 20
 
 # As long as the median of 1245 real descriptions on 2026-12-21, in characters.
 _DESCRIPTION_LENGTH = 5200
@@ -129,7 +135,32 @@ def fill(session: Session, *, postings: int, facts: bool) -> None:
 # among the models. RESTART IDENTITY: the same ids every time.
 def _empty(session: Session) -> None:
     tables = [name for name in Base.metadata.tables if name != "sources"]
+    _lock(session, tables)
     session.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY"))
+
+
+def _lock(session: Session, tables: list[str]) -> None:
+    """Take every table at once, when no request is using any of them.
+
+    The page of the test before may still be asking for something. TRUNCATE takes
+    the tables one by one, and waiting for one with others taken is a deadlock if
+    that request needs one of those.
+    """
+    lock = text(f"LOCK TABLE {', '.join(tables)} IN ACCESS EXCLUSIVE MODE NOWAIT")
+    deadline = time.monotonic() + _LOCK_SECONDS
+    while True:
+        try:
+            session.execute(lock)
+            return
+        except OperationalError as error:
+            # Lets go of those it took.
+            session.rollback()
+            if (
+                not isinstance(error.orig, LockNotAvailable)
+                or time.monotonic() > deadline
+            ):
+                raise
+            time.sleep(0.05)
 
 
 def _profile(name: str, words: list[str], *, is_default: bool) -> SearchProfileRow:

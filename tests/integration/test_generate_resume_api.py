@@ -61,6 +61,7 @@ def answer(client: TestClient, bullet: str = "Designed the API.") -> AdaptedResu
             "projects": [],
             "skills_highlighted": [],
             "translations": [],
+            "interest": "You need REST APIs, and I designed one.",
         }
     )
 
@@ -113,6 +114,7 @@ def answer_shape() -> dict[str, Any]:
         "projects": [],
         "skills_highlighted": [],
         "translations": [],
+        "interest": "",
     }
 
 
@@ -687,6 +689,55 @@ def test_a_note_keeps_the_jobs_as_the_user_left_them(
     # With no note it is written again from the facts, with all of them.
     assert job_ids(content_of(client, again["id"])) == everyone
     assert again["validation"]["ok"] is False
+
+
+def test_a_resume_comes_with_why_the_user_wants_the_job(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session, description="We need 5 years of REST APIs.")
+    version = generate(client, posting).json()["id"]
+    content = content_of(client, version)
+
+    written = "You need 5 years of APIs.\n\nI designed 1 with 9 people."
+    edited = edit(client, version, {**content, "interest": f" {written} "}).json()
+
+    assert content["interest"] == "You need REST APIs, and I designed one."
+    assert edited["content"]["interest"] == content_of(client, version)["interest"]
+    assert edited["content"]["interest"] == written
+    # What the posting says is told from what nobody said.
+    assert [
+        (issue["severity"], issue["field"], issue["found"])
+        for issue in edited["validation"]["issues"]
+    ] == [("warning", "interest", "5"), ("blocking", "interest", "9")]
+    assert "9 people" not in pdf_text(client, version)
+
+
+def test_a_blank_reason_is_none(client: TestClient, session: Session):
+    add_facts(client)
+    # As the client of a model reads it.
+    blank = AdaptedResume.model_validate(
+        answer(client).model_dump() | {"interest": " \n"}
+    )
+    use(FakeLLMClient(blank))
+
+    version = generate(client, add_posting(session)).json()["id"]
+
+    assert content_of(client, version)["interest"] == ""
+
+
+def test_a_resume_may_say_nothing_of_why_the_user_wants_the_job(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    version = generate(client, add_posting(session)).json()["id"]
+
+    response = edit(client, version, {**content_of(client, version), "interest": " "})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["content"]["interest"] == ""
 
 
 ADDED = {"source_id": "", "text": "Trained 4 developers."}

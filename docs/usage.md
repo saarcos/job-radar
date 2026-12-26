@@ -121,9 +121,17 @@ latest version and changes only that (about US$0.065 on 2026-12-17): your jobs s
 left them, and it gets the bullets you added, which it may reword or leave out as any
 other. Empty, it writes the resume again from your facts, without any of that. Either way the version before stays.
 
+**Why them**, below the resume, answers the form that asks why you are interested in the
+company. It is written with the resume, from your facts and the posting, and it is not in the
+PDF. Edit it, **Save** and **Copy** it, there or with **Copy why them** on the posting. **Write
+only this again** has the model write another one and leaves the resume as it is (about US$0.04
+on 2026-12-26). Give it your real reason if you have one: it is the only part that the model
+cannot know. A resume from before this has it empty, and **Write it** fills it in.
+
 Each adapted resume is checked against your facts, with no model, when it is
 written and every time you save it: a number or a named technology your facts
-lack is shown next to the text it is in, and so is what is worth a look. Nothing
+lack is shown next to the text it is in, and so is what is worth a look, such as a number of
+**Why them** that is only in the posting. Nothing
 else is checked, so **read each resume before sending it**. If a technology you
 did use is flagged because you wrote it under another name, add that name to
 `src/jobradar/domain/tech_vocabulary.toml` and run `docker compose up -d --build`.
@@ -284,6 +292,11 @@ curl localhost:8000/api/resume-versions/1
 curl -X POST localhost:8000/api/jobs/1/resume \
   -H "Content-Type: application/json" \
   -d '{"language": "en", "regenerate": true, "note": "Make the headline shorter."}'
+
+# Ask the model to write again only why you want the job, from your own reason, or
+# from null. The rest of version 1 stays as it is.
+curl -X POST localhost:8000/api/resume-versions/1/interest \
+  -H "Content-Type: application/json" -d '{"reason": "I have bought from them for years."}'
 
 # Record that you applied to posting 1 with version 1 of its resume; null if you
 # did not record which. The answer has the id of the application; here, 1.

@@ -109,6 +109,7 @@ def answer(**changes: object) -> AdaptedResume:
         ],
         "skills_highlighted": [3, 1],
         "translations": [],
+        "interest": "You ship every day, as I do.",
     }
     return AdaptedResume.model_validate(values | changes)
 
@@ -289,7 +290,7 @@ def test_a_job_listed_twice_prints_its_first_entry() -> None:
 
 
 def test_the_example_answer_is_one_the_validator_accepts() -> None:
-    report = validate(answer(), FACTS, "en", default_vocabulary())
+    report = validate(answer(), FACTS, "en", default_vocabulary(), posting="")
 
     assert report.issues == ()
 
@@ -342,7 +343,9 @@ def test_what_is_wrong_in_the_jobs_of_an_answer_is_still_reported() -> None:
 
     codes = [
         issue.code
-        for issue in validate(told, FACTS, "en", default_vocabulary()).issues
+        for issue in validate(
+            told, FACTS, "en", default_vocabulary(), posting=""
+        ).issues
         if issue.field.startswith("experience:")
     ]
 
@@ -365,7 +368,15 @@ def test_printed_leaves_out_what_adapt_does_not_print() -> None:
     ]
     assert resume.projects == [AdaptedEntry(id=2, bullets=[])]
     assert resume.skills_highlighted == [3, 1]
-    assert (resume.headline, resume.summary) == (MESSY.headline, MESSY.summary)
+    assert (resume.headline, resume.summary, resume.interest) == (
+        MESSY.headline,
+        MESSY.summary,
+        MESSY.interest,
+    )
+
+
+def test_why_the_user_wants_the_job_is_in_no_printed_text() -> None:
+    assert adapt(FACTS, answer(), "en") == adapt(FACTS, answer(interest=""), "en")
 
 
 def test_printed_keeps_only_the_translations_adapt_applies() -> None:

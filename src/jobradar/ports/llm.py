@@ -8,8 +8,9 @@ from pydantic import BaseModel
 LLMProvider = Literal["anthropic", "openai", "ollama"]
 
 # What a model is asked for: to adapt a resume to a posting, to read the user's
-# first one, or to summarize a posting.
-LLMTask = Literal["resume", "import", "summary"]
+# first one, to summarize a posting, or to write again only why the user wants
+# the job.
+LLMTask = Literal["resume", "import", "summary", "interest"]
 
 
 @dataclass(frozen=True)

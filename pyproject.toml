@@ -55,5 +55,7 @@ module = ["weasyprint"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
+# For testbed/, which is not installed.
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = ["--import-mode=importlib"]

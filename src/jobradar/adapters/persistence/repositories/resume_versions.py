@@ -1,12 +1,15 @@
 from contextlib import AbstractContextManager
-from typing import Any
+from dataclasses import asdict
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.locks import try_lock
 from jobradar.adapters.persistence.models import ResumeVersionRow
+from jobradar.domain.adaptation import AdaptedResume
+from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
+from jobradar.domain.validation import ValidationReport
 
 # Names these locks among the advisory locks of this database, as _SYNC_LOCK
 # does its own. The posting tells one from another.
@@ -53,16 +56,26 @@ def versions_of(session: Session, job_posting_id: int) -> list[ResumeVersionRow]
     return list(session.scalars(query))
 
 
+def save_content(
+    session: Session,
+    version: ResumeVersionRow,
+    content: AdaptedResume,
+    report: ValidationReport,
+) -> None:
+    """Replace what a version says with what a model wrote."""
+    version.content_json = content.model_dump()
+    version.validation_json = asdict(report)
+    session.flush()
+
+
 def save_edit(
     session: Session,
     version: ResumeVersionRow,
-    content_json: dict[str, Any],
-    facts_json: dict[str, Any],
-    validation_json: dict[str, Any],
+    content: AdaptedResume,
+    facts: FactsBundle,
+    report: ValidationReport,
 ) -> None:
     """Replace what a version says with what the user wrote, and mark it as edited."""
-    version.content_json = content_json
-    version.facts_json = facts_json
-    version.validation_json = validation_json
+    version.facts_json = asdict(facts)
     version.edited_at = func.now()
-    session.flush()
+    save_content(session, version, content, report)

@@ -51,6 +51,7 @@ def resume(*jobs: AdaptedEntry, projects: tuple[AdaptedEntry, ...] = ()):
         projects=list(projects),
         skills_highlighted=[],
         translations=[],
+        interest="",
     )
 
 
@@ -115,7 +116,7 @@ def test_what_a_model_made_of_an_added_bullet_is_not_the_users_word() -> None:
     after, content = add(facts, by_model, saved)
 
     assert after == facts
-    (issue,) = validate(content, after, "en", default_vocabulary()).issues
+    (issue,) = validate(content, after, "en", default_vocabulary(), posting="").issues
     assert (issue.code, issue.field, issue.found) == ("invented_number", "exp:8", "40")
 
 
@@ -163,13 +164,14 @@ def test_an_added_bullet_is_the_word_of_the_user() -> None:
 
     facts, content = add(FACTS, STORED, edited)
 
-    assert validate(content, facts, "en", default_vocabulary()).issues == ()
+    assert validate(content, facts, "en", default_vocabulary(), posting="").issues == ()
     # Without it, nobody said four.
     (issue,) = validate(
         resume().model_copy(update={"headline": edited.headline}),
         FACTS,
         "en",
         default_vocabulary(),
+        posting="",
     ).issues
     assert issue.code == "invented_number"
 
@@ -181,5 +183,5 @@ def test_an_added_bullet_is_not_read_in_the_language_of_the_facts() -> None:
 
     facts, content = add(FACTS, STORED, edited)
 
-    (issue,) = validate(content, facts, "en", default_vocabulary()).issues
+    (issue,) = validate(content, facts, "en", default_vocabulary(), posting="").issues
     assert (issue.field, issue.found) == ("summary", "11")

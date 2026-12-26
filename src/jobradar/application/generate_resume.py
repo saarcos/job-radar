@@ -14,7 +14,12 @@ from jobradar.adapters.persistence.repositories.resume_versions import (
 from jobradar.application.ask_model import ask_model
 from jobradar.application.errors import ConflictError, NotFoundError
 from jobradar.application.resume_prompt import PROMPT_VERSION, SYSTEM, user_message
-from jobradar.application.resumes import stored_content, stored_facts, stored_report
+from jobradar.application.resumes import (
+    posting_text,
+    stored_content,
+    stored_facts,
+    stored_report,
+)
 from jobradar.domain.adaptation import AdaptedResume, printed, with_jobs
 from jobradar.domain.facts import FactsBundle
 from jobradar.domain.language import Language
@@ -105,6 +110,7 @@ def _write(
 
     # Before the model is asked, which expires the row.
     posting_id = posting.id
+    wanted = posting_text(posting)
     current = None
     if note is not None and latest is not None:
         facts = stored_facts(latest)
@@ -131,7 +137,7 @@ def _write(
 
     jobs = facts.experiences if current is None else current.experiences
     content = with_jobs(facts, result.value, [job.id for job in jobs])
-    report = validate(content, facts, language, default_vocabulary())
+    report = validate(content, facts, language, default_vocabulary(), posting=wanted)
     version = ResumeVersionRow(
         job_posting_id=posting_id,
         language=language,

@@ -373,6 +373,15 @@ into the facts of its version, marked `added`, and not into the user's
 (`domain/editing.py`). B38 in `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-26
 in the browser, on a throwaway copy and with the fake model.
 
+**B39 · Why them — done.** An adapted resume comes with the answer to "Why are you interested in
+working at this company?", in its field `interest`: edited and saved with it, checked, locked
+once it is sent, and never printed. **Copy why them** is on the posting too. **Write only this
+again** has the model rewrite just that, from the reason of the user if they give one
+(`application/rewrite_interest.py`), as a task of its own in `Investment`. Migrations 013 and
+014. B39 in `IMPLEMENTATION.md` has what was decided and what it cost. Checked on 2026-12-26 in
+the browser, on a throwaway copy and with the fake model. The resume was
+written once with a real one, and why them alone twice: with a reason of the user and without.
+
 ## Next
 
 The first version is complete. What follows is **B33, many applications marked as ghosted at
@@ -386,6 +395,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
 
 - **A technology cannot be removed from a job in an adapted resume.** The stack is printed as
   the facts have it. It was left out of B38, for a block of its own.
+- **Why them does not search the web.** It has only the posting and the facts. Claude has a tool
+  for it, at US$0.01 a search on 2026-12-26; OpenAI and the local models would need their own.
+- **No real model has written why them in Spanish.** It was tried in English.
 - **No real model has revised a resume with a bullet added by hand.** It gets it as one more
   fact, and the tests use a fake model.
 - **Reloading while a resume is written forgets it.** The screen offers **Adapt resume**

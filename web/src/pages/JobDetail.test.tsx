@@ -627,6 +627,26 @@ describe('the resume for a posting', () => {
     expect(resumeRequests()).toEqual([])
   })
 
+  test('comes with why them, to copy it for the form', async () => {
+    const stored = version({ id: 7 })
+    api.versions = [{ ...stored, content: { ...stored.content, interest: 'You need APIs.' } }]
+    const { user } = renderScreen('/jobs/1')
+
+    await user.click(await button('Copy why them'))
+
+    expect(await navigator.clipboard.readText()).toBe('You need APIs.')
+    expect(await button('Copied')).toBeDefined()
+  })
+
+  test('without why them has nothing to copy', async () => {
+    api.versions = [version({ id: 7 })]
+    renderScreen('/jobs/1')
+
+    await open()
+    await waitFor(() => expect(api.requests).toContain('GET /api/resume-versions/7'))
+    expect(screen.queryByRole('button', { name: 'Copy why them' })).toBeNull()
+  })
+
   test.each([
     { average: '0.069581', there: true },
     { average: null, there: false },
