@@ -8,11 +8,17 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Event
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import SourceRow, SyncRunRow
+from jobradar.adapters.persistence.models import (
+    SearchProfileRow,
+    SourceRow,
+    SyncRunRow,
+)
+from jobradar.adapters.sources.himalayas import HimalayasSource
 from jobradar.api.dependencies import job_sources
 from jobradar.api.main import app
 from jobradar.domain.entities import JobData, RawJob
@@ -168,3 +174,28 @@ def test_runs_lists_the_latest_twenty_newest_first(client, session):
         "postings_seen": 20,
         "error": None,
     }
+
+
+# Himalayas has over 100,000 postings: it is asked only for those of one place.
+@pytest.mark.parametrize("country", ["EC", None])
+def test_himalayas_is_asked_for_the_country_of_the_default_profile(session, country):
+    default = session.scalars(
+        select(SearchProfileRow).where(SearchProfileRow.is_default)
+    ).one()
+    default.country = country
+    session.add(
+        SearchProfileRow(
+            name="Another",
+            include_keywords=[],
+            exclude_keywords=[],
+            exclude_seniority=[],
+            country="DE",
+        )
+    )
+    session.flush()
+
+    [himalayas] = [
+        source for source in job_sources(session) if isinstance(source, HimalayasSource)
+    ]
+
+    assert himalayas.country == country

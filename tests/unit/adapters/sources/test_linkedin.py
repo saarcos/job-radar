@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from jobradar.adapters.sources import SOURCES, linkedin
+from jobradar.adapters.sources import linkedin, sources_for
 
 DESCRIPTION = (
     "<p><strong>About the role</strong></p>"
@@ -28,7 +28,7 @@ def job(**changes):
 
 # The extension reads one posting at a time: there is nothing to fetch.
 def test_no_sync_fetches_it():
-    assert linkedin.SLUG not in {source.slug for source in SOURCES}
+    assert linkedin.SLUG not in {source.slug for source in sources_for(None)}
 
 
 def test_the_link_is_made_from_the_id():

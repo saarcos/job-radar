@@ -158,6 +158,15 @@ def test_waits_a_minute_if_it_is_not_told_how_long(waits):
     assert waits == [60]
 
 
+def test_does_not_wait_for_hours(waits):
+    api = FakeApi(refused(429, **{"Retry-After": "36000"}))
+
+    with pytest.raises(httpx2.HTTPStatusError):
+        source_with(api).fetch()
+
+    assert waits == []
+
+
 # A failed fetch closes nothing; a partial one would close what it left out.
 @pytest.mark.parametrize(
     "answers",

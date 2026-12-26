@@ -416,7 +416,7 @@
           "sync"
         ],
         "summary": "Run Sync",
-        "description": "Fetch every source and answer when it is done, about ten seconds later.\n\n409 if another sync is running. A source that fails does not fail the\nsync: its entry in the summary says so.",
+        "description": "Fetch every source and answer when it is done.\n\nThat is about ten seconds later, or over a minute if a source asks to wait.\n409 if another sync is running. A source that fails does not fail the\nsync: its entry in the summary says so.",
         "operationId": "run_sync_api_sync_post",
         "responses": {
           "200": {

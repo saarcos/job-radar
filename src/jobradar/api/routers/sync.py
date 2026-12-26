@@ -9,8 +9,9 @@ router = APIRouter(prefix="/sync", tags=["sync"])
 
 @router.post("")
 def run_sync(session: DbSession, sources: JobSources) -> SyncSummary:
-    """Fetch every source and answer when it is done, about ten seconds later.
+    """Fetch every source and answer when it is done.
 
+    That is about ten seconds later, or over a minute if a source asks to wait.
     409 if another sync is running. A source that fails does not fail the
     sync: its entry in the summary says so.
     """

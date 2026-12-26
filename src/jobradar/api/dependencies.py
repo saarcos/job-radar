@@ -10,8 +10,9 @@ from jobradar.adapters.llm.anthropic_client import AnthropicClient
 from jobradar.adapters.llm.ollama_client import OllamaClient
 from jobradar.adapters.llm.openai_client import OpenAIClient
 from jobradar.adapters.persistence.db import get_session, ping
+from jobradar.adapters.persistence.repositories.search_profiles import default_profile
 from jobradar.adapters.render.weasyprint_renderer import WeasyPrintRenderer
-from jobradar.adapters.sources import SOURCES
+from jobradar.adapters.sources import sources_for
 from jobradar.config import ModelChoice, Settings, get_settings
 from jobradar.ports.job_source import JobSource
 from jobradar.ports.llm import LLMClient
@@ -27,8 +28,10 @@ def database_is_up(session: DbSession) -> bool:
     return ping(session)
 
 
-def job_sources() -> Sequence[JobSource]:
-    return SOURCES
+def job_sources(session: DbSession) -> Sequence[JobSource]:
+    """The sources of a sync, for the country of the default profile."""
+    profile = default_profile(session)
+    return sources_for(profile.country if profile else None)
 
 
 JobSources = Annotated[Sequence[JobSource], Depends(job_sources)]

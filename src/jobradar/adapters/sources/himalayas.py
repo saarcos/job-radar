@@ -24,6 +24,8 @@ _MAX_PAGES = 40
 # Without a key they took some 70 requests a minute on 2026-12-26, and then
 # answered 429 with the seconds left in Retry-After.
 _DEFAULT_WAIT_SECONDS = 60
+# How long to wait is their word, and no other sync can run meanwhile.
+_MAX_WAIT_SECONDS = 120
 
 # excerpt repeats the start of the description, and the logo is not shown.
 _DROPPED = frozenset({"excerpt", "companyLogo"})
@@ -98,8 +100,8 @@ class HimalayasSource:
             searches: What to search for.
             transport: What answers the requests, for the tests.
         """
+        self.country = country
         self.searches = searches
-        self._place = {"country": country} if country else {"worldwide": "true"}
         self._transport = transport
 
     # A search that fails fails the whole fetch: with some postings missing,
@@ -116,11 +118,12 @@ class HimalayasSource:
         return _first_per_id(raws)
 
     def _fetch_search(self, client: httpx2.Client, search: str) -> list[RawJob]:
+        place = {"country": self.country} if self.country else {"worldwide": "true"}
         raws: list[RawJob] = []
         for page in range(1, _MAX_PAGES + 1):
             params = {
                 "q": search,
-                **self._place,
+                **place,
                 "ai_training": "hide",
                 "sort": "recent",
                 "page": str(page),
@@ -177,8 +180,10 @@ class HimalayasSource:
 def _get(client: httpx2.Client, params: dict[str, str]) -> dict[str, Any]:
     response = client.get(_SEARCH_URL, params=params)
     if response.status_code == httpx2.codes.TOO_MANY_REQUESTS:
-        time.sleep(int(response.headers.get("Retry-After", _DEFAULT_WAIT_SECONDS)))
-        response = client.get(_SEARCH_URL, params=params)
+        wait = int(response.headers.get("Retry-After", _DEFAULT_WAIT_SECONDS))
+        if wait <= _MAX_WAIT_SECONDS:
+            time.sleep(wait)
+            response = client.get(_SEARCH_URL, params=params)
     response.raise_for_status()
     body: dict[str, Any] = response.json()
     return body

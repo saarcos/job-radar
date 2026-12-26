@@ -10,4 +10,5 @@ def test_only_the_sources_a_sync_reads_are_listed_by_priority(client):
     assert response.json() == [
         {"slug": "getonboard", "name": "Get on Board"},
         {"slug": "weworkremotely", "name": "We Work Remotely"},
+        {"slug": "himalayas", "name": "Himalayas"},
     ]

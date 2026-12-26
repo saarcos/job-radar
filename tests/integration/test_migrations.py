@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import URL, text
 
 from jobradar.adapters.persistence.models import Base
-from jobradar.adapters.sources import SOURCES
+from jobradar.adapters.sources import sources_for
 from tests.integration.database import alembic, connect, engine_for, recreate_database
 
 POSTINGS_TABLES = {
@@ -110,7 +110,7 @@ def test_upgrade_at_head_does_nothing(empty_database: URL):
     assert "Running upgrade" in first
     assert "Running upgrade" not in second
     with connect(empty_database) as conn:
-        assert conn.scalar(text("SELECT count(*) FROM sources")) == 4
+        assert conn.scalar(text("SELECT count(*) FROM sources")) == 5
         assert conn.scalar(text("SELECT count(*) FROM search_profiles")) == 1
 
 
@@ -248,7 +248,45 @@ def test_going_back_from_014_keeps_what_was_spent(empty_database: URL):
     assert spent == [("summary", 0.02)]
 
 
-def test_seed_has_the_four_sources_and_the_default_profile(empty_database: URL):
+def test_going_back_from_015_drops_what_himalayas_brought(empty_database: URL):
+    alembic(empty_database, "upgrade", "head")
+    with connect(empty_database) as conn:
+        conn.execute(
+            text(
+                "INSERT INTO sync_runs (source_id, status)"
+                " SELECT id, 'ok' FROM sources WHERE slug IN"
+                " ('himalayas', 'getonboard')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO job_postings (canonical_key, company, title, url)"
+                " VALUES ('acme::qa', 'Acme', 'QA', 'https://himalayas.app/qa')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO job_posting_sources (job_posting_id, source_id,"
+                " external_id, url, payload_json, content_hash)"
+                " SELECT job_postings.id, sources.id, '1', job_postings.url, '{}', 'a'"
+                " FROM job_postings, sources WHERE slug = 'himalayas'"
+            )
+        )
+        conn.commit()
+
+    alembic(empty_database, "downgrade", "014")
+
+    with connect(empty_database) as conn:
+        sources = conn.scalars(text("SELECT slug FROM sources ORDER BY priority")).all()
+        runs = conn.scalar(text("SELECT count(*) FROM sync_runs"))
+        sightings = conn.scalar(text("SELECT count(*) FROM job_posting_sources"))
+        postings = conn.scalar(text("SELECT count(*) FROM job_postings"))
+    assert sources == ["getonboard", "weworkremotely", "remotive", "linkedin"]
+    # The posting stays, for whoever adapted a resume for it.
+    assert (runs, sightings, postings) == (1, 0, 1)
+
+
+def test_seed_has_the_five_sources_and_the_default_profile(empty_database: URL):
     alembic(empty_database, "upgrade", "head")
 
     with connect(empty_database) as conn:
@@ -272,6 +310,7 @@ def test_seed_has_the_four_sources_and_the_default_profile(empty_database: URL):
         ("remotive", "Remotive", False, 2),
         # Disabled since 009 added it: the user sends its postings by hand.
         ("linkedin", "LinkedIn", False, 3),
+        ("himalayas", "Himalayas", True, 4),
     ]
     # Neutral since 004 (IMPLEMENTATION.md §6): whoever clones the repo sees
     # every open posting until they write their own filters.
@@ -289,7 +328,7 @@ def test_sources_in_code_are_the_enabled_ones_in_the_seed(empty_database: URL):
     with connect(empty_database) as conn:
         enabled = set(conn.scalars(text("SELECT slug FROM sources WHERE enabled")))
 
-    assert {source.slug for source in SOURCES} == enabled
+    assert {source.slug for source in sources_for(None)} == enabled
 
 
 def test_migrations_and_models_define_the_same_constraints_and_indexes(

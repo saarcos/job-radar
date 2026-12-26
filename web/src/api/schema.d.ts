@@ -151,8 +151,9 @@ export interface paths {
         put?: never;
         /**
          * Run Sync
-         * @description Fetch every source and answer when it is done, about ten seconds later.
+         * @description Fetch every source and answer when it is done.
          *
+         *     That is about ten seconds later, or over a minute if a source asks to wait.
          *     409 if another sync is running. A source that fails does not fail the
          *     sync: its entry in the summary says so.
          */
