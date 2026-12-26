@@ -14,6 +14,7 @@ say whether they seem to take the user.
 - `search-marks` (**driven**): **Open to you**, **Maybe only** and **Says no**, in that order,
   with the ones that say nothing after the first.
 - `search-sentence` (**driven**): the sentence behind the mark is highlighted in the posting.
+- `search-line` (**driven**): with no such sentence, the location line is highlighted.
 - `search-hide-no` (**driven**): Hide “Says no” leaves those out.
 - `search-leave-out` (**driven**): titles that mention a word are not listed.
 - `search-default` (**driven**): Job Radar opens with the profile marked, which has no Delete.
@@ -30,9 +31,10 @@ say whether they seem to take the user.
 
 ## Driving it with verify.mjs
 
-Preconditions: the baseline, and four postings whose source says where they hire. The journey
-prepares them with `hiresIn()`: `Example 10` for the Americas, `Example 1` remote in the USA,
-`Example 2` the same and with a sentence that requires it, and `Example 3` only for the US.
+Preconditions: the baseline, and five postings whose source says where they hire. The journey
+prepares them with `hiresIn()`: `Example 10` for the Americas, `Example 1` in the United States
+or remote, `Example 2` remote in the USA with a sentence that requires it, `Example 3` only for
+the US, and `Example 4` remote in the USA with nothing else.
 
 Run it whole with `verify.mjs drive search-profiles`. Its steps, where `profile` is
 `getByRole('combobox', { name: 'Profile' })`:
@@ -44,18 +46,20 @@ Run it whole with `verify.mjs drive search-profiles`. Its steps, where `profile`
   `Your changes are not saved` appears; `Keep editing` stays.
 - **Place.** Choose `EC` in `Country you live in`, mark `Americas`, `Latin America` and `South
   America`, and `Save`. There are 19: without `Example 3`, the first one `Example 10` with `Open
-  to you`, and the last two `Example 1` with `Maybe only: United States` and `Example 2` with
-  `Says no: United States`.
+  to you`, and the last three `Example 1` with `Maybe only: United States`, and `Example 2` and
+  `Example 4` with `Says no: United States`.
 - **Sentence.** Open `Example 2`: `getByRole('article').locator('mark')` is the sentence.
-- **Hide.** Click the checkbox `Hide “Says no”`. There are 18, without `Example 2`.
+- **Line.** Open `Example 4`: the mark is `Remote - USA`, from the line `Headquarters:`.
+- **Hide.** Click the checkbox `Hide “Says no”`. There are 17, without `Example 2`
+  nor `Example 4`.
 - **Leave out.** Back in `Edit profile`, fill `Other words` with `sales` and `Save`. No Sales
   Manager is left, on the screen nor in `/api/jobs?profile_id=3`.
 - **Default.** Check `Open Job Radar with this profile` and `Save`. `Delete` goes away, and
   opening `/` shows this profile.
 - **Delete.** Edit `Ten words`, `Delete`, and `Delete it`. The list is now that of the default
   one, and `/api/search-profiles` has two.
-- **Proof.** `new`, `leaving`, `marks`, `sentence`, `hidden`, `default` and `deleted`, with what
-  each profile lists and the profiles stored.
+- **Proof.** `new`, `leaving`, `marks`, `sentence`, `line`, `hidden`, `default` and `deleted`,
+  with what each profile lists and the profiles stored.
 
 ## Gotchas
 

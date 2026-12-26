@@ -4,9 +4,10 @@ const USA = '**Headquarters:** Remote - USA'
 
 test('search-profiles', async ({ page, proof }) => {
   hiresIn(10, 'worldwide', '**Headquarters:** Remote - Americas')
-  hiresIn(1, 'worldwide', USA)
+  hiresIn(1, 'worldwide', '**Headquarters:** United States | Remote')
   hiresIn(2, 'worldwide', `${USA}\n\nYou must be based in the United States.`)
   hiresIn(3, ['US'])
+  hiresIn(4, 'worldwide', USA)
 
   const profile = page.getByRole('combobox', { name: 'Profile' })
   const rows = page.getByRole('list', { name: 'Postings' }).getByRole('listitem')
@@ -54,10 +55,12 @@ test('search-profiles', async ({ page, proof }) => {
     await expect(posting(page, 10)).toContainText('Open to you')
     await expect(posting(page, 1)).toContainText('Maybe only: United States')
     await expect(posting(page, 2)).toContainText('Says no: United States')
+    await expect(posting(page, 4)).toContainText('Says no: United States')
     // The likeliest to take the user first.
     await expect(rows.first()).toContainText('Example 10')
-    await expect(rows.nth(17)).toContainText('Example 1')
-    await expect(rows.last()).toContainText('Example 2')
+    await expect(rows.nth(16)).toContainText('Example 1')
+    await expect(rows.nth(17)).toContainText('Example 2')
+    await expect(rows.last()).toContainText('Example 4')
     await proof.screen('marks')
     await proof.stored('marks', '/api/jobs?profile_id=3')
   })
@@ -71,13 +74,22 @@ test('search-profiles', async ({ page, proof }) => {
     await proof.screen('sentence')
   })
 
+  await test.step('line: with no such sentence, the location is highlighted', async () => {
+    await posting(page, 4).click()
+    const line = page.getByRole('article').locator('mark')
+    await expect(line).toHaveText('Remote - USA')
+    await line.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await proof.screen('line')
+  })
+
   await test.step('hide: those that say no', async () => {
     // Not check(): the box is the address, and changes a moment after the click.
     const hide = page.getByRole('checkbox', { name: 'Hide “Says no”' })
     await hide.click()
     await expect(hide).toBeChecked()
-    await expect(rows).toHaveCount(18)
+    await expect(rows).toHaveCount(17)
     await expect(posting(page, 2)).toBeHidden()
+    await expect(posting(page, 4)).toBeHidden()
     await expect(posting(page, 1)).toBeVisible()
     await proof.screen('hidden')
     await hide.click()

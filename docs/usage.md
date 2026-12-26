@@ -62,9 +62,10 @@ With a country in the profile, the list also says what each posting that is open
 the whole world tells of it in its text:
 
 - **Open to you**: it names your country or one of your regions.
-- **Maybe only**: it names other places, such as "Remote - USA", without saying that it hires
-  only there. Read it before you discard it.
-- **Says no**: a sentence limits it to somewhere else. **Hide “Says no”**, under the
+- **Maybe only**: it names other places, but may hire outside them: "United States | Remote", or
+  a text that says that other locations will be considered. Read it before you discard it.
+- **Says no**: its location is somewhere else, such as "Remote - USA", or a sentence limits it to
+  another place. The company could still make an exception. **Hide “Says no”**, under the
   profile, leaves these out.
 
 The list starts with the **Open to you**, then come those with no mark, the

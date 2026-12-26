@@ -25,6 +25,8 @@ def mark(line: str, *paragraphs: str, country="EC", regions=LATAM) -> PlaceMark 
         ("Remote - USA", ("United States",)),
         ("-REMOTE, USA-", ("United States",)),
         ("San Francisco, CA or Remote (U.S.)", ("United States",)),
+        ("US or Canada - Remote", ("Canada", "United States")),
+        ("Portland, OR, or Remote within Canada or US", ("Canada", "United States")),
         ("Remote Canada | Remote United States", ("Canada", "United States")),
         ("Remote - New York; Remote - Ohio", ("United States",)),
         ("Remote - New Mexico", ("United States",)),
@@ -34,8 +36,25 @@ def mark(line: str, *paragraphs: str, country="EC", regions=LATAM) -> PlaceMark 
         ("Remoto, España", ("Spain",)),
     ],
 )
-def test_a_line_that_names_only_other_places_is_to_be_checked(line, places):
-    assert mark(line) == PlaceMark("check", places, line)
+def test_a_line_that_ties_remote_to_other_places_says_no(line, places):
+    assert mark(line) == PlaceMark("no", places, line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "United States | Remote",
+        "Remote; London, United Kingdom",
+        "Toronto, Canada, or Remote",
+        "US / Remote",
+        "Remote - US | Remote",
+    ],
+)
+def test_a_line_where_remote_stands_alone_is_to_be_checked(line):
+    found = mark(line)
+
+    assert found is not None
+    assert (found.verdict, found.quote) == ("check", line)
 
 
 @pytest.mark.parametrize(
@@ -111,7 +130,7 @@ def test_naming_the_users_place_is_not_enough_to_open(sentence):
     found = mark("Remote - United States", sentence)
 
     assert found is not None
-    assert found.verdict == "check"
+    assert found.verdict != "open"
 
 
 # The text closes it
@@ -175,7 +194,7 @@ def test_a_sentence_that_limits_the_place_says_no(line, sentence):
     ],
 )
 def test_what_does_not_limit_the_place_is_still_to_be_checked(sentence):
-    found = mark("Remote, US", sentence)
+    found = mark("United States | Remote", sentence)
 
     assert found is not None
     assert found.verdict == "check"
@@ -187,10 +206,13 @@ def test_what_does_not_limit_the_place_is_still_to_be_checked(sentence):
         "While candidates in the listed locations are encouraged, candidates in other"
         " locations will be considered.",
         "You can work in any country in which we have a physical presence.",
+        "If you are applying from a different location than listed above, your"
+        " recruiter will discuss your pay range.",
     ],
 )
-def test_a_door_left_ajar_keeps_it_from_saying_no(sentence):
-    found = mark("Remote, US", "You must be based in the United States.", sentence)
+@pytest.mark.parametrize("text", [(), ("You must be based in the United States.",)])
+def test_a_door_left_ajar_keeps_it_from_saying_no(text, sentence):
+    found = mark("Remote, US", *text, sentence)
 
     assert found is not None
     assert found.verdict == "check"
@@ -220,7 +242,7 @@ def test_the_same_posting_is_read_for_each_user():
 
     marks = [place_mark(text, WORLDWIDE, country, ()) for country in ("EC", "US")]
 
-    assert [found and found.verdict for found in marks] == ["check", "open"]
+    assert [found and found.verdict for found in marks] == ["no", "open"]
 
 
 # The file
