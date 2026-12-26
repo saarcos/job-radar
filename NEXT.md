@@ -379,8 +379,8 @@ once it is sent, and never printed. **Copy why them** is on the posting too. **W
 again** has the model rewrite just that, from the reason of the user if they give one
 (`application/rewrite_interest.py`), as a task of its own in `Investment`. Migrations 013 and
 014. B39 in `IMPLEMENTATION.md` has what was decided and what it cost. Checked on 2026-12-26 in
-the browser, on a throwaway copy and with the fake model. The prompts ran once each with a real
-one, before the last changes to what they say of the reason of the user.
+the browser, on a throwaway copy and with the fake model. The resume was
+written once with a real one, and why them alone twice: with a reason of the user and without.
 
 ## Next
 
@@ -397,8 +397,7 @@ Decisions deferred to later blocks, and things worth knowing before them:
   the facts have it. It was left out of B38, for a block of its own.
 - **Why them does not search the web.** It has only the posting and the facts. Claude has a tool
   for it, at US$0.01 a search on 2026-12-26; OpenAI and the local models would need their own.
-- **No real model has written why them in Spanish, or from a reason of the user.** It was tried
-  in English and without one.
+- **No real model has written why them in Spanish.** It was tried in English.
 - **No real model has revised a resume with a bullet added by hand.** It gets it as one more
   fact, and the tests use a fake model.
 - **Reloading while a resume is written forgets it.** The screen offers **Adapt resume**
