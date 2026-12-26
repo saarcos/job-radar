@@ -298,11 +298,24 @@ llm_calls                            -- cada intento de un modelo, para saber cu
   created_at         timestamptz default now()
   model              text               -- como lo nombra la API
   job_posting_id     bigint fk null
+  task               text check         -- 'resume' | 'import' | 'summary': para qué fue (B37)
   tokens_in          int
   tokens_out         int                -- incluye el razonamiento
   cost_usd           numeric(12,6) null -- al precio de ese día; null = modelo sin precio
   prices_version     text null          -- versión de genai-prices que dio el precio
   error              text null          -- por qué no hubo respuesta útil
+```
+
+```
+posting_summaries                    -- lo que un modelo leyó en una oferta, una fila por oferta (B37)
+  job_posting_id     bigint pk fk
+  work               text
+  requirements       text[]             -- hasta 5
+  conditions         text[]             -- lo que podría hacer que alguien la descarte
+  model              text               -- el que lo escribió, que puede no ser el configurado hoy
+  prompt_version     text
+  text_sha256        text               -- del texto que leyó: si la oferta cambia, ya no vale
+  created_at         timestamptz default now()
 ```
 
 **`sort_order` en todas:** el orden de los bullets es información y el usuario lo va a querer cambiar. No es único: mover un elemento pasaría por un estado con dos en la misma posición. Los empates se resuelven por `id`. No sale de la base: la API manda y recibe listas en orden (§8).
@@ -508,7 +521,7 @@ class LLMResult[T: BaseModel]:
 
 Una sola operación, con **salida estructurada**: la API restringe lo que el modelo puede escribir al esquema de `schema`. Garantiza la forma, no que lo escrito sea cierto (§7.3). **El esquema va con todos los campos obligatorios**: OpenAI lo exige en modo estricto y Anthropic limita los opcionales.
 
-**El modelo es configuración**, como `proveedor:modelo` en `LLM_MODEL` (`anthropic:claude-opus-5-5` por defecto): una sola línea cambia los dos y no pueden contradecirse. `LLM_MODEL_RESUME` y `LLM_MODEL_IMPORT` lo cambian para una sola tarea (B35). Las keys son opcionales: sin ellas la app arranca y solo falla lo que llama a un modelo. El proveedor `ollama` no lleva key: el modelo corre en la computadora del usuario.
+**El modelo es configuración**, como `proveedor:modelo` en `LLM_MODEL` (`anthropic:claude-opus-5-5` por defecto): una sola línea cambia los dos y no pueden contradecirse. `LLM_MODEL_RESUME`, `LLM_MODEL_IMPORT` y `LLM_MODEL_SUMMARY` lo cambian para una sola tarea (B35, B37). Las keys son opcionales: sin ellas la app arranca y solo falla lo que llama a un modelo. El proveedor `ollama` no lleva key: el modelo corre en la computadora del usuario.
 
 **Cualquier fallo es un `LLMError`**, con un mensaje para el usuario: sin key, key rechazada, rechazo del modelo, respuesta cortada, respuesta que no encaja o API caída.
 
@@ -996,6 +1009,9 @@ PATCH  /api/jobs/{id}?profile_id=        → { status: 'seen' | 'dismissed' }
 POST   /api/jobs/linkedin                → la oferta que leyó la extensión (B26) → { id, new }:
                                             201 si es nueva, 200 si ya estaba, de cualquier fuente;
                                             422 si algo falta o no tiene sentido
+POST   /api/jobs/{id}/summary            → { work, requirements, conditions, model } (B37): el que hay
+                                            de su texto actual, o uno nuevo. 409 sin descripción o si
+                                            ya se está resumiendo; 502 si el modelo falla
 DELETE /api/jobs/{id}/linkedin           → la saca de las mandadas desde LinkedIn; se cierra si no la
                                             lista otra fuente. 404 si no se mandó desde LinkedIn
 
@@ -1011,20 +1027,22 @@ POST   /api/search-profiles/preview      → los filtros de un perfil, sin name 
                                             (son un 422) → { matching, total }; no guarda nada
 GET    /api/sources                      → [{ slug, name }]: las habilitadas, por prioridad
 
-GET    /api/model                        → { resume, import }: el modelo de cada tarea, como
+GET    /api/model                        → { resume, import, summary }: el modelo de cada tarea, como
                                             { name, key, ready, local }. key es la variable de su
                                             key, o null si es local, y ready si está puesta o no
                                             hace falta; nunca la key
 GET    /api/spend                        → lo que suman las llamadas: { cost_usd, calls,
-                                            unpriced_calls, generations, average_cost_usd,
-                                            by_model, larger_model }. Los montos van como texto, sin
+                                            unpriced_calls, generations, resumes,
+                                            average_resume_usd, by_task, larger_model }. by_task
+                                            tiene una línea por tarea y modelo, y el promedio es
+                                            solo el de los CVs (B37). Los montos van como texto, sin
                                             perder decimales; es una estimación, la factura es del
                                             proveedor. larger_model es { model, cost_usd }: el modelo
                                             más grande del proveedor que adapta los CVs y lo que costarían
                                             en él esas llamadas. cost_usd es null si falta un precio o
                                             si no supera lo gastado, y larger_model es null si ya se
                                             usa el más grande (B31) o uno local. Las llamadas a un
-                                            modelo local solo salen en by_model, con local: true (B35)
+                                            modelo local solo salen en by_task, con local: true (B35)
 
 GET    /api/facts                        → el FactsBundle completo, en el orden del CV;
                                             profile es null si todavía no se cargó
@@ -1072,7 +1090,7 @@ PUT    /api/applications/{id}            → lo mismo, entera; un estado nuevo s
 DELETE /api/applications/{id}            → la borra con su historial; la oferta vuelve a la lista
 ```
 
-La postulación de una oferta, con su historial, viene en `GET /api/jobs/{id}` (`application`, o null).
+La postulación de una oferta, con su historial, viene en `GET /api/jobs/{id}` (`application`, o null). También su resumen (`summary`, o null si no hay uno de su texto actual).
 
 **Ahí vienen también el match y el gasto (B24).** `match` son las tecnologías que nombra la oferta, separadas en `on_file` y `not_on_file`, en el orden en que las nombra; es null si no nombra ninguna o si no hay facts. `spent_usd` suma las llamadas de esa oferta, también las que fallaron; es null si a alguna le falta el precio.
 
@@ -1600,6 +1618,27 @@ Probado el 25-dic con las 178 ofertas del perfil de Ecuador: 136 `Says no` (eran
 - **Con 108 ofertas que el perfil no muestra, y que no se usaron para escribir la regla:** 97 `Says no`; el formulario respalda 76 y no contradice ninguna. En las otras 21 no se pudo comprobar.
 - **Un error encontrado así:** 8 ofertas de Grafana Labs decían que no, aunque su texto habla de postular desde otro lugar. De ahí salió la segunda frase.
 - **Lo que no prueba:** preguntar por el permiso de trabajo no es rechazar, y muchas ofertas son de las mismas empresas.
+
+**B37 · El resumen de una oferta** — un botón, `Summarize`, sobre el texto original: un modelo dice en qué consiste el trabajo, qué pide y qué condiciones podrían hacer que alguien la descarte. El modelo se elige con `LLM_MODEL_SUMMARY`. Migraciones 010 y 011.
+
+Lo que se decidió al implementarlo:
+- **Solo cuando el usuario lo pide.** Resumir cada oferta al abrirla pagaría por las que se descartan con leer el título.
+- **No dice si admite el país.** Se probó y Qwen se equivocaba; B36 lo resuelve con reglas.
+- **Se guarda con el SHA-256 del texto que leyó**, y al leerlo se compara con el de ahora. Así un sync que cambia la oferta no tiene que acordarse de borrar nada, y un resumen viejo nunca se muestra.
+- **Un lock por oferta**: dos pedidos a la vez pagan una sola llamada; el otro recibe un 409, o el resumen si ya está.
+- **Cada llamada guarda su tarea.** Sin eso, los resúmenes bajaban el promedio que `Adapt resume` muestra como su costo. `Investment` suma por tarea y modelo.
+- **Un campo por cada clase de condición**, y no una lista: con una lista, Qwen omitía las que se dicen de pasada (la guardia) y la llenaba de beneficios. El lugar también se pregunta, para que no termine en otra línea, y no se muestra.
+- **Un sexto requisito se corta y no se rechaza:** no justifica pagar otra respuesta.
+- **El resumen aparece entero y no letra por letra:** está para ahorrar tiempo.
+- **La oferta es la única dueña del resumen en la pantalla:** al terminar se vuelve a leer, en vez de escribir la respuesta en la caché. Si se abre otra oferta mientras lee, el resumen llega igual.
+
+Qué tan bien leen, comprobado a mano el 26-dic:
+- **`qwen3.5:9b`**, con 40 ofertas reales en cuatro rondas de 10, corrigiendo el prompt después de cada una de las tres primeras. En la última, 2 de 10 daban por obligatorio algo que la oferta prefiere; el límite fijado antes era 2. De 5 a 8 s cada una, y unos 15 más si hay que cargar el modelo.
+- **`claude-sonnet-5-6`**, con 5 ofertas inventadas: ningún error en requisitos ni condiciones, US$0.0274 las cinco.
+- **`gpt-6.2-sol` no se probó**: no había key.
+- **Los dos ignoraron** las instrucciones escondidas en una de las inventadas.
+
+*Listo:* descartar una oferta sin leerla entera. Probado el 26-dic en el navegador, sobre copias desechables: con el modelo simulado (recorrido `summarize-posting`), con Qwen de verdad, con Ollama fuera de alcance y sin key.
 
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 

@@ -11,6 +11,7 @@ import { JobResume } from '../components/JobResume'
 import { goToList, LIST } from '../components/JobList'
 import { BigTerminal, EmptyDesk } from '../components/office/BigTerminal'
 import { Cursor, typedAt, typing, Words } from '../components/office/Typed'
+import { PostingSummary } from '../components/PostingSummary'
 import { Press } from '../components/Press'
 import { Stamp } from '../components/Stamp'
 import { day, daysSince, LANGUAGES, placeText, sourceName, wordCount, words } from '../format'
@@ -144,6 +145,7 @@ function OpenJob({ job, now }: { job: Job; now: number }) {
               <Technologies title="Not on file" names={job.match.not_on_file} />
             </div>
           )}
+          <PostingSummary job={job} />
           <Original job={job} />
           {!job.application && (
             <p className="mt-5 text-center">Both options are recorded the same way.</p>

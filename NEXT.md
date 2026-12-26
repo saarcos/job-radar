@@ -354,16 +354,23 @@ instead of maybe: that line is the location of the job, not of the company. Only
 "Remote" stands alone, or a text that considers other locations, stays at `Maybe only`. It is
 a rule in `domain/places.py`, with no model and no migration. On 2026-12-25, of 178 postings
 for a profile of Ecuador, those that say no went from 22 to 136, and no application form of
-their employers contradicts it. B36 in `IMPLEMENTATION.md` has the evidence. Next is B37, a
-button that summarizes a posting.
+their employers contradicts it. B36 in `IMPLEMENTATION.md` has the evidence.
+
+**B37 · A summary of a posting — done.** **Summarize**, over the original text, has a model
+say what the work is, what it asks for and the terms that could put the user off.
+`LLM_MODEL_SUMMARY` picks the model. The summary is stored with the digest of the text it was
+made from, so it is paid for once and goes when the text changes. Each call to a model now
+records its task, and `Investment` adds up by task: the average is only that of resumes.
+Migrations 010 and 011. B37 in `IMPLEMENTATION.md` has what was decided and how well each
+model reads. Checked on 2026-12-26 in the browser, on throwaway copies: with the fake model,
+with a real `qwen3.5:9b`, with Ollama out of reach and with no key.
 
 ## Next
 
-The first version is complete. What follows is **reading postings with a local model**: a
-summary, and whether they take the user's country, with a line of its own in `.env`. After
-it, **B33, many applications marked as ghosted at once**, those with 65 days or more. It
-needs the author's drawing and an endpoint of its own: `PUT /api/applications/{id}`
-replaces the whole application, and the list does not send its notes.
+The first version is complete. What follows is **B33, many applications marked as ghosted at
+once**, those with 65 days or more. It needs the author's drawing and an endpoint of its own:
+`PUT /api/applications/{id}` replaces the whole application, and the list does not send its
+notes.
 
 ## Pending
 
@@ -371,7 +378,15 @@ Decisions deferred to later blocks, and things worth knowing before them:
 
 - **Reloading while a resume is written forgets it.** The screen offers **Adapt resume**
   again, and the API answers that one is being written. Nothing is paid twice, but the
-  user has to come back later to open it.
+  user has to come back later to open it. The same happens with a summary.
+- **A small model reads some postings wrong.** In the last ten real ones, `qwen3.5:9b` gave
+  something preferred as required in two. It can also say the same in both columns, such as a
+  level of English. The screen says that it can be wrong, and the original is right below.
+- **GPT-6.2 Sol has not been tried** for summaries: there was no OpenAI key.
+- **On a low window the summary starts below the fold.** At 1366x768 only its first line
+  shows without scrolling; at 1920x1080 it is whole.
+- **The screenshots of the README are from B21**: they lack the summary, and `Investment`
+  still says `By model`.
 - **Pinned CI versions are bumped by hand.** Actions are pinned to commit
   SHAs (`checkout` v7.0.1, `setup-uv` v10.3.3, `setup-node` v7.2.0). Get a new tag's SHA with
   `git ls-remote --tags <repo-url> refs/tags/<tag>` and change the SHA and its

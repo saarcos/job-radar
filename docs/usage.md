@@ -79,6 +79,20 @@ and they can be wrong.
 resume, with no model. It does not count years nor spoken languages, and does not
 tell what is required from what is a plus.
 
+## Summarize a posting
+
+Open a posting and press **Summarize**, over the original text. A language model reads it
+and says, in English, what the work is, up to five things it asks for, and the terms that
+could make you turn it down: contract, hours, on-call duty, travel, clearance and languages.
+Nothing is read until you press it.
+
+The summary stays with the posting, and seeing it again costs nothing. If a source changes
+the text, the summary is gone and the button is back.
+
+**It can be wrong**, and nothing checks it: a small model at times takes something preferred
+for something required. Use it to discard a posting, and read the original before you apply.
+It does not say whether they hire in your country: [the marks of the list](#the-postings) do.
+
 ## Adapt your resume
 
 Open a posting and press **Adapt resume** to have that resume adapted to it: a
@@ -87,7 +101,8 @@ language you pick. It takes some 20 seconds, and on 2026-12-16 it cost about
 US$0.07 with Claude Opus 5.5. Asking again for the same posting and language
 returns the same resume at no cost: the posting then offers **Open resume**.
 Every call is recorded with its estimated cost, and **Investment** shows what
-they add up to, next to how your applications are going.
+they add up to, by task and model, next to how your applications are going. The average it
+gives is that of a resume, so cheap summaries do not lower it.
 
 The resume opens on a screen of its own, next to the posting. Each text is shown
 over your original, with the bullets that were left out below, and what changed
@@ -107,8 +122,8 @@ did use is flagged because you wrote it under another name, add that name to
 
 ## The key of a model
 
-Adapting a resume and the two ways of writing the first one with a model need the
-key of one provider in `.env`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and the
+Adapting a resume, summarizing a posting and the two ways of writing the first resume with a
+model need the key of one provider in `.env`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and the
 model in `LLM_MODEL` as `provider:model`; the default is
 `anthropic:claude-opus-5-5`. After setting the key, run `docker compose up -d`
 again. Both providers bill for what you use. Everything else works without a key, and
@@ -121,11 +136,25 @@ Each task can have a model of its own, in the same form. Left empty, it asks the
 |---|---|
 | `LLM_MODEL_RESUME` | Adapts your resume to a posting |
 | `LLM_MODEL_IMPORT` | Reads your PDF, or what you type, to write the first one |
+| `LLM_MODEL_SUMMARY` | Summarizes a posting when you ask for it |
+
+A summary does not need the largest model. Any of these is enough:
+
+| `LLM_MODEL_SUMMARY` | Cost of a summary | Tried |
+|---|---|---|
+| `ollama:qwen3.5:9b` | Free, [on your own computer](#a-model-on-your-own-computer) | With 40 real postings. In the last ten, two took something preferred for something required |
+| `anthropic:claude-sonnet-5-6` | About US$0.01 | With five made-up postings, and no mistakes in what they ask for nor in their terms |
+| `openai:gpt-6.2-sol` | About US$0.01 | **Not tried** |
+
+The last two cost US$2 per million tokens read and US$10 per million written, on
+2026-12-26. With the line empty and `LLM_MODEL` as it comes, Claude Opus 5.5 writes the
+summaries, at twice that cost.
 
 What is sent to the model:
 
 - To adapt a resume: the posting and your facts, without your name or contact
   details.
+- To summarize a posting: its title, its company and its text. Nothing about you.
 - To import a PDF: **all its text, with your name, email and phone**. The screen
   says so before you send it.
 - To write it from your own words: what you type there, as you type it.
@@ -143,11 +172,12 @@ your computer. In exchange, it writes worse than a large one and is slower.
    keep adapting with another one: `LLM_MODEL_IMPORT=ollama:qwen3.5:9b`.
 4. Run `docker compose up -d` again.
 
-What to expect, tried on 2026-12-24 with `qwen3.5:9b`, a Radeon RX 6700 XT of 12 GB and a
-made-up resume:
+What to expect, tried from 2026-12-24 to 2026-12-26 with `qwen3.5:9b`, a Radeon RX 6700 XT
+of 12 GB and a made-up resume:
 
-- **Time**: 37 seconds to adapt a resume, and some 14 more to load the model on the first
-  call. A minute after the last call, the graphics card is free again.
+- **Time**: 37 seconds to adapt a resume and 5 to 8 to summarize a posting, and some 15
+  more to load the model on the first call. A minute after the last call, the graphics
+  card is free again.
 - **Memory**: 6.6 GB of the graphics card. Job Radar asks for a context of 32,768 tokens,
   whatever Ollama is set to. A model that does not fit whole is much slower.
 - **Quality**: it copied a resume well but for the dates, which it left empty. Read what
