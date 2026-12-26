@@ -6,8 +6,9 @@ translates, and adapt() puts that over the facts.
 
 from collections.abc import Iterable
 from dataclasses import replace
+from typing import Annotated
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from jobradar.domain.facts import (
     Bullet,
@@ -59,7 +60,7 @@ class AdaptedResume(BaseModel):
     translations: list[Translation]
     # Why the candidate wants this job, for the form that asks it. '' for none.
     # The last one, so that the resume is written before it.
-    interest: str
+    interest: Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 def adapt(

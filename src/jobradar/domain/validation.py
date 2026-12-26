@@ -13,7 +13,7 @@ make in that place.
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal, get_args
+from typing import Literal
 
 from jobradar.domain.adaptation import (
     AdaptedBullet,
@@ -29,7 +29,7 @@ from jobradar.domain.facts import (
     stacks,
     texts_of,
 )
-from jobradar.domain.language import Language
+from jobradar.domain.language import Language, detect
 from jobradar.domain.numbers import numbers_in
 from jobradar.domain.tech_vocabulary import TechVocabulary
 
@@ -239,14 +239,10 @@ class _Checker:
         Which of the two a number or a technology is said of, only the user can
         tell: "I have 5 years" is an invention, and "you ask for 5" is not.
         """
-        # A posting may be in another language than the resume.
-        in_posting = {
-            str(n)
-            for language in get_args(Language)
-            for n in numbers_in(posting, language)
-        }
-        named = self._vocabulary.implied(self._vocabulary.find(posting))
-        in_posting.update(self._names(named))
+        # Its own language, and not that of the resume: "once" is 11 in Spanish.
+        spoken = detect("", posting) or self._language
+        in_posting = {str(n) for n in numbers_in(posting, spoken)}
+        in_posting.update(self._names(self._vocabulary.find(posting)))
         return [
             _warning(
                 "only_in_posting",

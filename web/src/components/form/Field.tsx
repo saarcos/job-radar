@@ -52,6 +52,8 @@ type Props = {
   optional?: boolean
   /** What to say below it: read with it, by a screen reader too. */
   hint?: React.ReactNode
+  /** Something above it already says its name on the screen. */
+  labelled?: boolean
 }
 
 type TextProps = Props & {
@@ -228,6 +230,7 @@ function Field({
   value,
   optional = false,
   hint,
+  labelled = false,
   kind = 'text',
   list = false,
   children,
@@ -251,7 +254,10 @@ function Field({
 
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium office:font-bold">
+      <label
+        htmlFor={id}
+        className={labelled ? 'sr-only' : 'text-sm font-medium office:font-bold'}
+      >
         {label} {optional && <span className="font-normal text-muted">(optional)</span>}
       </label>
       {children({

@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { type Facts, type JobDetail, type Language, messageOf } from '../api/client'
-import { useFacts, useModel, useResume, useSpend, useVersions } from '../api/queries'
+import { useFacts, useModel, useResume, useSpend, useVersion, useVersions } from '../api/queries'
 import { isEmpty } from '../facts'
 import { dollars, LANGUAGES } from '../format'
 import { SideSheet } from './Columns'
+import { NOT_COPIED, useCopy } from './copy'
 import { MissingKey } from './MissingKey'
 import { Stamp } from './Stamp'
 
@@ -26,6 +27,8 @@ export function JobResume({ job }: { job: JobDetail }) {
   const wanted = language || facts.data?.profile?.facts_language
   // The newest first: the first one is the current one.
   const current = versions.data?.find((version) => version.language === wanted)
+  const interest = useVersion(current?.id).data?.content.interest ?? ''
+  const { copy, copied, failed } = useCopy(interest)
   const ready = versions.data !== undefined && !facts.isLoading && !model.isLoading
   const missing = facts.data && missingIn(facts.data)
   const noKey = model.data?.ready === false
@@ -77,7 +80,17 @@ export function JobResume({ job }: { job: JobDetail }) {
           <a href={`/api/resume-versions/${current.id}.pdf`} download className={KEY}>
             Download PDF
           </a>
+          {interest && (
+            <button type="button" onClick={copy} className={`col-span-2 ${KEY}`}>
+              {copied ? 'Copied' : 'Copy why them'}
+            </button>
+          )}
         </div>
+      )}
+      {failed && (
+        <p role="alert" className="mt-2 text-danger">
+          {NOT_COPIED}
+        </p>
       )}
       {ready && !current && missing && (
         <p className="mt-2.5">

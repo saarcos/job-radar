@@ -2,7 +2,14 @@ import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 
 import { ApiError, messageOf, type ResumeVersionDetail } from '../api/client'
-import { useEditVersion, useJob, useResume, useVersion, useVersions } from '../api/queries'
+import {
+  useEditVersion,
+  useJob,
+  useResume,
+  useRewriteInterest,
+  useVersion,
+  useVersions,
+} from '../api/queries'
 import { Description } from '../components/Description'
 import { EvaluatorWindow } from '../components/Evaluator'
 import { useDraft, useLeaving } from '../components/form/DraftForm'
@@ -21,6 +28,7 @@ import { toBody, toDraft, withIds } from './version/draft'
 import { Found } from './version/Found'
 import { aboutVersion, evaluatorSays, NOTE } from './version/lines'
 import { ToField } from './version/Notes'
+import { WhyThem } from './version/WhyThem'
 
 /** A resume adapted to a posting, read next to the facts it came from, the posting and who will read it. */
 export function ResumeVersion() {
@@ -55,7 +63,7 @@ function OpenVersion({ version }: { version: ResumeVersionDetail }) {
   const versions = useVersions(version.job_posting_id)
   const previous = useVersion(versions.data && previousOf(versions.data, version)?.id).data
   const saving = useEditVersion(version.id)
-  const { draft, change, submit, unsaved } = useDraft({
+  const { draft, change, submit, take, unsaved } = useDraft({
     stored: version,
     toDraft,
     toBody,
@@ -64,7 +72,16 @@ function OpenVersion({ version }: { version: ResumeVersionDetail }) {
   })
   const leaving = useLeaving(unsaved)
   const regenerate = useResume(version.job_posting_id)
+  const rewrite = useRewriteInterest(version)
   const [note, setNote] = useState('')
+
+  // A model may store it at any time, also for one who left and came back. Not
+  // while it is being saved: what was sent is not what is in the box.
+  const [interest, setInterest] = useState(version.content.interest)
+  if (interest !== version.content.interest && !saving.isPending) {
+    setInterest(version.content.interest)
+    take('interest', version.content.interest)
+  }
 
   // What it is compared with is what is stored, and not the draft: Before is
   // always what the version before said.
@@ -81,7 +98,7 @@ function OpenVersion({ version }: { version: ResumeVersionDetail }) {
       <div className="relative min-w-0">
         <main className={COLUMN}>
           <div className="pt-7 pr-1.5 pb-6">
-            <TerminalStrip says={aboutVersion(version, regenerate.isPending)} />
+            <TerminalStrip says={aboutVersion(version, regenerate.isPending || rewrite.writing)} />
             <form onSubmit={submit}>
               <section aria-label="This version" className={SHEET}>
                 <Link
@@ -118,11 +135,22 @@ function OpenVersion({ version }: { version: ResumeVersionDetail }) {
               </section>
               <Problems value={saving.error instanceof ApiError ? saving.error.problems : []}>
                 <ContentFields version={version} draft={draft} onChange={change} review={review} />
+                <WhyThem
+                  version={version}
+                  company={job.data?.company}
+                  value={draft.interest}
+                  onChange={(text) => change({ interest: text })}
+                  review={review}
+                  rewrite={rewrite}
+                  unsaved={unsaved || saving.isPending}
+                  regenerating={regenerate.isPending}
+                />
               </Problems>
               <Desk
                 version={version}
                 saving={saving}
                 unsaved={unsaved}
+                rewriting={rewrite.writing}
                 regenerate={regenerate}
                 note={note}
                 onNote={setNote}

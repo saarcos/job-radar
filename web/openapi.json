@@ -1857,7 +1857,7 @@
           "resumes"
         ],
         "summary": "Edit Resume Version",
-        "description": "Replace what a generated resume says with what the user wrote.\n\nIt stays the same version, marked as edited, and is validated again. A\nbullet with an empty `source_id` is added to the facts of this version, and\nto no other. No model is called. One you applied with cannot be edited.",
+        "description": "Replace what a generated resume says with what the user wrote.\n\nIt stays the same version, marked as edited, and is validated again. A\nbullet with an empty `source_id` is added to the facts of this version, and\nto no other. An `interest` of null leaves the one there is. No model is called.\nOne you applied with cannot be edited.",
         "operationId": "edit_resume_version_api_resume_versions__version_id__put",
         "parameters": [
           {
@@ -4624,7 +4624,14 @@
             "title": "Translations"
           },
           "interest": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Interest"
           }
         },

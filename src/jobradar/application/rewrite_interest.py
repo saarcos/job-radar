@@ -42,8 +42,8 @@ def rewrite_interest(
     Raises:
         NotFoundError: No version has this id.
         ConflictError: It was sent with an application, before or while the
-            model wrote. Or its posting has no description, or a model is
-            already writing for that posting.
+            model wrote, or the user changed this text meanwhile. Or its posting
+            has no description, or a model is already writing for that posting.
         LLMError: The model gave no usable answer.
     """
     version = version_to_change(session, version_id)
@@ -52,13 +52,14 @@ def rewrite_interest(
     if posting is None or not posting.description_md:
         raise ConflictError("the posting has no description to write this from")
 
+    replaced = stored_content(version).interest
     message = user_message(
         stored_facts(version),
         version.language,
         title=posting.title,
         company=posting.company,
         description=posting.description_md,
-        current=stored_content(version).interest,
+        current=replaced,
         reason=reason,
     )
     with resume_lock(session, posting.id) as acquired:
@@ -76,7 +77,12 @@ def rewrite_interest(
 
     # Read again: it may have been edited or sent since.
     version = version_to_change(session, version_id)
-    content = stored_content(version).model_copy(update={"interest": result.value.text})
+    content = stored_content(version)
+    if content.interest != replaced:
+        raise ConflictError(
+            "you changed this text while the model wrote another: yours was kept"
+        )
+    content = content.model_copy(update={"interest": result.value.text})
     report = checked(session, version, content, stored_facts(version))
     save_content(session, version, content, report)
     session.commit()

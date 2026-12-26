@@ -286,7 +286,8 @@ resume_versions                    -- cada CV generado; regenerar agrega una fil
   job_posting_id     bigint fk null     -- null = CV base
   language           text check         -- 'es' | 'en'
   content_json       jsonb              -- el AdaptedResume completo; sus trabajos son los que se
-                                        -- imprimen, en su orden (B38)
+                                        -- imprimen, en su orden (B38). Trae también
+                                        -- `interest`, que no se imprime (B39)
   facts_json         jsonb              -- el FactsBundle con el que se generó, copiado, más los
                                         -- bullets que el usuario agregó a esta versión (B38)
   validation_json    jsonb null         -- el ValidationReport; null = todavía sin validar
@@ -300,7 +301,7 @@ llm_calls                            -- cada intento de un modelo, para saber cu
   created_at         timestamptz default now()
   model              text               -- como lo nombra la API
   job_posting_id     bigint fk null
-  task               text check         -- 'resume' | 'import' | 'summary': para qué fue (B37)
+  task               text check         -- 'resume' | 'import' | 'summary' | 'interest': para qué fue (B37, B39)
   tokens_in          int
   tokens_out         int                -- incluye el razonamiento
   cost_usd           numeric(12,6) null -- al precio de ese día; null = modelo sin precio
@@ -879,6 +880,7 @@ class AdaptedResume(BaseModel):
 - **Las traducciones son del texto libre que no se reescribe**: cargos, ubicaciones, carreras, tipo de proyecto, categorías, skills y el nombre de un proyecto cuando lo describe ("Sistema de gestión de inventario") en vez de nombrarlo ("JobRadar"); eso lo decide el modelo. Empresas, instituciones y certificaciones son nombres propios. Solo se aplican si el idioma del CV no es el de los facts.
 - **Lo que la respuesta nombra y los facts no tienen no se imprime**, ni un bullet puesto en otro trabajo que el suyo. Lo repetido sale una vez. B18 lo señala.
 - Lo que quedó afuera no se pide al modelo: sale de comparar la respuesta con `facts_json`.
+- **`interest` no se imprime** (B39): es la respuesta al formulario que pregunta por qué interesa el trabajo. Viene al final de la respuesta, para que el CV se escriba antes, y `''` es ninguno.
 
 **Lo que se imprime, como `AdaptedResume` (B19):** `printed(facts, adapted, language)` devuelve la respuesta tal como `adapt()` la imprime: los trabajos y los proyectos elegidos que existen, en su orden, con sus bullets válidos y sin repetir; las skills destacadas que existen, y las traducciones solo si van, con la última cuando hay dos para el mismo original. `adapt()` la usa por dentro, y `GET /api/resume-versions/{id}` la sirve como `content`: las reglas de impresión viven solo en Python, y la pantalla no las repite.
 
@@ -911,6 +913,8 @@ def validate(
     facts: FactsBundle,
     language: Language,
     vocabulary: TechVocabulary,
+    *,
+    posting: str,  # solo para el interest (B39)
 ) -> ValidationReport: ...
 ```
 
@@ -922,6 +926,7 @@ def validate(
 | `undeclared_tech` | blocking | Una tecnología de un bullet que no está en el bullet original, ni en el `stack` de su trabajo o proyecto, ni en `skills`, ni implicada por ellos. En headline y summary, una que no aparece en ningún lado de los facts. En una traducción, una que no está en su original ("Java" → "Kotlin") |
 | `tech_not_in_job` | warning | Una tecnología de un bullet que está en `skills`, pero no en el bullet original ni en el `stack` de su trabajo o proyecto, ni implicada por ellos: el usuario la conoce, pero no declaró usarla ahí |
 | `seniority_claim` | warning | El headline o el summary afirman un nivel (junior, semi-senior, senior, lead) que no está en el headline original ni en ningún cargo |
+| `only_in_posting` | warning | Un número o una tecnología del `interest` que está en la oferta y no en los facts: "tengo 5 años" es un invento y "piden 5" no, y solo el usuario los distingue (B39) |
 | `unknown_source` | warning | Un bullet con un id que no existe: no se imprime |
 | `misplaced_bullet` | warning | Un bullet de otro trabajo o proyecto: no se imprime |
 | `duplicate_bullet` | warning | El mismo bullet dos veces: sale una |
@@ -1077,10 +1082,17 @@ GET    /api/resume-versions/{id}         → lo mismo, más facts (su facts_json
                                             se imprime, §7.2), validation, pages y sent
 PUT    /api/resume-versions/{id}         → el content entero, editado a mano: lo guarda en la
                                             misma versión, lo vuelve a validar y marca edited_at.
-                                            Estricto como los facts; el summary puede ser ''. Un
+                                            Estricto como los facts; el summary puede ser ''. Con
+                                            interest null queda el que hay (B39). Un
                                             bullet con source_id '' es nuevo: entra en los facts
                                             de esta versión, y la respuesta trae su id (B38).
                                             409 si se envió con una postulación (`sent`)
+POST   /api/resume-versions/{id}/interest → { reason }, o null. El modelo escribe de nuevo solo el
+                                            interest, en la misma versión y sin marcar edited_at;
+                                            responde la versión entera (B39). 409 si se envió, si el
+                                            usuario lo cambió mientras tanto, si la
+                                            oferta no tiene descripción o si ya se está
+                                            escribiendo para ella; 502 si el modelo falla
 GET    /api/resume-versions/{id}.pdf     → el PDF
 GET    /api/resume-versions/base.pdf     → todos los facts, en `facts_language`; 409 sin perfil.
                                             Sin `?language=`: sin modelo solo se traducirían
@@ -1661,6 +1673,26 @@ Lo que se decidió al implementarlo:
 - **Regenerar sin nota empieza de cero**, como antes: ni el orden ni los bullets agregados pasan a la versión nueva. La anterior queda.
 
 *Listo:* poner primero el trabajo de QA, agregarle un bullet, recuperar un proyecto que el modelo dejó afuera y quitar un trabajo. Probado el 26-dic en el navegador, sobre una copia desechable y con el modelo simulado (recorrido `edit-adapted`): los PDF traen cada cambio, y uno enviado no se puede tocar. Falta probar con un modelo de verdad qué hace una nota con un bullet agregado.
+
+**B39 · Por qué ellos** — la respuesta al formulario que pregunta por qué te interesa la empresa, escrita con el CV y para copiar. Migraciones 013 y 014.
+
+Salió de usarlo: cada postulación la pide, y escribirla a mano cada vez cansa.
+
+Lo que se decidió al implementarlo:
+- **Es un campo del CV adaptado (`interest`), y no una función aparte.** Primero se hizo con su propia tabla, su llamada y su modelo en `.env`; se descartó antes de publicarla. Así sale de la misma llamada, se guarda con el mismo Save, se bloquea al enviar el CV y la revisa el mismo validador.
+- **Se puede escribir de nuevo solo eso**, porque puede gustar el CV y no la respuesta. Cambia la misma versión: una nueva por cada intento llenaría la lista de CV iguales.
+- **Reescribirlo es una tarea propia en `llm_calls`** (`interest`). Contado como un CV, bajaría el promedio que se muestra antes de adaptar uno.
+- **El motivo real es opcional y no se guarda.** Si trae un número que los facts no tienen, el validador lo señala igual, y la pantalla no dice que lo inventó el modelo: "One of us wrote it".
+- **Lo que está solo en la oferta es un aviso, y no un bloqueo** (§7.3). El invento más probable es "tengo 5 años", copiado de lo que piden.
+- **Guardar no pisa el texto que se acaba de pagar**: si el usuario no lo tocó, la pantalla manda `interest: null` y queda el que haya. Así se puede guardar el resto mientras el modelo escribe, también después de recargar o desde otra pestaña.
+- **El modelo tampoco pisa lo que escribió el usuario**: si ese texto cambió mientras escribía, responde 409 y queda el del usuario. El otro se pierde, aunque se pagó.
+- **No se compara con la versión anterior**: cada una lo dice a su manera, y marcarlo sería ruido.
+- **El texto busca una respuesta**: abre con lo que el candidato hizo y el puesto necesita, y no contándole a la empresa lo que ya sabe de sí misma. Sin sentimientos inventados y sin nombrar lo que falta.
+- **Sin buscar en la web**, por ahora: la herramienta de Claude no sirve para los demás proveedores.
+
+*Medido* el 26-dic con Claude Opus 5.5, sobre una oferta real y una copia de los datos: el CV escrito con el campo y sin él eligió casi los mismos bullets en los trabajos (11 de 12), y el validador no encontró nada inventado en ninguno de los dos. Es una sola comparación. Escribirlo de nuevo costó US$0,042. `qwen3.5:9b` se probó antes, con datos inventados: juntaba hechos sin relación y se olvidaba del motivo en español.
+
+*Listo:* adaptar un CV, copiar la respuesta desde la oferta y cambiar solo esa parte. Probado el 26-dic en el navegador, sobre una copia desechable y con el modelo simulado (recorrido `why-them`).
 
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 

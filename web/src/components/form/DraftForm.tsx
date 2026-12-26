@@ -16,7 +16,8 @@ type Props<Stored, Draft, Body, Saved extends Stored> = {
   /** What the API has. Only read when the form is opened. */
   stored: Stored
   toDraft: (stored: Stored) => Draft
-  toBody: (draft: Draft) => Body
+  /** Given what was saved last too, for a field that is sent only if it changed. */
+  toBody: (draft: Draft, last?: Draft) => Body
   /** What saves it, and so what is read again after. */
   saving: UseMutationResult<Saved, Error, Body>
   onSaved?: (saved: Saved) => void
@@ -63,7 +64,7 @@ export function useDraft<Stored, Draft, Body, Saved extends Stored>({
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    mutate(toBody(draft), {
+    mutate(toBody(draft, last), {
       onSuccess: (saved) => {
         const after = toDraft(saved)
         setLast(after)
@@ -74,7 +75,14 @@ export function useDraft<Stored, Draft, Body, Saved extends Stored>({
     })
   }
 
-  return { draft, change, submit, unsaved }
+  /** What something else than Save stored in a field, unless the user is writing in it. */
+  function take<Key extends keyof Draft>(key: Key, value: Draft[Key]) {
+    if (draft[key] !== last[key]) return
+    setLast((before) => ({ ...before, [key]: value }))
+    setDraft((before) => ({ ...before, [key]: value }))
+  }
+
+  return { draft, change, submit, take, unsaved }
 }
 
 /**

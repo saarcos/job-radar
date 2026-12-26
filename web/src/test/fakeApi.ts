@@ -9,6 +9,7 @@ import type {
   Education,
   Experience,
   Facts,
+  InterestIn,
   FactsDraft,
   FactsIn,
   ImportedFacts,
@@ -410,6 +411,8 @@ export class FakeApi {
   })
   /** Runs before a save is stored: wait in it to delay it, return an answer to refuse it. */
   beforeSaving: () => Promise<Answer | void> | Answer | void = () => {}
+  /** Runs before the versions of a posting are read: wait in it to delay them. */
+  beforeReading: () => Promise<void> | void = () => {}
   /** What was sent to be stored, in order. */
   saves: { request: string; body?: unknown }[] = []
   requests: string[] = []
@@ -426,6 +429,18 @@ export class FakeApi {
     const stored = version({ id, job_posting_id: jobId, language: body.language ?? 'en' })
     this.versions = [...this.versions, stored]
     return { body: resume({ ...summaryOf(stored), validation: stored.validation }) }
+  }
+
+  /**
+   * What POST /api/resume-versions/{id}/interest answers; it is recorded in
+   * saves too. By default, another text, stored in that version.
+   */
+  interest: (id: number, body: InterestIn) => Promise<Answer> | Answer = (id) => {
+    const rewritten = this.versions
+      .filter((one) => one.id === id)
+      .map((one) => ({ ...one, content: { ...one.content, interest: 'You need APIs.' } }))
+    this.versions = this.versions.map((one) => rewritten.find((new_) => new_.id === one.id) ?? one)
+    return this.version(id)
   }
 
   /** What POST /api/jobs/{id}/summary answers: by default, a summary, which stays. */
@@ -499,6 +514,12 @@ export class FakeApi {
         this.changeApplication(Number(applicationId), body),
       )
     }
+    const interestOf = /^\/api\/resume-versions\/(\d+)\/interest$/.exec(url.pathname)?.[1]
+    if (interestOf && method === 'POST') {
+      const body = JSON.parse(String(init?.body)) as InterestIn
+      this.saves.push({ request: `${method} ${url.pathname}`, body })
+      return this.interest(Number(interestOf), body)
+    }
     const versionId = /^\/api\/resume-versions\/(\d+)$/.exec(url.pathname)?.[1]
     if (versionId && method === 'GET') return this.version(Number(versionId))
     if (versionId && method === 'PUT') {
@@ -532,7 +553,7 @@ export class FakeApi {
       case 'GET /api/spend':
         return this.spend()
       case 'GET /api/resume-versions':
-        return { body: this.versionsOf(Number(url.searchParams.get('job_posting_id'))) }
+        return this.readVersions(Number(url.searchParams.get('job_posting_id')))
       case 'GET /api/search-profiles':
         return { body: this.profiles }
       case 'GET /api/sources':
@@ -760,6 +781,11 @@ export class FakeApi {
     this.jobs = this.jobs.map((one) => (one.id === jobId ? { ...one, application: stored } : one))
   }
 
+  private async readVersions(jobId: number): Promise<Answer> {
+    await this.beforeReading()
+    return { body: this.versionsOf(jobId) }
+  }
+
   private versionsOf(jobId: number): ResumeVersion[] {
     return this.versions
       .filter((one) => one.job_posting_id === jobId)
@@ -795,7 +821,8 @@ export class FakeApi {
     const edited = {
       ...stored,
       facts,
-      content: { ...content, experiences },
+      // null leaves the one there is.
+      content: { ...content, experiences, interest: content.interest ?? stored.content.interest },
       validation: this.checks(content),
       edited_at: new Date().toISOString(),
     }

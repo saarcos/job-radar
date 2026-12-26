@@ -714,6 +714,19 @@ def test_a_resume_comes_with_why_the_user_wants_the_job(
     assert "9 people" not in pdf_text(client, version)
 
 
+def test_a_blank_reason_is_none(client: TestClient, session: Session):
+    add_facts(client)
+    # As the client of a model reads it.
+    blank = AdaptedResume.model_validate(
+        answer(client).model_dump() | {"interest": " \n"}
+    )
+    use(FakeLLMClient(blank))
+
+    version = generate(client, add_posting(session)).json()["id"]
+
+    assert content_of(client, version)["interest"] == ""
+
+
 def test_a_resume_may_say_nothing_of_why_the_user_wants_the_job(
     client: TestClient, session: Session
 ):

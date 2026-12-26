@@ -94,7 +94,11 @@ export function changes(previous: Content, current: Content): Changes {
   }
 }
 
-/** Every text of a resume that can be rewritten, by the field the validator names it with. */
+/**
+ * Every text a resume prints that can be rewritten, by the field the validator
+ * names it with. Why the user wants the job is not printed, and each version
+ * says it its own way: it is not compared.
+ */
 export function texts(content: Content): Map<string, string> {
   return new Map([
     ['headline', content.headline],
@@ -109,7 +113,7 @@ export function texts(content: Content): Map<string, string> {
 }
 
 /**
- * The fields the screen shows a resume with: its headline and summary, every
+ * The fields the screen shows a resume with: its headline, summary and interest, every
  * bullet of its chosen jobs and projects, in it or left out, and its
  * translations.
  */
@@ -122,6 +126,7 @@ export function fieldsShown(
   return new Set([
     'headline',
     'summary',
+    'interest',
     ...facts.experiences
       .filter(({ id }) => jobs.has(id))
       .flatMap((job) => job.bullets.map(({ id }) => sourceId('exp', id))),
@@ -157,6 +162,8 @@ export function place(field: string, facts: Facts, chosen: Chosen): string {
       return 'Headline'
     case 'summary':
       return 'Summary'
+    case 'interest':
+      return 'Why them'
     case 'exp':
     case 'proj': {
       const [owners, entries] =

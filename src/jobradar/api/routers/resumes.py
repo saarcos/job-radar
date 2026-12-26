@@ -120,11 +120,15 @@ def edit_resume_version(
 
     It stays the same version, marked as edited, and is validated again. A
     bullet with an empty `source_id` is added to the facts of this version, and
-    to no other. No model is called. One you applied with cannot be edited.
+    to no other. An `interest` of null leaves the one there is. No model is called.
+    One you applied with cannot be edited.
     """
-    content = AdaptedResume.model_validate(body.model_dump())
+    content = AdaptedResume.model_validate(
+        body.model_dump() | {"interest": body.interest or ""}
+    )
+    keep_interest = body.interest is None
     return ResumeVersionDetailOut.of(
-        edit_version(session, renderer, version_id, content)
+        edit_version(session, renderer, version_id, content, keep_interest)
     )
 
 

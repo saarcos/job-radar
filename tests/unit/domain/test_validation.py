@@ -591,6 +591,26 @@ def test_what_only_the_posting_says_in_the_reason_is_worth_a_look(posting: str) 
     ]
 
 
+# "once" is 11 in Spanish, and "ten" is 10 in English.
+@pytest.mark.parametrize(
+    ("posting", "found"),
+    [
+        ("We deploy to all of the regions at once.", "11"),
+        ("Ten en cuenta que es para la oficina.", "10"),
+        # It names Laravel, which is written in PHP, and not PHP.
+        ("You build the shop with Laravel.", "PHP"),
+    ],
+)
+def test_what_the_posting_does_not_say_is_not_said_to_be_there(
+    posting: str, found: str
+) -> None:
+    adapted = answer(interest=f"I know {found}.")
+
+    (issue,) = issues(adapted, posting=posting)
+
+    assert (issue.severity, issue.found) == ("blocking", found)
+
+
 def test_the_posting_excuses_nothing_that_is_printed() -> None:
     adapted = answer(summary="Developer with 5 years of Kubernetes.")
 

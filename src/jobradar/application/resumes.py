@@ -103,12 +103,16 @@ def edit_version(
     renderer: ResumeRenderer,
     version_id: int,
     content: AdaptedResume,
+    keep_interest: bool = False,
 ) -> ResumeVersion:
     """A generated resume, as the user edited it by hand.
 
     Stored in place of what there was: it is still the same version. The
     bullets the user added go into its facts. It is validated again against
     them, with the vocabulary there is now.
+
+    Args:
+        keep_interest: Leave the interest there is, and not that of the content.
 
     Raises:
         NotFoundError: No version has this id.
@@ -117,6 +121,8 @@ def edit_version(
     version = version_to_change(session, version_id)
     facts = stored_facts(version)
     shown = printed(facts, stored_content(version), version.language)
+    if keep_interest:
+        content = content.model_copy(update={"interest": shown.interest})
     facts, content = with_added_bullets(
         facts, shown, content, _next_bullet_id(session, version)
     )

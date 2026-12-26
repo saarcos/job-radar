@@ -66,8 +66,13 @@ export function withIds(now: Draft, sent: Draft, saved: Draft): Draft {
   }
 }
 
-// Field by field: the API refuses one more.
-export const toBody = (draft: Draft): ContentIn => {
+/**
+ * What is sent to be saved. Field by field: the API refuses one more.
+ *
+ * @param last What was saved last. If why the user wants the job is the same in
+ *   it, it is left as the API has it: a model may have written another since.
+ */
+export const toBody = (draft: Draft, last?: Draft): ContentIn => {
   const entry = ({ id, bullets }: DraftEntry) => ({
     id,
     bullets: bullets.map(({ source_id, text }) => ({ source_id, text })),
@@ -82,6 +87,6 @@ export const toBody = (draft: Draft): ContentIn => {
       original,
       translation,
     })),
-    interest: draft.interest,
+    interest: draft.interest === last?.interest ? null : draft.interest,
   }
 }

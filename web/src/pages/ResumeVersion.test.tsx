@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { Content, Facts, Issue, ResumeVersionDetail } from '../api/client'
 import {
@@ -404,6 +404,8 @@ describe('edited by hand', () => {
             { id: 2, bullets: [] },
           ],
           translations: [{ original: 'Desarrolladora', translation: 'Engineer' }],
+          // It was not changed.
+          interest: null,
         },
       },
     ])
@@ -687,8 +689,8 @@ describe('edited by hand', () => {
 
     await user.type(await field('Headline'), '!')
 
-    // Next to each of the two.
-    expect(screen.getAllByText('Save your changes first')).toHaveLength(2)
+    // Next to the PDF, to why them, which it has none of, and to Regenerate.
+    expect(screen.getAllByText('Save your changes first')).toHaveLength(3)
     expect(pdf().getAttribute('aria-disabled')).toBe('true')
     expect(pdf().getAttribute('href')).toBeNull()
     expect(regenerate().disabled).toBe(true)
@@ -1017,5 +1019,259 @@ describe('what the terminal says of it', () => {
     expect((await region('Initech Developer')).textContent).toContain(
       'Your file has no bullets for this job, so the resume prints none.',
     )
+  })
+})
+
+describe('why them', () => {
+  const SAID = 'You ship every day, as I do.'
+  const saying = (interest: string, fields: Partial<ResumeVersionDetail> = {}) =>
+    version({ id: 7, facts: FACTS, content: { ...CONTENT, interest }, ...fields })
+  const sheet = () => region('Why them')
+  const box = () => field('Why them (optional)')
+  const button = (name: string) => screen.queryByRole<HTMLButtonElement>('button', { name })
+  const asked = () => api.saves.filter(({ request }) => request.endsWith('/interest'))
+
+  beforeEach(() => {
+    api.versions = [saying(SAID)]
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  test('is shown with its length, and what was found in it', async () => {
+    api.versions = [
+      saying(SAID, {
+        validation: {
+          ok: false,
+          issues: [
+            issue('blocking', 'interest', '40 appears nowhere in your facts.', { found: '40' }),
+          ],
+        },
+      }),
+    ]
+    const { user } = renderScreen('/resume-versions/7')
+
+    expect((await box()).value).toBe(SAID)
+    const text = (await sheet()).textContent
+    expect(text).toContain('It is not in the PDF.')
+    expect(text).toContain('28 characters')
+    expect(text).toContain("This text says '40'. Your file doesn't. One of us wrote that.")
+    // It may be from the reason that the user gave.
+    expect(await terminal()).toContain('One of us wrote it.')
+    await user.click(screen.getByRole('link', { name: 'Why them' }))
+    expect(document.activeElement).toBe(await box())
+  })
+
+  test('is saved with the rest of the resume', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+
+    await user.clear(await box())
+    await user.type(await box(), 'I buy there.')
+    await user.click(button('Save')!)
+
+    await screen.findByText('Saved')
+    expect(api.saves.at(-1)?.body).toMatchObject({ interest: 'I buy there.' })
+  })
+
+  test('is written again from the reason of the user, and nothing else changes', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    await sheet()
+    expect(screen.queryByRole('textbox', { name: /Your real reason/ })).toBeNull()
+
+    await user.click(button('Write only this again')!)
+    await user.type(await field('Your real reason (optional)'), 'I buy there.')
+    await user.click(button('Write it')!)
+
+    await waitFor(async () => expect((await box()).value).toBe('You need APIs.'))
+    expect(asked()).toEqual([
+      { request: 'POST /api/resume-versions/7/interest', body: { reason: 'I buy there.' } },
+    ])
+    expect((await field('Headline')).value).toBe('Backend Engineer')
+    // Stored already: there is nothing to save, nor a question before leaving.
+    expect(screen.getByRole('link', { name: 'Download PDF' }).tagName).toBe('A')
+    expect(button('Write it')).toBeNull()
+  })
+
+  test('is kept, with nothing asked for', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    await sheet()
+
+    await user.click(button('Write only this again')!)
+    await user.click(button('Keep this one')!)
+
+    expect(button('Write it')).toBeNull()
+    expect(asked()).toEqual([])
+  })
+
+  test('waits for the changes to be saved, which it would replace', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    await user.type(await box(), ' Mine.')
+
+    await user.click(button('Write only this again')!)
+
+    expect(button('Write it')!.disabled).toBe(true)
+    expect((await sheet()).textContent).toContain('Save your changes first')
+  })
+
+  test('is not undone by a save, nor asked for twice, while it is written', async () => {
+    let answer = () => {}
+    const write = api.interest
+    api.interest = async (id, body) => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return write(id, body)
+    }
+    const { user } = renderScreen('/resume-versions/7')
+    await sheet()
+    await user.click(button('Write only this again')!)
+    await user.click(button('Write it')!)
+
+    await waitFor(() => expect(button('Writing')!.disabled).toBe(true))
+    expect((await box()).matches(':disabled')).toBe(true)
+    expect(button('Regenerate')!.disabled).toBe(true)
+    // The rest can be written and saved meanwhile.
+    await user.type(await field('Headline'), ' II')
+    await user.click(button('Save')!)
+    await screen.findByText('Saved')
+    expect(api.saves.at(-1)?.body).toMatchObject({
+      headline: 'Backend Engineer II',
+      interest: null,
+    })
+    await user.type(await field('Headline'), 'I')
+    answer()
+
+    await waitFor(async () => expect((await box()).value).toBe('You need APIs.'))
+    expect((await field('Headline')).value).toBe('Backend Engineer III')
+    expect(api.versions[0]?.content).toMatchObject({
+      headline: 'Backend Engineer II',
+      interest: 'You need APIs.',
+    })
+  })
+
+  test('is there after leaving while it was written, and coming back', async () => {
+    let answer = () => {}
+    const write = api.interest
+    api.interest = async (id, body) => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return write(id, body)
+    }
+    const { user, goBack } = renderScreen('/resume-versions/7')
+    await sheet()
+    await user.click(button('Write only this again')!)
+    await user.click(button('Write it')!)
+    await user.click(screen.getByRole('link', { name: 'Back to the posting' }))
+    await screen.findByRole('link', { name: 'Open resume' })
+    await goBack()
+
+    await sheet()
+    expect(button('Writing')!.disabled).toBe(true)
+    answer()
+
+    await waitFor(async () => expect((await box()).value).toBe('You need APIs.'))
+  })
+
+  test('that failed after leaving says so on coming back', async () => {
+    let answer = () => {}
+    api.interest = async () => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return { status: 502, body: { detail: 'the model is overloaded' } }
+    }
+    const { user, goBack } = renderScreen('/resume-versions/7')
+    await sheet()
+    await user.click(button('Write only this again')!)
+    await user.click(button('Write it')!)
+    await user.click(screen.getByRole('link', { name: 'Back to the posting' }))
+    await screen.findByRole('link', { name: 'Open resume' })
+    await goBack()
+    await sheet()
+    answer()
+
+    expect((await screen.findByRole('alert')).textContent).toBe('The model is overloaded')
+  })
+
+  test('undone while it is saved is still to be saved', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    await user.type(await box(), 'X')
+    let store = () => {}
+    api.beforeSaving = () => new Promise<void>((resolve) => (store = resolve))
+    // The save is not over until the versions are read again.
+    api.beforeReading = () => new Promise((resolve) => setTimeout(resolve, 50))
+    await user.click(button('Save')!)
+    await user.type(await box(), '{Backspace}')
+    store()
+
+    await waitFor(() => expect(button('Saving')).toBeNull())
+    expect(api.versions[0]?.content.interest).toBe(`${SAID}X`)
+    expect((await box()).value).toBe(SAID)
+    expect(screen.queryByText('Saved')).toBeNull()
+  })
+
+  test('stays when the model fails, which is said', async () => {
+    api.interest = () => ({ status: 502, body: { detail: 'the model is overloaded' } })
+    const { user } = renderScreen('/resume-versions/7')
+    await sheet()
+    await user.click(button('Write only this again')!)
+    await user.click(button('Write it')!)
+
+    expect((await screen.findByRole('alert')).textContent).toBe('The model is overloaded')
+    expect((await box()).value).toBe(SAID)
+    expect(button('Write it')!.disabled).toBe(false)
+
+    // It is not said again of one that was not asked for.
+    await user.click(button('Keep this one')!)
+    await user.click(button('Write only this again')!)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('is offered to a resume that came without one', async () => {
+    api.versions = [saying('')]
+    const { user } = renderScreen('/resume-versions/7')
+    await sheet()
+    expect(button('Copy')).toBeNull()
+    expect(button('Keep this one')).toBeNull()
+
+    await user.click(button('Write it')!)
+
+    await waitFor(async () => expect((await box()).value).toBe('You need APIs.'))
+    expect(asked()[0]?.body).toEqual({ reason: null })
+    expect(button('Copy')).not.toBeNull()
+  })
+
+  test('is copied as it is on the screen', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    await user.type(await box(), ' Mine. ')
+
+    await user.click(button('Copy')!)
+
+    expect(await navigator.clipboard.readText()).toBe(`${SAID} Mine.`)
+    expect(within(await sheet()).getByRole('status').textContent).toBe('Copied')
+    await user.type(await box(), 'More')
+    expect(within(await sheet()).getByRole('status').textContent).toBe('')
+  })
+
+  test('says when the browser does not let it be copied', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    await sheet()
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('no'))
+
+    await user.click(button('Copy')!)
+
+    expect(within(await sheet()).getByRole('alert').textContent).toBe(
+      'Your browser did not let me copy it. Select the text and copy it yourself.',
+    )
+  })
+
+  test('of a resume that was sent is only read and copied', async () => {
+    api.versions = [saying(SAID, { sent: true })]
+    renderScreen('/resume-versions/7')
+
+    expect((await box()).matches(':disabled')).toBe(true)
+    expect(button('Copy')).not.toBeNull()
+    expect(button('Write only this again')).toBeNull()
+  })
+
+  test('is not there if the resume was sent without one', async () => {
+    api.versions = [saying('', { sent: true })]
+    renderScreen('/resume-versions/7')
+
+    await region('Acme Desarrolladora')
+    expect(screen.queryByRole('region', { name: 'Why them' })).toBeNull()
   })
 })

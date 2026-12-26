@@ -125,6 +125,7 @@ test('an issue with no place on the screen has none', () => {
 test.each([
   ['headline', 'Headline'],
   ['summary', 'Summary'],
+  ['interest', 'Why them'],
   ['exp:2', 'Bullet 1, Acme'],
   ['exp:1', 'Bullet left out, Acme'],
   ['proj:5', 'Bullet left out, Shop'],

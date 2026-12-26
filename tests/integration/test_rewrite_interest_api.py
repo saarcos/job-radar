@@ -146,7 +146,7 @@ def test_what_happens_while_the_model_writes(
 ):
     model = BlockedLLMClient(NEW)
     use(model)
-    edited = version["content"] | {"headline": "API Developer", "interest": "Mine."}
+    edited = version["content"] | {"headline": "API Developer"}
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         first = pool.submit(rewrite, client, version["id"])
@@ -154,7 +154,7 @@ def test_what_happens_while_the_model_writes(
             assert model.asked.wait(timeout=10)
             second = rewrite(client, version["id"])
             regenerated = generate(client, version["job_posting_id"], regenerate=True)
-            saved = edit(client, version["id"], edited)
+            saved = edit(client, version["id"], edited | {"interest": None})
         finally:
             model.may_answer.set()
         rewritten = first.result()
@@ -162,10 +162,45 @@ def test_what_happens_while_the_model_writes(
     # Neither is paid for: both would write for the same posting at once.
     assert (second.status_code, regenerated.status_code) == (409, 409)
     assert len(model.calls) == 1
-    # What was saved meanwhile stays, but for what was asked to be replaced.
+    # What was saved meanwhile stays.
     assert saved.status_code == 200
     assert rewritten.json()["content"] == edited | {"interest": NEW.text}
     assert rewritten.json()["edited_at"] == saved.json()["edited_at"]
+
+
+def test_what_the_user_wrote_while_the_model_did_is_not_replaced(
+    client: TestClient, version: dict[str, Any]
+):
+    model = BlockedLLMClient(NEW)
+    use(model)
+    mine = version["content"] | {"interest": "Mine."}
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(rewrite, client, version["id"])
+        try:
+            assert model.asked.wait(timeout=10)
+            # From another tab, or after reloading: this one does not let it.
+            edit(client, version["id"], mine)
+        finally:
+            model.may_answer.set()
+        refused = first.result()
+
+    assert refused.status_code == 409
+    assert "yours was kept" in refused.json()["detail"]
+    assert content_of(client, version["id"]) == mine
+
+
+def test_an_edit_that_does_not_touch_the_reason_keeps_the_new_one(
+    client: TestClient, version: dict[str, Any]
+):
+    use(FakeLLMClient(NEW))
+    rewrite(client, version["id"])
+
+    # What the page has is older: it was read before.
+    stale = version["content"] | {"headline": "API Developer", "interest": None}
+    saved = edit(client, version["id"], stale).json()
+
+    assert saved["content"] == stale | {"interest": NEW.text}
 
 
 def test_a_resume_sent_while_the_model_writes_stays_as_it_was_sent(

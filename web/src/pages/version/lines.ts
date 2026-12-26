@@ -19,8 +19,12 @@ export function aboutVersion(version: ResumeVersionDetail, writing: boolean): st
   const { issues } = validation
   const invented = issues.filter(({ severity }) => severity === 'blocking').length
   if (invented > 0) {
-    // Edited by hand, it may not be the model's.
-    const who = version.edited_at ? 'One of us' : 'I'
+    // Edited by hand, it may not be the model's. Nor in why them: it may be the
+    // reason that the user gave for it.
+    const theirs = issues.some(
+      ({ severity, field }) => severity === 'blocking' && field === 'interest',
+    )
+    const who = version.edited_at || theirs ? 'One of us' : 'I'
     return invented === 1
       ? `1 thing in here is not in your file. ${who} wrote it. It is marked below.`
       : `${invented} things in here are not in your file. ${who} wrote them. They are marked below.`

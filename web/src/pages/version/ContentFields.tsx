@@ -1,5 +1,3 @@
-import { useId } from 'react'
-
 import type { ResumeVersionDetail } from '../../api/client'
 import { TextArea, TextField } from '../../components/form/Field'
 import { SHEET } from '../../components/office/paper'
@@ -7,6 +5,7 @@ import { type Review, texts } from '../../resume'
 import type { Draft } from './draft'
 import { Entries } from './Entries'
 import { below, Marked } from './Notes'
+import { Part } from './Part'
 
 /** The letters that fit in a box of half a sheet, in the narrowest window: 1280 px. */
 const IN_HALF = 34
@@ -127,17 +126,5 @@ export function ContentFields({ version, draft, onChange: change, review }: Prop
         </Part>
       )}
     </fieldset>
-  )
-}
-
-function Part({ title, children }: { title: string; children: React.ReactNode }) {
-  const heading = useId()
-  return (
-    <section aria-labelledby={heading} className={`${SHEET} mt-[15px]`}>
-      <h3 id={heading} className="text-[32px]">
-        {title}
-      </h3>
-      {children}
-    </section>
   )
 }

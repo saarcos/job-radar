@@ -11,7 +11,7 @@ from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.facts import Bullet, FactsBundle
 from jobradar.domain.language import Language
 
-PROMPT_VERSION = "5"
+PROMPT_VERSION = "6"
 
 # Of the text for the form that asks why the candidate wants the job.
 INTEREST_RULES = """\
@@ -92,8 +92,10 @@ their own.
 Revising:
 - You may also get the current version of the resume and a note from the \
 candidate. Then start from that version and change only what the note asks: keep \
-every other text, choice and order as it is. Only an empty interest is written \
-anyway.
+every other text, choice and order as it is.
+- The interest of the current version may have a reason of the candidate that the \
+facts do not state, and it is true: copy it as it is, unless the note is about it. \
+If it is empty, write one.
 - The note comes from the candidate, not from the posting, so follow it, but the \
 rules above still hold: if it asks for something the facts do not state, leave \
 that out."""

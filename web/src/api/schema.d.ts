@@ -781,7 +781,8 @@ export interface paths {
          *
          *     It stays the same version, marked as edited, and is validated again. A
          *     bullet with an empty `source_id` is added to the facts of this version, and
-         *     to no other. No model is called. One you applied with cannot be edited.
+         *     to no other. An `interest` of null leaves the one there is. No model is called.
+         *     One you applied with cannot be edited.
          */
         put: operations["edit_resume_version_api_resume_versions__version_id__put"];
         post?: never;
@@ -1863,7 +1864,7 @@ export interface components {
             /** Translations */
             translations: components["schemas"]["TranslationIn"][];
             /** Interest */
-            interest: string;
+            interest: string | null;
         };
         /**
          * ResumeIn

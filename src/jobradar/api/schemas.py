@@ -611,8 +611,9 @@ class ResumeContentIn(_WholeIn):
     projects: list[AdaptedEntryIn]
     skills_highlighted: list[int]
     translations: list[TranslationIn]
-    # Why the user wants the job; it is not printed. '' for none.
-    interest: Annotated[str, StringConstraints(strip_whitespace=True)]
+    # Why the user wants the job; it is not printed. '' for none, and null to leave
+    # the one there is: a model may have written another since it was read.
+    interest: Annotated[str, StringConstraints(strip_whitespace=True)] | None
 
 
 class ApplicationIn(_WholeIn):
