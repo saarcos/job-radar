@@ -58,6 +58,7 @@ const CONTENT: Content = {
   projects: [{ id: 2, bullets: [{ source_id: 'proj:6', text: 'Wrote the editor.' }] }],
   skills_highlighted: [],
   translations: [{ original: 'Desarrolladora', translation: 'Developer' }],
+  interest: '',
 }
 
 const issue = (

@@ -119,14 +119,19 @@ def answer(**changes: object) -> AdaptedResume:
             {"original": original, "translation": translation}
             for original, translation in TRANSLATIONS
         ],
+        "interest": "I tested 3 mobile apps and built an API in FastAPI.",
     }
     return AdaptedResume.model_validate(values | changes)
 
 
 def issues(
-    adapted: AdaptedResume, facts: FactsBundle = FACTS, language: Language = "en"
+    adapted: AdaptedResume,
+    facts: FactsBundle = FACTS,
+    language: Language = "en",
+    posting: str = "",
 ) -> list[Issue]:
-    return list(validate(adapted, facts, language, default_vocabulary()).issues)
+    report = validate(adapted, facts, language, default_vocabulary(), posting=posting)
+    return list(report.issues)
 
 
 def with_job_bullet(source_id: str, text: str) -> AdaptedResume:
@@ -544,4 +549,54 @@ def test_facts_without_a_profile_cannot_be_validated() -> None:
     nobody = FactsBundle(None, (), (), (), (), ())
 
     with pytest.raises(ValueError, match="profile"):
-        validate(answer(), nobody, "en", default_vocabulary())
+        validate(answer(), nobody, "en", default_vocabulary(), posting="")
+
+
+# Why the user wants the job
+
+
+def test_what_neither_the_facts_nor_the_posting_say_in_the_reason() -> None:
+    adapted = answer(interest="I ran Kubernetes for 7 years.")
+
+    assert issues(adapted, posting="We need 5 years of Terraform.") == [
+        blocking(
+            "invented_number", "interest", "7 appears nowhere in your facts.", "7"
+        ),
+        blocking(
+            "undeclared_tech",
+            "interest",
+            "Kubernetes appears nowhere in your facts.",
+            "Kubernetes",
+        ),
+    ]
+
+
+# "I have 5 years of Kubernetes" and "you run 5 clusters of Kubernetes" name the
+# same: only the user can tell one from the other.
+@pytest.mark.parametrize(
+    "posting", ["We need 5 years of Kubernetes.", "Pedimos cinco años de Kubernetes."]
+)
+def test_what_only_the_posting_says_in_the_reason_is_worth_a_look(posting: str) -> None:
+    adapted = answer(interest="I have 5 years of Kubernetes.")
+
+    assert issues(adapted, posting=posting) == [
+        warning(
+            "only_in_posting",
+            "interest",
+            f"{found} is in the posting and not in your facts:"
+            " check that you say it of them, not of yourself.",
+            found,
+        )
+        for found in ["5", "Kubernetes"]
+    ]
+
+
+def test_the_posting_excuses_nothing_that_is_printed() -> None:
+    adapted = answer(summary="Developer with 5 years of Kubernetes.")
+
+    found = issues(adapted, posting="We need 5 years of Kubernetes.")
+
+    assert [(i.severity, i.field, i.found) for i in found] == [
+        ("blocking", "summary", "5"),
+        ("blocking", "summary", "Kubernetes"),
+    ]

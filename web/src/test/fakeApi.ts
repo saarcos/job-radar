@@ -262,6 +262,7 @@ export function version(fields: Partial<ResumeVersionDetail> = {}): ResumeVersio
       projects: [],
       skills_highlighted: [],
       translations: [],
+      interest: '',
     },
     pages: 1,
     ...fields,

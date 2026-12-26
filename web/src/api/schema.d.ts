@@ -950,6 +950,8 @@ export interface components {
             skills_highlighted: number[];
             /** Translations */
             translations: components["schemas"]["Translation"][];
+            /** Interest */
+            interest: string;
         };
         /**
          * ApplicationIn
@@ -1385,9 +1387,9 @@ export interface components {
          *         severity: 'blocking' if the resume would print what the facts do not
          *             say, 'warning' if it is worth a look.
          *         code: What kind of issue it is ('invented_number').
-         *         field: Where: 'headline', 'summary', the source_id of a bullet as the
-         *             model wrote it ('exp:12'), 'experience:3', 'project:2', 'skill:7'
-         *             or 'translation:' and the original.
+         *         field: Where: 'headline', 'summary', 'interest', the source_id of a
+         *             bullet as the model wrote it ('exp:12'), 'experience:3',
+         *             'project:2', 'skill:7' or 'translation:' and the original.
          *         message: What is wrong, for the user.
          *         found: The number, the technology or the level it is about, as the
          *             message names it. None if it is about none, or if the report is
@@ -1814,7 +1816,8 @@ export interface components {
          * ResumeContentIn
          * @description What a resume adapted to a posting says, as the user edited it.
          *
-         *     The shape of AdaptedResume, with no text left empty but the summary.
+         *     The shape of AdaptedResume, with no text left empty but the summary and the
+         *     interest.
          */
         ResumeContentIn: {
             /** Headline */
@@ -1829,6 +1832,8 @@ export interface components {
             skills_highlighted: number[];
             /** Translations */
             translations: components["schemas"]["TranslationIn"][];
+            /** Interest */
+            interest: string;
         };
         /**
          * ResumeIn

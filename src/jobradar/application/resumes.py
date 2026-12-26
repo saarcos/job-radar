@@ -6,9 +6,10 @@ from dataclasses import asdict, dataclass
 from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import ResumeVersionRow
+from jobradar.adapters.persistence.models import JobPostingRow, ResumeVersionRow
 from jobradar.adapters.persistence.repositories.applications import was_sent
 from jobradar.adapters.persistence.repositories.facts import load_facts
+from jobradar.adapters.persistence.repositories.posting_queries import get_posting
 from jobradar.adapters.persistence.repositories.resume_versions import (
     get_version,
     lock_version,
@@ -124,7 +125,15 @@ def edit_version(
     facts, content = with_added_bullets(
         facts, shown, content, _next_bullet_id(session, version)
     )
-    report = validate(content, facts, version.language, default_vocabulary())
+    posting_id = version.job_posting_id
+    posting = None if posting_id is None else get_posting(session, posting_id)
+    report = validate(
+        content,
+        facts,
+        version.language,
+        default_vocabulary(),
+        posting="" if posting is None else posting_text(posting),
+    )
     save_edit(session, version, content.model_dump(), asdict(facts), asdict(report))
     session.commit()
     return _whole(session, renderer, version)
@@ -141,6 +150,11 @@ def version_resume(
     version = _version(session, version_id)
     resume = adapt(stored_facts(version), stored_content(version), version.language)
     return ResumePdf(version.language, renderer.to_pdf(resume, version.language))
+
+
+def posting_text(posting: JobPostingRow) -> str:
+    """What a posting says, to check a resume against it."""
+    return f"{posting.title}\n{posting.company}\n{posting.description_md or ''}"
 
 
 def stored_facts(version: ResumeVersionRow) -> FactsBundle:

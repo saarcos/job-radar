@@ -57,6 +57,9 @@ class AdaptedResume(BaseModel):
     projects: list[AdaptedEntry]
     skills_highlighted: list[int]  # ids of skills, the most relevant first
     translations: list[Translation]
+    # Why the candidate wants this job, for the form that asks it. '' for none.
+    # The last one, so that the resume is written before it.
+    interest: str
 
 
 def adapt(
@@ -66,7 +69,7 @@ def adapt(
 
     Jobs and projects are only the chosen ones, in their order and with the
     bullets chosen for them. Skills are all printed, the highlighted ones first.
-    What printed() leaves out is not printed.
+    What printed() leaves out is not printed, and neither is the interest.
 
     Args:
         language: The language of the resume. Translations are applied only if
@@ -163,7 +166,7 @@ def with_jobs(
 def printed(
     facts: FactsBundle, adapted: AdaptedResume, language: Language
 ) -> AdaptedResume:
-    """The part of an adapted resume that adapt() prints.
+    """The part of an adapted resume that adapt() prints, and its interest.
 
     The jobs and the projects listed that exist, in that order, and of each its
     own bullets, once each; of one listed twice, the first entry. The
@@ -202,6 +205,7 @@ def printed(
         projects=_existing("proj", facts.projects, adapted.projects),
         skills_highlighted=highlighted,
         translations=translations,
+        interest=adapted.interest,
     )
 
 

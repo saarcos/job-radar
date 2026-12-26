@@ -11,6 +11,7 @@ const content = (fields: Partial<Content> = {}): Content => ({
   projects: [{ id: 1, bullets: [] }],
   skills_highlighted: [],
   translations: [{ original: 'Desarrolladora', translation: 'Developer' }],
+  interest: '',
   ...fields,
 })
 

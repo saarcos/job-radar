@@ -76,6 +76,7 @@ class SlowModel:
             "projects": [],
             "skills_highlighted": [skill["id"] for skill in facts["skills"]],
             "translations": [],
+            "interest": "You ship small changes, and that is how I like to work.",
         }
         usage = LLMUsage("testbed", 6000, 1500, Decimal("0.07"), "testbed")
         return LLMResult(schema.model_validate(answer), "testbed", (usage,))

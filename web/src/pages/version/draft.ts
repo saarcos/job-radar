@@ -82,5 +82,6 @@ export const toBody = (draft: Draft): ContentIn => {
       original,
       translation,
     })),
+    interest: draft.interest,
   }
 }
