@@ -82,21 +82,6 @@ test('search-profiles', async ({ page, proof }) => {
     await proof.screen('line')
   })
 
-  await test.step('hide: those that say no', async () => {
-    // Not check(): the box is the address, and changes a moment after the click.
-    const hide = page.getByRole('checkbox', { name: 'Hide “Says no”' })
-    await hide.click()
-    await expect(hide).toBeChecked()
-    await expect(rows).toHaveCount(17)
-    await expect(posting(page, 2)).toBeHidden()
-    await expect(posting(page, 4)).toBeHidden()
-    await expect(posting(page, 1)).toBeVisible()
-    await proof.screen('hidden')
-    await hide.click()
-    await expect(hide).not.toBeChecked()
-    await expect(rows).toHaveCount(19)
-  })
-
   await test.step('leave out: titles that mention a word', async () => {
     await page.getByRole('link', { name: 'Edit profile' }).click()
     await page.getByRole('textbox', { name: 'Other words' }).fill('sales')

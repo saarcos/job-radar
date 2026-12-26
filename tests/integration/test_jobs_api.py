@@ -462,24 +462,6 @@ def test_a_profile_without_a_country_has_no_marks(client, one_per_mark):
     assert [item["place"] for item in items] == [None] * 4
 
 
-def test_those_that_say_no_are_hidden_only_if_asked(client, one_per_mark):
-    params = {"profile_id": one_per_mark, "hide_says_no": True, "size": 2}
-
-    first = client.get("/api/jobs", params=params).json()
-    second = client.get("/api/jobs", params=params | {"page": 2}).json()
-
-    assert titles(client, profile_id=one_per_mark) == [
-        "Open",
-        "Unmarked",
-        "Check",
-        "No",
-    ]
-    assert [item["title"] for item in first["items"]] == ["Open", "Unmarked"]
-    assert [item["title"] for item in second["items"]] == ["Check"]
-    # Counted after hiding, or the last page would be empty.
-    assert (first["total"], second["total"]) == (3, 3)
-
-
 def test_the_likeliest_to_take_the_user_go_first(client, session, one_per_mark):
     add_worldwide(session, "New no", "Remote - India", IN_INDIA, posted_at=days_ago(0))
     add_worldwide(session, "New check", "United States | Remote", posted_at=days_ago(0))
@@ -502,14 +484,6 @@ def test_the_most_recent_go_first_if_no_profile_says_where_the_user_is(
     client, one_per_mark
 ):
     assert titles(client) == ["Open", "Check", "No", "Unmarked"]
-
-
-def test_nothing_hides_what_was_sent_by_hand(client):
-    response = client.get(
-        "/api/jobs", params={"handpicked": True, "hide_says_no": True}
-    )
-
-    assert response.status_code == 422
 
 
 def test_the_detail_quotes_what_the_mark_is_based_on(client, session):

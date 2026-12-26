@@ -73,8 +73,7 @@ can read, and that source is turned off, so new postings have no mark:
 - **Maybe only**: it names other places, but may hire outside them: "United States | Remote", or
   a text that says that other locations will be considered. Read it before you discard it.
 - **Says no**: its location is somewhere else, such as "Remote - USA", or a sentence limits it to
-  another place. The company could still make an exception. **Hide “Says no”**, under the
-  profile, leaves these out.
+  another place. The company could still make an exception.
 
 The list starts with the **Open to you**, then come those with no mark, the
 **Maybe only** and last the **Says no**; in each group, the most recent first.

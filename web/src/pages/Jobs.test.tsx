@@ -154,7 +154,6 @@ describe('whether a posting takes the country of the user', () => {
     quote: 'What it says.',
   })
   const years = (most: number) => ({ most, quotes: [`${most}+ years`] })
-  const hide = () => screen.findByRole<HTMLInputElement>('checkbox', { name: 'Hide “Says no”' })
 
   beforeEach(() => {
     api.profiles = [
@@ -188,46 +187,6 @@ describe('whether a posting takes the country of the user', () => {
     ])
     // Whole on hover: the column is narrow, and may cut it.
     expect(screen.getByTitle('5+ yrs · Maybe only: Canada, United States')).toBeDefined()
-  })
-
-  test('hides those that say no only if asked, and the address keeps it', async () => {
-    const { user, currentAddress } = renderScreen('/?profile=2&status=new')
-    expect(await rows()).toHaveLength(6)
-    expect((await hide()).checked).toBe(false)
-
-    await user.click(await hide())
-
-    expect(currentAddress()).toBe('/?profile=2&status=new&hide=no')
-    await waitFor(async () => expect(await rows()).toHaveLength(5))
-    expect(await seconds()).not.toContain('Says no: India')
-    expect(screen.getByText('5, all evaluated')).toBeDefined()
-    expect(api.requests).toContain(
-      'GET /api/jobs?profile_id=2&status=new&hide_says_no=true&size=2000',
-    )
-
-    await user.click(screen.getByRole('link', { name: 'All' }))
-    expect(currentAddress()).toBe('/?profile=2&hide=no')
-
-    await user.click(await hide())
-    expect(currentAddress()).toBe('/?profile=2')
-  })
-
-  test('cannot be hidden without a country, nor among those sent from LinkedIn', async () => {
-    const { user } = renderScreen('/?profile=2')
-    await hide()
-
-    for (const other of ['All postings', 'Sent from LinkedIn']) {
-      await user.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), other)
-      expect(screen.queryByRole('checkbox')).toBeNull()
-    }
-  })
-
-  test('does not filter those sent from LinkedIn, whatever the address says', async () => {
-    api.jobs = [posting({ id: 1, sources: ['linkedin'] })]
-    renderScreen('/?handpicked=1&hide=no')
-
-    expect(await rows()).toHaveLength(1)
-    expect(api.requests).toContain('GET /api/jobs?handpicked=true&size=2000')
   })
 })
 

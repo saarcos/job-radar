@@ -44,5 +44,5 @@ Run it whole with `verify.mjs drive triage-postings`. Its steps:
 - `Example 1` is also the start of `Example 10`. `posting()` looks for the whole number.
 - While a list loads it is empty. Wait for a row that should be there before checking that
   another one is not.
-- The marks of place and **Hide “Says no”** need a profile with a country: they are in
+- The marks of place need a profile with a country: they are in
   [Search profiles](./search-profiles.md).

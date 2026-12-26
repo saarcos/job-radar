@@ -726,7 +726,6 @@ export class FakeApi {
       .filter((job) => job.is_open && job.application === null)
       .filter((job) => (status ? job.status === status : job.status !== 'dismissed'))
       .map((job) => this.placed(job, params))
-      .filter((job) => params.get('hide_says_no') !== 'true' || job.place?.verdict !== 'no')
       .map((job) => ({ ...job, years: job.years?.most ?? null }))
     const page: JobPage = { items, total: this.total ?? items.length, page: 1, size: 2000 }
     return { body: page }

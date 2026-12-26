@@ -338,7 +338,7 @@ tried: it pays for a call. B21 in `IMPLEMENTATION.md` has what was decided.
 the user's country (`Open to you`, `Maybe only` or `Says no`) and how many years of
 experience it asks for, and the posting has those sentences highlighted. It is read from the
 description with rules, in `domain/places.py` and `domain/years.py`, with no model.
-The likeliest to take the user go first. **Hide “Says no”** is off by default. No migration. B34 in `IMPLEMENTATION.md` has what
+The likeliest to take the user go first. No migration. B34 in `IMPLEMENTATION.md` has what
 was decided, the errors found by hand and the times. Checked on 2026-12-24 in the
 browser, on a copy of the dev database and with no model key.
 
@@ -408,8 +408,9 @@ Decisions deferred to later blocks, and things worth knowing before them:
   `https://himalayas.app/jobs/api/companies/<company>/jobs/<slug>`: 200 is open, 410 closed.
 - **The marks of place have nothing to read.** `place_mark()` needs the "Headquarters:" line of We
   Work Remotely. Of the 177 postings of Himalayas open to the whole world on 2026-12-26, two said
-  in their text that they only hire in the United States, so nothing was built for them. **Hide
-  “Says no”** is still on the screen, and hides nothing new.
+  in their text that they only hire in the United States, so nothing was built for them. The marks
+  stay for the postings already read, and in case that source comes back; **Hide “Says no”** was
+  removed.
 - **Leaving the default profile without a country.** The postings Himalayas listed for the country
   are over half of its open ones, so the 50% cut closes none of them, in every sync. Going from one
   country to another did close them.

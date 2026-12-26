@@ -36,9 +36,7 @@ export interface paths {
          *     it, those that may hire only elsewhere, and those that say they do; the most
          *     recent first in each.
          *     With `handpicked`, those you sent from LinkedIn, which no profile filters.
-         *     Dismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`
-         *     leaves out those whose text says that they hire only outside the profile's
-         *     country.
+         *     Dismissed postings are hidden; `status=dismissed` lists them.
          */
         get: operations["read_jobs_api_jobs_get"];
         put?: never;
@@ -2457,7 +2455,6 @@ export interface operations {
                 profile_id?: number | null;
                 handpicked?: boolean;
                 status?: ("new" | "seen" | "dismissed") | null;
-                hide_says_no?: boolean;
                 page?: number;
                 size?: number;
             };

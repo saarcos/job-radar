@@ -1010,9 +1010,9 @@ GET    /api/health
 
 POST   /api/sync                         → corre el pipeline y espera (~8 s), devuelve SyncSummary;
                                             409 si hay otra corriendo
-GET    /api/sync/runs                    → las últimas 20 corridas, de todas las fuentes
+GET    /api/sync/runs                    → las últimas 20 corridas, de las fuentes prendidas
 
-GET    /api/jobs?profile_id=&status=&hide_says_no=&page=&size=   → { items, total, page, size }, sin description_md;
+GET    /api/jobs?profile_id=&status=&page=&size=   → { items, total, page, size }, sin description_md;
                                             size hasta 2000: la pantalla pide la lista entera
                                             Con handpicked=true, las mandadas desde LinkedIn (B26), sin
                                             reglas de perfil; junto con profile_id es un 422
@@ -1596,7 +1596,7 @@ Lo que se decidió al implementarlo:
 **B34 · Ubicación real y años** — la lista dice si una oferta parece admitir el país del usuario y cuántos años de experiencia pide, leyendo su texto con reglas (`domain/places.py` y `domain/years.py`), sin modelo. Sin migración: se calcula al leer y no se guarda.
 
 Lo que se decidió al implementarlo:
-- **Tres marcas, y ninguna descarta sola.** `Open to you` si el texto nombra el país o una región del perfil; `Says no` solo si una frase limita el puesto a otro lugar; `Maybe only` si la línea `Headquarters:` dice "Remote - USA" y nada más: una empresa con sede en EE. UU. puede contratar en cualquier parte. B36 midió que esa línea es la ubicación del puesto, y ahora dice que no. En pantalla fue `Check` hasta que el usuario lo leyó como una invitación a revisarla, no como una duda; en la API sigue siendo `check`. La casilla **Hide “Says no”** (`hide=no` en la dirección) está apagada al inicio.
+- **Tres marcas, y ninguna descarta sola.** `Open to you` si el texto nombra el país o una región del perfil; `Says no` solo si una frase limita el puesto a otro lugar; `Maybe only` si la línea `Headquarters:` dice "Remote - USA" y nada más: una empresa con sede en EE. UU. puede contratar en cualquier parte. B36 midió que esa línea es la ubicación del puesto, y ahora dice que no. En pantalla fue `Check` hasta que el usuario lo leyó como una invitación a revisarla, no como una duda; en la API sigue siendo `check`. La casilla **Hide “Says no”** (`hide=no` en la dirección) está apagada al inicio; B40 la quitó.
 - **Solo se leen las ofertas `worldwide`.** En las demás la fuente ya dice dónde, y el prefiltro lo compara (§6). Sin país en el perfil no hay marcas, y en las mandadas desde LinkedIn tampoco.
 - **Las frases se resaltan en el original y no se citan arriba** (`web/src/highlight.ts`). Citadas, una oferta con 13 empujaba el resto fuera de la pantalla, y arriba se mira para descartar rápido; una frase equivocada solo queda resaltada de más. De las 887 de las 737 ofertas abiertas que pasan algún perfil, todas se encuentran en el texto.
 - **La zona del perfil no creció:** **Edit** va junto al selector y **+ Add a profile** es su última opción, así que la casilla ocupa la fila que tenían esos dos enlaces.
@@ -1632,7 +1632,7 @@ Salió de una duda del usuario: el resumen con un modelo (B37) iba a preguntar t
 - **La línea `Headquarters:` es la ubicación del puesto y no la sede.** Comprobado el 25-dic: de 140 ofertas encontradas en el tablero de Greenhouse de su empresa, en 137 era idéntica a la ubicación de ahí; las otras 3 son de Airbnb. Y 42 de las 48 empresas con tres o más ofertas tienen varias "sedes".
 - **Dice que no si cada opción remota de la línea nombra su lugar** y ninguno es el del usuario. `;`, `|`, `/` y "or" separan las opciones. "United States | Remote" sigue en `Maybe only`, porque ahí "Remote" puede ser desde cualquier parte.
 - **El texto todavía puede abrir la puerta:** una frase que admite el lugar del usuario gana, y "other locations will be considered" o "from a different location than listed" dejan la oferta en `Maybe only`. Ante la duda, `Maybe only`: un `Says no` equivocado puede esconder una oferta, y un `Maybe only` de más cuesta un minuto.
-- **El costo:** una empresa que escribe "Remote - US" podría hacer una excepción. Por eso nada se oculta sin marcar **Hide “Says no”**.
+- **El costo:** una empresa que escribe "Remote - US" podría hacer una excepción. Por eso la marca avisa y no oculta nada.
 
 Probado el 25-dic con las 178 ofertas del perfil de Ecuador: 136 `Says no` (eran 22), 18 `Maybe only` (eran 132), 3 `Open to you` y 21 sin marca. Se compararon con el tablero y el formulario de cada empresa, que suelen preguntar dónde vive la persona o si puede trabajar en ese país:
 - **En las 136, ninguna dice que admite Ecuador.** En 122 lo respaldan el formulario, la empresa o el texto; en 14 solo está la ubicación.
@@ -1709,6 +1709,7 @@ Lo que se decidió al implementarlo:
 - **El país sale del perfil default**, y no de todos: cada país son unos 75 pedidos. Los demás perfiles filtran lo que haya.
 - **`expires_at` queda en `None`**, aunque Himalayas publica una fecha: es la máxima, y con el veto las ofertas cerradas seguirían semanas en la lista.
 - **Un 429 se espera una vez**, lo que pidan y hasta dos minutos. Si se repite, la corrida falla y no cierra nada.
+- **Se quitó la casilla Hide “Says no”** (B34). Las marcas de lugar leen la línea `Headquarters:`, que solo escribe We Work Remotely, así que las ofertas nuevas no tienen ninguna y la casilla no escondía nada. Las marcas quedan: no se ven donde no hay qué leer, y sirven si esa fuente vuelve.
 - **Varios niveles son ninguno**: con `None` la ven todos los perfiles.
 
 *Medido* el 26-dic, sobre una copia de los datos: 778 ofertas para Ecuador, 735 nuevas, y ninguna repetida ni cerrada en la segunda corrida. De 45 al azar, las 45 seguían abiertas en Himalayas. De las 177 abiertas a todo el mundo, 2 dicen en su texto que solo contratan en Estados Unidos.
