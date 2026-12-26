@@ -20,7 +20,7 @@ class LargerModel:
 
     Attributes:
         model: The model, as the API names it.
-        cost_usd: The recorded calls, failed ones included, at its price of
+        cost_usd: The billed calls, failed ones included, at its price of
             today. It is a guess: it would not write the same. None with no
             calls, or if it is no more than what was spent.
     """
@@ -31,9 +31,10 @@ class LargerModel:
 
 @dataclass(frozen=True)
 class Spend:
-    """What every recorded call adds up to, at the price of its day.
+    """What every billed call adds up to, at the price of its day.
 
-    An estimate: the bill is the provider's.
+    An estimate: the bill is the provider's. A local model is only in by_model:
+    its calls are free, and would lower the average of the ones that are paid.
 
     Attributes:
         cost_usd: What the calls with a known price add up to.
@@ -42,9 +43,9 @@ class Spend:
         generations: How many of them gave a usable answer.
         average_cost_usd: The whole cost over the generations, so a failed call
             raises it. None with no generation, or if a price is missing.
-        by_model: The same, for each model.
+        by_model: The same, for each model, the local ones too.
         larger_model: The one to upgrade to; None if there is none larger than
-            the one that is set up.
+            the one that is set up, or if that one is local.
     """
 
     cost_usd: Decimal
@@ -64,12 +65,13 @@ def get_spend(session: Session, provider: LLMProvider, model: str) -> Spend:
         model: The model that is set up, which may not have been called yet.
     """
     by_model = spend_by_model(session)
-    cost = sum((line.cost_usd for line in by_model), Decimal(0))
-    unpriced = sum(line.unpriced_calls for line in by_model)
-    generations = sum(line.generations for line in by_model)
+    billed = [line for line in by_model if not line.local]
+    cost = sum((line.cost_usd for line in billed), Decimal(0))
+    unpriced = sum(line.unpriced_calls for line in billed)
+    generations = sum(line.generations for line in billed)
     return Spend(
         cost_usd=cost,
-        calls=sum(line.calls for line in by_model),
+        calls=sum(line.calls for line in billed),
         unpriced_calls=unpriced,
         generations=generations,
         average_cost_usd=(

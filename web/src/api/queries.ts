@@ -18,7 +18,7 @@ import {
   getFacts,
   getJob,
   getJobs,
-  getModel,
+  getModels,
   getProfiles,
   getRuns,
   getSources,
@@ -30,6 +30,7 @@ import {
   postResume,
   postSync,
   putVersion,
+  type Models,
   type ResumeIn,
   type SearchFilters,
 } from './client'
@@ -139,7 +140,9 @@ export const useMatching = (filters: SearchFilters) =>
 export const useFacts = () => useQuery({ queryKey: FACTS, queryFn: getFacts })
 
 /** The model the app is set up to ask, and whether it can. */
-export const useModel = () => useQuery({ queryKey: ['model'], queryFn: getModel })
+/** The model that a task asks. */
+export const useModel = (task: keyof Models) =>
+  useQuery({ queryKey: ['model'], queryFn: getModels, select: (models) => models[task] })
 
 export const useSpend = () => useQuery({ queryKey: ['spend'], queryFn: getSpend })
 

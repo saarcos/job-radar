@@ -8,6 +8,7 @@ import {
   importedFacts,
   importedJob,
   importedProject,
+  localModel,
   noFacts,
   posting,
   profile,
@@ -201,7 +202,13 @@ describe('the office', () => {
 
 describe('without the key of the model', () => {
   beforeEach(() => {
-    api.model = { name: 'gpt-example', key: 'OPENAI_API_KEY', ready: false }
+    // The other task has its key: only the one of this screen counts.
+    api.models.import = {
+      name: 'gpt-example',
+      key: 'OPENAI_API_KEY',
+      ready: false,
+      local: false,
+    }
   })
 
   test('it says how to set it, and what can be done without it', async () => {
@@ -222,6 +229,71 @@ describe('without the key of the model', () => {
     await user.click(button('Fill it in by hand'))
 
     expect(step()).toBe('Profile')
+  })
+})
+
+describe('without the key, when resumes are adapted with a model that needs none', () => {
+  test('it does not say that they cannot be adapted', async () => {
+    api.models.resume = localModel()
+    api.models.import.ready = false
+    renderScreen('/welcome')
+
+    expect(
+      await screen.findByText(/Without it, you can only fill in your resume by hand\.$/),
+    ).toBeDefined()
+    expect(screen.queryByText(/cannot be adapted/)).toBeNull()
+  })
+})
+
+describe('with a local model', () => {
+  beforeEach(() => {
+    api.models.import = localModel()
+  })
+
+  test.each([
+    ['Import a PDF', 'Its text, with your name, email and phone, is read by qwen3.5:9b'],
+    ['Tell it in your own words', 'What you write is read by qwen3.5:9b'],
+  ])('%s says that nothing leaves the computer, and that it is free', async (way, read) => {
+    const { user } = renderScreen('/welcome')
+    await user.click(await screen.findByRole('button', { name: way }))
+
+    const notice = (await screen.findByText(read)).parentElement!
+    expect(notice.textContent).toBe(
+      `${read}, on your own computer, and costs nothing. Nothing is stored until you review it.`,
+    )
+    expect(screen.queryByText(/sent to|charged/)).toBeNull()
+  })
+
+  test('leaving while it reads does not speak of a charge', async () => {
+    api.draft = () => new Promise(() => {})
+    const { user } = renderScreen('/welcome')
+    await user.click(await screen.findByRole('button', { name: 'Tell it in your own words' }))
+    fireEvent.change(screen.getByLabelText('What you have done'), {
+      target: { value: 'word '.repeat(30) },
+    })
+    await user.click(button('Write my resume'))
+    await user.click(postings())
+
+    expect(
+      leaving('The model is already reading, and your graphics card suffers either way.'),
+    ).toBeDefined()
+  })
+
+  test('leaving the review does not say that it was paid', async () => {
+    const { user } = renderScreen('/welcome')
+    await user.click(await screen.findByRole('button', { name: 'Tell it in your own words' }))
+    fireEvent.change(screen.getByLabelText('What you have done'), {
+      target: { value: 'word '.repeat(30) },
+    })
+    await user.click(button('Write my resume'))
+    await waitFor(() => expect(step()).toBe('Profile'))
+    await user.click(postings())
+
+    expect(
+      leaving(
+        'The model already read your resume. Leaving loses what it read, and what you corrected.',
+      ),
+    ).toBeDefined()
   })
 })
 

@@ -5,7 +5,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel
 
 # The providers with an adapter.
-LLMProvider = Literal["anthropic", "openai"]
+LLMProvider = Literal["anthropic", "openai", "ollama"]
 
 
 @dataclass(frozen=True)
@@ -17,8 +17,8 @@ class LLMUsage:
         tokens_in: Tokens read, as billed.
         tokens_out: Tokens written, reasoning included.
         cost_usd: What it cost at list price; None if the model has no known
-            price.
-        prices_version: Which prices that was; None without a cost.
+            price, and 0 if it runs on the user's computer.
+        prices_version: Which prices that was; None without a price.
     """
 
     model: str

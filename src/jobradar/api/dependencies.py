@@ -7,11 +7,12 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.llm.anthropic_client import AnthropicClient
+from jobradar.adapters.llm.ollama_client import OllamaClient
 from jobradar.adapters.llm.openai_client import OpenAIClient
 from jobradar.adapters.persistence.db import get_session, ping
 from jobradar.adapters.render.weasyprint_renderer import WeasyPrintRenderer
 from jobradar.adapters.sources import SOURCES
-from jobradar.config import Settings, get_settings
+from jobradar.config import ModelChoice, Settings, get_settings
 from jobradar.ports.job_source import JobSource
 from jobradar.ports.llm import LLMClient
 from jobradar.ports.renderer import ResumeRenderer
@@ -43,12 +44,25 @@ Renderer = Annotated[ResumeRenderer, Depends(resume_renderer)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
-def llm_client(settings: AppSettings) -> LLMClient:
-    """The adapter of LLM_MODEL's provider. A missing key fails on the first call."""
-    key = settings.llm_key.get_secret_value() if settings.llm_key else None
-    if settings.llm_provider == "openai":
-        return OpenAIClient(key, settings.llm_model_name)
-    return AnthropicClient(key, settings.llm_model_name)
+def resume_model(settings: AppSettings) -> LLMClient:
+    """What asks the model that adapts resumes."""
+    return _client(settings, settings.resume_model)
 
 
-Model = Annotated[LLMClient, Depends(llm_client)]
+def import_model(settings: AppSettings) -> LLMClient:
+    """What asks the model that reads the user's first resume."""
+    return _client(settings, settings.import_model)
+
+
+def _client(settings: Settings, model: ModelChoice) -> LLMClient:
+    """The adapter of the model's provider. A missing key fails on the first call."""
+    if model.provider == "ollama":
+        return OllamaClient(settings.ollama_address, model.name)
+    key = model.key.get_secret_value() if model.key else None
+    if model.provider == "openai":
+        return OpenAIClient(key, model.name)
+    return AnthropicClient(key, model.name)
+
+
+ResumeModel = Annotated[LLMClient, Depends(resume_model)]
+ImportModel = Annotated[LLMClient, Depends(import_model)]

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 import { ADVICE } from '../../advice'
 import { ApiError, type FactsDraft, postFirstFacts, sentence } from '../../api/client'
-import { useSaveFacts } from '../../api/queries'
+import { useModel, useSaveFacts } from '../../api/queries'
 import { certificationDraft, CertificationFields } from '../../components/facts/CertificationFields'
 import { educationDraft, EducationFields } from '../../components/facts/EducationFields'
 import { experienceDraft, ExperienceFields } from '../../components/facts/ExperienceFields'
@@ -72,11 +72,12 @@ export function Review({
 
   const { part, title, about } = STEPS[step]!
   const problems = error instanceof ApiError ? error.problems : []
-  // What a model read was paid for: leaving loses it, changed or not.
+  // What a model read took a while, and may have been paid for: leaving loses it, changed or not.
   const unsaved =
     stage !== 'saved' &&
     (start !== null || JSON.stringify(toBody(draft)) !== JSON.stringify(toBody(first)))
   const leaving = useLeaving(unsaved)
+  const read = useModel('import').data?.local ? LEAVING.readHere : LEAVING.read
   const busy = stage !== 'editing' || isPending
 
   function change(parts: Partial<ResumeDraft>) {
@@ -183,7 +184,7 @@ export function Review({
       evaluator={stage === 'saved' ? 'File received.' : 'File incomplete.'}
       bar={{ says: `Step ${step + 1} of ${STEPS.length}`, id: bar }}
       laid={{ count: step + (stamped ? 1 : 0), fresh: stamped }}
-      leaving={leaving && { about: start ? LEAVING.read : LEAVING.byHand, ...leaving }}
+      leaving={leaving && { about: start ? read : LEAVING.byHand, ...leaving }}
     >
       <form onSubmit={submit} aria-describedby={bar}>
         {step > 0 && <OnRecord>{STEPS[step - 1]!.title}</OnRecord>}

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from weasyprint import HTML
 
 from jobradar.adapters.persistence.models import LLMCallRow, ProfileRow
-from jobradar.api.dependencies import llm_client
+from jobradar.api.dependencies import import_model
 from jobradar.api.main import app
 from jobradar.domain.imported_facts import ImportedFacts
 from jobradar.ports.llm import LLMError, LLMUsage
@@ -121,7 +121,7 @@ def pdf(body: str = RESUME) -> bytes:
 
 
 def use(model: FakeLLMClient) -> FakeLLMClient:
-    app.dependency_overrides[llm_client] = lambda: model
+    app.dependency_overrides[import_model] = lambda: model
     return model
 
 

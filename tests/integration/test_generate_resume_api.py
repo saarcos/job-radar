@@ -15,7 +15,7 @@ from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import LLMCallRow, ResumeVersionRow
-from jobradar.api.dependencies import llm_client
+from jobradar.api.dependencies import resume_model
 from jobradar.api.main import app
 from jobradar.application.resume_prompt import PROMPT_VERSION
 from jobradar.domain.adaptation import AdaptedEntry, AdaptedResume
@@ -64,7 +64,7 @@ def answer(client: TestClient, bullet: str = "Designed the API.") -> AdaptedResu
 
 
 def use(model: FakeLLMClient) -> FakeLLMClient:
-    app.dependency_overrides[llm_client] = lambda: model
+    app.dependency_overrides[resume_model] = lambda: model
     return model
 
 

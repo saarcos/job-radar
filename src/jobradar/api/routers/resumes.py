@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Response, status
 
-from jobradar.api.dependencies import DbSession, Model, Renderer
+from jobradar.api.dependencies import DbSession, Renderer, ResumeModel
 from jobradar.api.schemas import (
     ResumeContentIn,
     ResumeIn,
@@ -40,7 +40,7 @@ class PdfResponse(Response):
     },
 )
 def generate_job_resume(
-    session: DbSession, model: Model, job_id: int, body: ResumeIn
+    session: DbSession, model: ResumeModel, job_id: int, body: ResumeIn
 ) -> ResumeOut:
     """The resume adapted to a posting.
 

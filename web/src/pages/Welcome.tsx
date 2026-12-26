@@ -62,7 +62,7 @@ type Looking = 'model' | 'hand' | null
 
 /** How the resume is started: from a PDF, from what they write, or by hand. */
 function Start({ onReview }: { onReview: (start: FactsDraft | null) => void }) {
-  const { data: model } = useModel()
+  const { data: model } = useModel('import')
   const asking = useDraftFacts()
   const [step, setStep] = useState<'choose' | 'pdf' | 'text'>('choose')
   const [looking, setLooking] = useState<Looking>(null)
@@ -71,7 +71,7 @@ function Start({ onReview }: { onReview: (start: FactsDraft | null) => void }) {
   // How many words it had when it was not sent for being too short.
   const [short, setShort] = useState<number | null>(null)
   const ids = { alarm: useId(), problem: useId() }
-  // A model that is reading is paid for, whatever happens to what it reads.
+  // A model that is reading may be paid for, whatever happens to what it reads.
   const leaving = useLeaving(text.trim() !== '' || asking.isPending)
 
   // What was said about the last attempt does not hold for the next one.
@@ -118,7 +118,11 @@ function Start({ onReview }: { onReview: (start: FactsDraft | null) => void }) {
       }
       leaving={
         leaving && {
-          about: asking.isPending ? LEAVING.reading : LEAVING.wrote(wordsIn(text)),
+          about: !asking.isPending
+            ? LEAVING.wrote(wordsIn(text))
+            : model?.local
+              ? LEAVING.readingHere
+              : LEAVING.reading,
           ...leaving,
         }
       }
@@ -169,7 +173,8 @@ type WaysProps = {
 }
 
 function Ways({ noKey, onLook, onChoose, onByHand }: WaysProps) {
-  const { data: model } = useModel()
+  const { data: model } = useModel('import')
+  const { data: adapting } = useModel('resume')
   return (
     <section className={SHEET}>
       <StepTitle>Start with your resume</StepTitle>
@@ -180,8 +185,8 @@ function Ways({ noKey, onLook, onChoose, onByHand }: WaysProps) {
       {noKey && model && (
         <div className={NOTICE}>
           <p>
-            There is no key for the model yet. Without it, you can only fill in your resume by hand,
-            and it cannot be adapted to a posting.
+            There is no key for the model yet. Without it, you can only fill in your resume by hand
+            {adapting?.ready ? '.' : ', and it cannot be adapted to a posting.'}
           </p>
           <p className="mt-2">
             <MissingKey model={model} />

@@ -109,6 +109,9 @@ export function toggled(note: string, order: string): string {
   return note === '' || note.endsWith('\n') ? note + order : `${note}\n${order}`
 }
 
+/** What regenerating costs with a local model. */
+export const FREE = 'Regenerating is free. Rewriting by hand costs you.'
+
 /** What regenerating costs, by what it has cost on average. */
 export const priceOf = (average: string) =>
   `Regenerating costs ${Number(average) < 0.01 ? 'less than US$0.01' : `about ${dollars(average)}`}. Rewriting by hand costs you.`

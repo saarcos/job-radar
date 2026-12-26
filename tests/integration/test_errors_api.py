@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.db import CONNECT_TIMEOUT_SECONDS, get_session
 from jobradar.adapters.persistence.models import JobPostingRow
-from jobradar.api.dependencies import job_sources, llm_client
+from jobradar.api.dependencies import job_sources, resume_model
 from jobradar.api.main import app
 from jobradar.ports.llm import LLMError
 from tests.fakes import FakeLLMClient
@@ -97,7 +97,7 @@ def test_a_model_that_fails_is_logged_with_the_original_cause(client, session, c
     client.post("/api/projects", json=PROJECT)
     failure = LLMError("could not reach the model")
     failure.__cause__ = TimeoutError("no answer in 60 s")
-    app.dependency_overrides[llm_client] = lambda: FakeLLMClient(error=failure)
+    app.dependency_overrides[resume_model] = lambda: FakeLLMClient(error=failure)
 
     response = client.post(f"/api/jobs/{posting}/resume", json={"language": "en"})
 

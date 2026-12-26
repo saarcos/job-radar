@@ -342,9 +342,18 @@ The likeliest to take the user go first. **Hide “Says no”** is off by defaul
 was decided, the errors found by hand and the times. Checked on 2026-12-24 in the
 browser, on a copy of the dev database and with no model key.
 
+**B35 · Models on your own computer — done.** `ollama:qwen3.5:9b` is a model like any
+other: `adapters/llm/ollama_client.py` asks it through Ollama, with no key and for free.
+`LLM_MODEL_RESUME` and `LLM_MODEL_IMPORT` give a task a model of its own, `GET /api/model`
+answers with the one of each, and the screens say when nothing leaves the computer. No
+migration. B35 in `IMPLEMENTATION.md` has what was decided. Checked on 2026-12-25 in the
+browser with a real `qwen3.5:9b`, on a throwaway database with a made-up resume.
+
 ## Next
 
-The first version is complete. What follows is **B33, many applications marked as ghosted at once**, those with 65 days or more. It
+The first version is complete. What follows is **reading postings with a local model**: a
+summary, and whether they take the user's country, with a line of its own in `.env`. After
+it, **B33, many applications marked as ghosted at once**, those with 65 days or more. It
 needs the author's drawing and an endpoint of its own: `PUT /api/applications/{id}`
 replaces the whole application, and the list does not send its notes.
 
@@ -502,6 +511,10 @@ Decisions deferred to later blocks, and things worth knowing before them:
 - **The largest model of each provider is written by hand** (`LARGEST` in
   `adapters/llm/prices.py`). When a larger one comes out, `Investment` keeps
   recommending the old one until it is changed.
+- **`Investment` says to change `LLM_MODEL` to upgrade**, also when `LLM_MODEL_RESUME` is
+  the line that counts.
+- **Ollama on Linux has not been tried**, and neither has any local model but
+  `qwen3.5:9b`.
 - **An application is ignored only if the user says so.** Nothing marks it as
   `ghosted` after some time, so `Waiting` grows with the ones nobody updates. B33
   will mark many at once, always by hand.

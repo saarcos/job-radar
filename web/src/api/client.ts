@@ -35,6 +35,8 @@ export type FactsDraft = Schemas['FactsDraft']
 export type ImportedFacts = Schemas['ImportedFacts']
 /** The model that reads and writes resumes. */
 export type Model = Schemas['ModelOut']
+/** The model of each task. */
+export type Models = Schemas['ModelsOut']
 export type Profile = Schemas['Profile']
 export type ProfileIn = Schemas['ProfileIn']
 export type Skill = Schemas['Skill']
@@ -228,7 +230,7 @@ export const postSync = () => request<SyncSummary>('/sync', { method: 'POST' })
 
 export const getFacts = () => request<Facts>('/facts')
 
-export const getModel = () => request<Model>('/model')
+export const getModels = () => request<Models>('/model')
 
 /** What the models have cost, as an estimate. */
 export const getSpend = () => request<Spend>('/spend')

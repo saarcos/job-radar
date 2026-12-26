@@ -21,9 +21,9 @@ class LLMCallRow(Base):
         tokens_in: Tokens read.
         tokens_out: Tokens written, reasoning included.
         cost_usd: What it cost at the price of that day; None if the model had
-            no known price.
+            no known price, and 0 if it ran on the user's computer.
         prices_version: The version of genai-prices that gave the price; None
-            without a cost.
+            without a price.
         error: Why it gave no usable answer; None if it did.
     """
 

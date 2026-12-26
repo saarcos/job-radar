@@ -74,6 +74,7 @@ def test_every_model_adds_up_exactly(client, session, set_up):
                 "tokens_in": 1000,
                 "tokens_out": 200,
                 "cost_usd": "0.050000",
+                "local": False,
             },
             {
                 "model": "model-b",
@@ -83,6 +84,7 @@ def test_every_model_adds_up_exactly(client, session, set_up):
                 "tokens_in": 2000,
                 "tokens_out": 400,
                 "cost_usd": "0.300000",
+                "local": False,
             },
         ],
         "larger_model": None,
@@ -165,3 +167,52 @@ def test_a_larger_model_that_would_have_cost_no_more_has_no_figure(client, sessi
     session.commit()
 
     assert larger(client) is None
+
+
+def test_a_local_model_is_listed_and_counts_for_nothing_else(client, session):
+    add_calls(session, None, [usage("claude-opus-5-5", "0.07")])
+    session.commit()
+    before = spend(client)
+    local = priced("ollama", "qwen3.5:9b", 1000, 200)
+    add_calls(session, None, [local])
+    add_calls(session, None, [local], error="cut short")
+    session.commit()
+
+    after = spend(client)
+
+    # Free, it would lower the average and hand out stamps.
+    assert after["by_model"].pop() == {
+        "model": "qwen3.5:9b",
+        "calls": 2,
+        "unpriced_calls": 0,
+        "generations": 1,
+        "tokens_in": 2000,
+        "tokens_out": 400,
+        "cost_usd": "0.000000",
+        "local": True,
+    }
+    assert after == before
+
+
+def test_with_only_local_calls_nothing_was_paid_for(client, session):
+    add_calls(session, None, [priced("ollama", "qwen3.5:9b", 1000, 200)])
+    session.commit()
+
+    answer = spend(client)
+
+    assert (answer["calls"], answer["generations"]) == (0, 0)
+    assert answer["average_cost_usd"] is None
+    assert answer["larger_model"]["cost_usd"] is None
+
+
+def test_a_call_that_was_billed_at_zero_is_not_local(client, session):
+    add_calls(session, None, [priced("anthropic", "claude-opus-5-5", 0, 0)])
+    session.commit()
+
+    assert spend(client)["by_model"][0]["local"] is False
+
+
+def test_no_larger_model_is_offered_to_who_adapts_with_a_local_one(client, set_up):
+    set_up("ollama:qwen3.5:9b")
+
+    assert spend(client)["larger_model"] is None

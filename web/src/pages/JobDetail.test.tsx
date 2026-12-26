@@ -8,6 +8,7 @@ import {
   FakeApi,
   hoursAgo,
   job,
+  localModel,
   noFacts,
   posting,
   profile,
@@ -641,6 +642,19 @@ describe('the resume for a posting', () => {
     else expect(screen.queryByText(/Each attempt/)).toBeNull()
   })
 
+  test('says that an attempt on a local model is free, whatever the others cost', async () => {
+    api.models.resume = localModel()
+    renderScreen('/jobs/1')
+
+    expect(
+      await screen.findByText(
+        'Your machine rewrites it so the other one will accept it. Each attempt is free. Only your graphics card suffers.',
+      ),
+    ).toBeDefined()
+    await waitFor(() => expect(api.requests).toContain('GET /api/spend'))
+    expect(screen.queryByText(/your own key/)).toBeNull()
+  })
+
   test.each([
     { spent: '0.208744', says: 'US$0.21' },
     { spent: '0', says: 'US$0.00' },
@@ -794,7 +808,7 @@ describe('the resume for a posting', () => {
   })
 
   test('without the key of the model says how to set it, but opens one that is there', async () => {
-    api.model = { ...api.model, ready: false }
+    api.models.resume.ready = false
     api.versions = [version({ id: 7, language: 'es' })]
     const { user } = renderScreen('/jobs/1')
 

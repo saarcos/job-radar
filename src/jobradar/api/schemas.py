@@ -21,6 +21,7 @@ from jobradar.application.generate_resume import GeneratedResume
 from jobradar.application.job_detail import Job, JobDetail
 from jobradar.application.list_jobs import JobPage
 from jobradar.application.resumes import ResumeVersion
+from jobradar.config import ModelChoice
 from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.entities import ApplicationStatus, Seniority, Status
 from jobradar.domain.facts import FactsBundle
@@ -518,13 +519,33 @@ class TypedIn(BaseModel):
 
 
 class ModelOut(BaseModel):
-    """The model that reads and writes resumes."""
+    """A model that the app is set up to ask."""
 
     name: str
-    # The line of .env its key goes in.
-    key: str
-    # The key is set. It may still be refused.
+    # The line of .env its key goes in; null for a local model, which has none.
+    key: str | None
+    # The key is set, or not needed. It may still be refused.
     ready: bool
+    # It runs on the user's own computer: nothing is sent, and nothing is paid.
+    local: bool
+
+    @classmethod
+    def of(cls, model: ModelChoice) -> Self:
+        return cls(
+            name=model.name,
+            key=model.key_variable,
+            ready=model.ready,
+            local=model.local,
+        )
+
+
+class ModelsOut(BaseModel):
+    """The model of each task."""
+
+    # Adapts the resume to a posting.
+    resume: ModelOut
+    # Reads a resume, or what the user types about themselves.
+    import_: ModelOut = Field(serialization_alias="import")
 
 
 class AdaptedBulletIn(_WholeIn):

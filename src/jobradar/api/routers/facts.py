@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, UploadFile, status
 
-from jobradar.api.dependencies import DbSession, Model
+from jobradar.api.dependencies import DbSession, ImportModel
 from jobradar.api.schemas import (
     CertificationIn,
     EducationIn,
@@ -72,7 +72,7 @@ def read_facts(session: DbSession) -> FactsBundle:
 
 
 @router.post("/facts/import", responses=_REFUSALS)
-def import_pdf(session: DbSession, model: Model, file: UploadFile) -> FactsDraft:
+def import_pdf(session: DbSession, model: ImportModel, file: UploadFile) -> FactsDraft:
     """Read the user's resume from a PDF, for them to review.
 
     Asks the model, which costs money and takes a while. Nothing is stored.
@@ -83,7 +83,7 @@ def import_pdf(session: DbSession, model: Model, file: UploadFile) -> FactsDraft
 
 
 @router.post("/facts/import/text", responses=_REFUSALS)
-def import_text(session: DbSession, model: Model, body: TypedIn) -> FactsDraft:
+def import_text(session: DbSession, model: ImportModel, body: TypedIn) -> FactsDraft:
     """Write the user's resume from what they tell, for them to review.
 
     Asks the model, which costs money and takes a while. Nothing is stored.

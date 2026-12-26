@@ -18,7 +18,8 @@ resume to each one, and flags what the model made up.
 - **Your resume, once.** Import a PDF, tell it in your own words or fill it in by hand.
   Every other resume is written from that one.
 - **A resume for each posting.** A language model chooses, rewrites and translates what you
-  have done, for about US$0.07. You edit it next to your original and download the PDF.
+  have done: for about US$0.07 with Claude Opus 5.5, or for free with one that runs on
+  your own computer. You edit it next to your original and download the PDF.
 - **A check on the model.** The numbers and named technologies that your own resume does
   not back are marked, before you send it.
 - **What happened next.** Which resume you sent, how long you have waited, and what the
@@ -40,8 +41,8 @@ http://localhost:8000.
 
 It works without the key of a model, except for what a model writes: adapting a resume,
 importing a PDF and turning your own words into a resume. For those, put an Anthropic or
-OpenAI key in `.env`. [What is sent to them](docs/usage.md#the-key-of-a-model) is in the
-manual.
+OpenAI key in `.env`, or use [a model on your own computer](docs/usage.md#a-model-on-your-own-computer),
+which needs none. [What is sent to them](docs/usage.md#the-key-of-a-model) is in the manual.
 
 ## Screenshots
 
@@ -93,11 +94,12 @@ flowchart TB
         app --> model(["Port: language model"])
         app --> sources(["Port: job source"])
         pdf --> weasy["WeasyPrint"]
-        model --> llm["Adapters<br>Anthropic, OpenAI"]
+        model --> llm["Adapters<br>Anthropic, OpenAI, Ollama"]
         sources --> boards["Adapters<br>Get on Board, We Work Remotely"]
     end
 
     llm --> provider["The provider you choose<br>with your key"]
+    llm --> ollama["Ollama<br>on your machine, outside Docker"]
     boards --> feeds["Their public API and RSS"]
 ```
 
