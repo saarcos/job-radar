@@ -110,15 +110,56 @@ Adapting a resume and the two ways of writing the first one with a model need th
 key of one provider in `.env`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and the
 model in `LLM_MODEL` as `provider:model`; the default is
 `anthropic:claude-opus-5-5`. After setting the key, run `docker compose up -d`
-again. Both providers bill for what you use. Everything else works without a key.
+again. Both providers bill for what you use. Everything else works without a key, and
+so does [a model on your own computer](#a-model-on-your-own-computer).
 
-What is sent to them:
+Each task can have a model of its own, in the same form. Left empty, it asks the one in
+`LLM_MODEL`:
+
+| Line of `.env` | What it does |
+|---|---|
+| `LLM_MODEL_RESUME` | Adapts your resume to a posting |
+| `LLM_MODEL_IMPORT` | Reads your PDF, or what you type, to write the first one |
+
+What is sent to the model:
 
 - To adapt a resume: the posting and your facts, without your name or contact
   details.
 - To import a PDF: **all its text, with your name, email and phone**. The screen
   says so before you send it.
 - To write it from your own words: what you type there, as you type it.
+
+## A model on your own computer
+
+Any of those tasks can ask a model that runs on your computer, through
+[Ollama](https://ollama.com). It is free, needs no key, and what it reads does not leave
+your computer. In exchange, it writes worse than a large one and is slower.
+
+1. Install Ollama and leave it open. It runs outside Docker.
+2. Download a model that fits in your graphics card: `ollama pull qwen3.5:9b` takes
+   6.6 GB.
+3. In `.env`, write `ollama:` and its name where you want it. To read your PDF with it and
+   keep adapting with another one: `LLM_MODEL_IMPORT=ollama:qwen3.5:9b`.
+4. Run `docker compose up -d` again.
+
+What to expect, tried on 2026-12-24 with `qwen3.5:9b`, a Radeon RX 6700 XT of 12 GB and a
+made-up resume:
+
+- **Time**: 37 seconds to adapt a resume, and some 14 more to load the model on the first
+  call. A minute after the last call, the graphics card is free again.
+- **Memory**: 6.6 GB of the graphics card. Job Radar asks for a context of 32,768 tokens,
+  whatever Ollama is set to. A model that does not fit whole is much slower.
+- **Quality**: it copied a resume well but for the dates, which it left empty. Read what
+  it writes with more care than with a large model.
+
+Models that Ollama runs on its own servers, whose names end in `cloud`, are refused: they
+are not on your computer.
+
+If Job Radar says that it could not reach Ollama, check that it is open. If it listens
+somewhere else, set `OLLAMA_URL` in `.env`. **On Linux this has not been tried**: Ollama
+listens only to its own machine, and Docker comes from another address, so it may need
+`OLLAMA_HOST` set to an address that Docker can reach. Do not open it to your whole
+network: it asks nobody for a password.
 
 ## Your applications
 

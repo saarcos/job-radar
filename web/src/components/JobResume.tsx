@@ -116,7 +116,9 @@ export function JobResume({ job }: { job: JobDetail }) {
       </dl>
       <p className="mt-2 border-t-2 border-ink pt-2">
         Your machine rewrites it so the other one will accept it.
-        {average &&
+        {model.data?.local && ' Each attempt is free. Only your graphics card suffers.'}
+        {model.data?.local === false &&
+          average &&
           ` Each attempt is an API call on your own key: ${dollars(average)}, charged even if you are rejected.`}
       </p>
     </SideSheet>

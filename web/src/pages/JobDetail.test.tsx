@@ -8,6 +8,7 @@ import {
   FakeApi,
   hoursAgo,
   job,
+  localModel,
   noFacts,
   posting,
   profile,
@@ -639,6 +640,19 @@ describe('the resume for a posting', () => {
       'Each attempt is an API call on your own key: US$0.07, charged even if you are rejected.'
     if (there) expect(await screen.findByText(cost, { exact: false })).toBeDefined()
     else expect(screen.queryByText(/Each attempt/)).toBeNull()
+  })
+
+  test('says that an attempt on a local model is free, whatever the others cost', async () => {
+    api.models.resume = localModel()
+    renderScreen('/jobs/1')
+
+    expect(
+      await screen.findByText(
+        'Your machine rewrites it so the other one will accept it. Each attempt is free. Only your graphics card suffers.',
+      ),
+    ).toBeDefined()
+    await waitFor(() => expect(api.requests).toContain('GET /api/spend'))
+    expect(screen.queryByText(/your own key/)).toBeNull()
   })
 
   test.each([

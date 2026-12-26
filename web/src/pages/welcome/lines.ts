@@ -19,12 +19,14 @@ export const LEAVING = {
   words: 'Nothing is stored yet. Leave now and I forget every word of it.',
   forms: 'Nothing is stored yet. Leave now and I forget all 6 forms.',
   search: 'Your resume is saved. This search is not. Leave now and I forget it.',
-  /** What a model is reading is paid for already. */
+  /** What a model is reading is paid for already, unless it runs here. */
   reading: 'The model is already reading, and the call is charged either way.',
+  readingHere: 'The model is already reading, and your graphics card suffers either way.',
   wrote: (words: number) =>
     `You wrote ${words} ${words === 1 ? 'word' : 'words'}, and nobody has read them yet.`,
   byHand: 'None of the 6 forms is stored until you save the last one.',
   read: 'The model was already paid to read your resume. Leaving loses what it read, and what you corrected.',
+  readHere: 'The model already read your resume. Leaving loses what it read, and what you corrected.',
   searchLost:
     'The words and the rest of this search are stored only when you save it. Your resume stays.',
 }

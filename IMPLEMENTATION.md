@@ -508,7 +508,7 @@ class LLMResult[T: BaseModel]:
 
 Una sola operación, con **salida estructurada**: la API restringe lo que el modelo puede escribir al esquema de `schema`. Garantiza la forma, no que lo escrito sea cierto (§7.3). **El esquema va con todos los campos obligatorios**: OpenAI lo exige en modo estricto y Anthropic limita los opcionales.
 
-**El modelo es configuración**, como `proveedor:modelo` en `LLM_MODEL` (`anthropic:claude-opus-5-5` por defecto): una sola línea cambia los dos y no pueden contradecirse. Las keys son opcionales: sin ellas la app arranca y solo falla lo que llama a un modelo.
+**El modelo es configuración**, como `proveedor:modelo` en `LLM_MODEL` (`anthropic:claude-opus-5-5` por defecto): una sola línea cambia los dos y no pueden contradecirse. `LLM_MODEL_RESUME` y `LLM_MODEL_IMPORT` lo cambian para una sola tarea (B35). Las keys son opcionales: sin ellas la app arranca y solo falla lo que llama a un modelo. El proveedor `ollama` no lleva key: el modelo corre en la computadora del usuario.
 
 **Cualquier fallo es un `LLMError`**, con un mensaje para el usuario: sin key, key rechazada, rechazo del modelo, respuesta cortada, respuesta que no encaja o API caída.
 
@@ -1011,17 +1011,20 @@ POST   /api/search-profiles/preview      → los filtros de un perfil, sin name 
                                             (son un 422) → { matching, total }; no guarda nada
 GET    /api/sources                      → [{ slug, name }]: las habilitadas, por prioridad
 
-GET    /api/model                        → { name, key, ready }: el modelo de LLM_MODEL, la
-                                            variable de su key y si está puesta; nunca la key
+GET    /api/model                        → { resume, import }: el modelo de cada tarea, como
+                                            { name, key, ready, local }. key es la variable de su
+                                            key, o null si es local, y ready si está puesta o no
+                                            hace falta; nunca la key
 GET    /api/spend                        → lo que suman las llamadas: { cost_usd, calls,
                                             unpriced_calls, generations, average_cost_usd,
                                             by_model, larger_model }. Los montos van como texto, sin
                                             perder decimales; es una estimación, la factura es del
                                             proveedor. larger_model es { model, cost_usd }: el modelo
-                                            más grande del proveedor de LLM_MODEL y lo que costarían
+                                            más grande del proveedor que adapta los CVs y lo que costarían
                                             en él esas llamadas. cost_usd es null si falta un precio o
                                             si no supera lo gastado, y larger_model es null si ya se
-                                            usa el más grande (B31)
+                                            usa el más grande (B31) o uno local. Las llamadas a un
+                                            modelo local solo salen en by_model, con local: true (B35)
 
 GET    /api/facts                        → el FactsBundle completo, en el orden del CV;
                                             profile es null si todavía no se cargó
@@ -1355,7 +1358,7 @@ Lo que se decidió al implementarlo, además de §4.3, §7.2, §7.3 y §8:
 - **La comparación con la versión anterior del mismo idioma se hace en la pantalla**, por `source_id`, sobre dos `content` que el servidor ya pasó por `printed()`: lo nuevo, `Before:` con el texto anterior, lo que pasó a *Left out* y los proyectos que salieron. Compara lo guardado y no el borrador, así `Before:` es siempre lo que decía la versión anterior. Si sus facts difieren no compara: los ids de los bullets ya no coinciden. No hay diff por palabras.
 - **Con cambios sin guardar, la descarga y Regenerate esperan**: el PDF sale de lo guardado, y la nota revisa lo guardado.
 - **`FactForm` se partió** en `DraftForm`, genérico (borrador, guardar entero, errores junto a su campo y pregunta al salir), y un envoltorio con lo propio de los facts. `DraftForm` recibe la mutación que guarda, y con ella qué se relee: las claves de las queries siguen en `api/queries.ts`.
-- **Sin selector de modelo:** `LLM_MODEL` alcanza (B15 lo dejaba para acá, si hacía falta).
+- **Sin selector de modelo:** `LLM_MODEL` alcanza, y desde B35 una línea por tarea (B15 lo dejaba para acá, si hacía falta).
 
 *Listo:* revisar, corregir y regenerar con una nota un CV adaptado, sin salir de su pantalla. Probado el 17-dic contra la base de desarrollo, sobre la oferta de GitLab: la versión 2 editada a mano (un bullet reescrito, otro quitado y vuelto a agregar con **Add**) se guardó, el validador la revisó y el PDF trajo los cambios; después se restauró como estaba. Y una regeneración con la nota "Make the headline only the role, without the list of technologies.", con `claude-opus-5-5` (9145 tokens de entrada y 1410 de salida, US$0,065), cambió solo el headline: el summary, los bullets, su orden, los proyectos, las skills y las traducciones quedaron idénticos.
 
@@ -1569,6 +1572,20 @@ Probado el 24-dic sobre una copia de la base, con un perfil de Ecuador y 211 ofe
 - **Revisión a mano.** Las 15 `Says no` de la primera versión y las 4 `Open to you` estaban bien. En 40 `Maybe only` al azar, ninguna decía que admitía Ecuador, y 2 decían "US based applicants only": se agregó esa regla, que sumó otras 10 `Says no`. De 40 ofertas con años, 40 estaban bien.
 - **Errores conocidos.** Quedan en `Maybe only` una que busca a "someone located in the U.S." (la 695, porque la frase sigue con la visa) y las de Airbnb, "you must live in a state where Airbnb has a registered entity". "Remote - Georgia" sale como el país.
 - **La lista tarda lo mismo**, unos 0,28 s antes y después (mediana de 48 cargas). La primera carga después de reiniciar pasa de 0,25 a 0,53 s, porque ahí se leen todas las descripciones.
+
+**B35 · Modelos en la computadora del usuario** — `ollama` es un proveedor más, y cada tarea puede tener su modelo: por ejemplo, Opus para adaptar los CVs y Qwen para leer el primero. Sin migración.
+
+Lo que se decidió al implementarlo:
+- **La API propia de Ollama y no la compatible con OpenAI**, donde no está documentado cómo fijar el contexto ni cuándo soltar la GPU. Va con `httpx2`, que ya estaba.
+- **El contexto se pide en cada llamada, 32 768 tokens.** El de Ollama por defecto no alcanza: adaptar un CV lee unos 7300 y escribe unos 2000. Es el mismo para todas las tareas porque cambiarlo obliga a cargar el modelo de nuevo. Un texto que no entra es un error de Ollama, no un recorte en silencio.
+- **El modelo se queda un minuto en la GPU** después de cada llamada: dos seguidas no pagan dos veces los 14 s de carga, y después la tarjeta queda libre.
+- **Sin pensar y con temperatura 0.** Leyendo ofertas, pensar tardaba unas diez veces más, y 3 de 4 pruebas llegaron al límite de tokens sin responder.
+- **No se comprueba antes si Ollama está abierto:** la llamada falla con un mensaje que dice qué hacer. `ready` solo dice que en `.env` no falta nada.
+- **Se rechazan los modelos que terminan en `cloud`:** corren en los servidores de Ollama, y la pantalla dice que lo que leen no sale de la computadora. Por lo mismo, la llamada ignora los proxies del entorno.
+- **Una llamada local cuesta 0 y no `null`**, y se distingue de una cobrada en 0 porque no lleva `prices_version`. Sale solo en `By model`: contarla bajaría el promedio y regalaría sellos `PAID`.
+- **Las pantallas no hablan de cobros con un modelo local:** el aviso del import, el pie de `Draft`, el precio de `Regenerate` y las preguntas al salir tienen otro texto.
+
+*Listo:* adaptar e importar un CV sin key y sin gastar. Probado el 25-dic en el navegador, con `qwen3.5:9b` de verdad, sobre una base desechable, sin ninguna key y con datos inventados: escribir el primer CV desde texto libre (unos 35 s, con la carga del modelo), adaptarlo a una oferta (unos 10 s, un CV corto, sin ningún issue del validador), el PDF, y `Investment` con las dos llamadas en `By model` y nada pagado. No se probó en Linux ni con otro modelo.
 
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 

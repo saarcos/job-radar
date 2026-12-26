@@ -67,7 +67,11 @@ function Cost({ spend }: { spend: Spend }) {
   return (
     <>
       {calls === 0 ? (
-        <p className="mt-4">No model has been called yet.</p>
+        <p className="mt-4">
+          {spend.by_model.length > 0
+            ? 'Nothing has been paid for yet.'
+            : 'No model has been called yet.'}
+        </p>
       ) : (
         <>
           <Total amount={unpriced === calls ? UNKNOWN : dollars(spend.cost_usd)} />
@@ -205,6 +209,11 @@ function ByModel({ models }: { models: ModelSpend[] }) {
             ))}
         </tbody>
       </table>
+      {models.some(({ local }) => local) && (
+        <p className="mt-3 border-t-2 border-ink pt-3">
+          You saved on the model. Your graphics card was not consulted.
+        </p>
+      )}
     </section>
   )
 }

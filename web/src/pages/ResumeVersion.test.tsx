@@ -2,7 +2,17 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 
 import type { Content, Facts, Issue, ResumeVersionDetail } from '../api/client'
-import { aboutUser, FakeApi, job, posting, project, refusal, spend, version } from '../test/fakeApi'
+import {
+  aboutUser,
+  FakeApi,
+  job,
+  localModel,
+  posting,
+  project,
+  refusal,
+  spend,
+  version,
+} from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
@@ -596,6 +606,17 @@ describe('the instructions the terminal has ready', () => {
     renderScreen('/resume-versions/7')
 
     expect(await screen.findByText(says)).toBeDefined()
+  })
+
+  test('say that a local model is free, whatever the others cost', async () => {
+    api.models.resume = localModel()
+    renderScreen('/resume-versions/7')
+
+    expect(
+      await screen.findByText('Regenerating is free. Rewriting by hand costs you.'),
+    ).toBeDefined()
+    await waitFor(() => expect(api.requests).toContain('GET /api/spend'))
+    expect(screen.queryByText(/^Regenerating costs/)).toBeNull()
   })
 
   test('say no price if none is known', async () => {

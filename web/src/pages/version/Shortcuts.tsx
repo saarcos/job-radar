@@ -1,5 +1,5 @@
-import { useSpend } from '../../api/queries'
-import { has, INSTRUCTIONS, priceOf, toggled, WRITING } from './lines'
+import { useModel, useSpend } from '../../api/queries'
+import { FREE, has, INSTRUCTIONS, priceOf, toggled, WRITING } from './lines'
 import styles from './Shortcuts.module.css'
 
 type Props = {
@@ -11,7 +11,10 @@ type Props = {
 
 /** The terminal, offering instructions for the model: each is a line of the note. */
 export function Shortcuts({ note, onChange, writing }: Props) {
+  const local = useModel('resume').data?.local
   const average = useSpend().data?.average_cost_usd
+  // Until it is known which model it is, there is no price to say.
+  const price = local ? FREE : local === false && average && priceOf(average)
   if (writing) {
     return (
       // The strip over the resume already says it to who only hears it.
@@ -49,7 +52,7 @@ export function Shortcuts({ note, onChange, writing }: Props) {
         I can rephrase. I can't invent. The checker flags any number or technology that isn't yours.
         I had better drafts.
       </p>
-      {average && <p className="mt-[7px]">{priceOf(average)}</p>}
+      {price && <p className="mt-[7px]">{price}</p>}
     </div>
   )
 }

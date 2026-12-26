@@ -184,6 +184,39 @@ describe('what each model has cost', () => {
   })
 })
 
+describe('a local model', () => {
+  const GAG = 'You saved on the model. Your graphics card was not consulted.'
+  const local = model({ model: 'qwen3.5:9b', generations: 12, cost_usd: '0.000000', local: true })
+
+  test('is in the table for nothing, and someone else pays', async () => {
+    api.spend = () => ({ body: spend({ by_model: [model({ model: 'large' }), local] }) })
+    renderScreen('/investment')
+
+    const table = await screen.findByRole('region', { name: 'By model' })
+    expect(within(table).getByRole('row', { name: /^qwen3.5:9b/ }).textContent).toBe(
+      'qwen3.5:9b12US$0.00US$0.00',
+    )
+    expect(within(table).getByText(GAG)).toBeDefined()
+  })
+
+  test('is not mentioned to who only uses models that are paid', async () => {
+    api.spend = () => ({ body: spend({ by_model: [model({})] }) })
+    renderScreen('/investment')
+
+    await screen.findByRole('region', { name: 'By model' })
+    expect(screen.queryByText(GAG)).toBeNull()
+  })
+
+  test('was called, although nothing was paid', async () => {
+    const none = { cost_usd: '0', calls: 0, generations: 0, average_cost_usd: null }
+    api.spend = () => ({ body: spend({ ...none, by_model: [local] }) })
+    renderScreen('/investment')
+
+    expect(await screen.findByText('Nothing has been paid for yet.')).toBeDefined()
+    expect(screen.queryByText('No model has been called yet.')).toBeNull()
+  })
+})
+
 describe('the recommendation', () => {
   const offer = async () =>
     (await screen.findByRole('region', { name: 'Recommended for you' })).textContent
