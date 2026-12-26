@@ -23,7 +23,8 @@ class ResumeVersionRow(Base):
         language: The language it is written in, not the language of the
             facts.
         content_json: The resume itself, as the LLM returned it or as the user
-            left it after editing.
+            left it after editing. Its jobs are the ones printed, in their
+            order, and the LLM chooses neither.
         facts_json: The facts it was generated from, copied: editing or
             deleting a fact later does not change this resume, and it is
             always validated against what the LLM was given.

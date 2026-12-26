@@ -64,9 +64,9 @@ def adapt(
 ) -> FactsBundle:
     """The facts as the adapted resume prints them.
 
-    Every job stays, in the order of the facts, with the bullets chosen for it.
-    Projects are only the chosen ones. Skills are all printed, the highlighted
-    ones first. What printed() leaves out is not printed.
+    Jobs and projects are only the chosen ones, in their order and with the
+    bullets chosen for them. Skills are all printed, the highlighted ones first.
+    What printed() leaves out is not printed.
 
     Args:
         language: The language of the resume. Translations are applied only if
@@ -85,15 +85,15 @@ def adapt(
     def optional(text: str | None) -> str | None:
         return None if text is None else translated(text)
 
-    bullets = {entry.id: entry.bullets for entry in chosen.experiences}
+    jobs = {job.id: job for job in facts.experiences}
     experiences: tuple[Experience, ...] = tuple(
         replace(
-            job,
-            role=translated(job.role),
-            location=optional(job.location),
-            bullets=_bullets("exp", job, bullets[job.id]),
+            jobs[entry.id],
+            role=translated(jobs[entry.id].role),
+            location=optional(jobs[entry.id].location),
+            bullets=_bullets("exp", jobs[entry.id], entry.bullets),
         )
-        for job in facts.experiences
+        for entry in chosen.experiences
     )
 
     stored = {project.id: project for project in facts.projects}
@@ -138,14 +138,35 @@ def adapt(
     )
 
 
+def with_jobs(
+    facts: FactsBundle, adapted: AdaptedResume, ids: Iterable[int]
+) -> AdaptedResume:
+    """A model's answer with these jobs, in this order.
+
+    Which jobs a resume has is not for the model to say: it only chooses their
+    bullets. A job it forgot is added with none, and any other of the facts is
+    left out. What the facts lack stays, at the end, for the validator to tell.
+
+    Args:
+        ids: Of jobs of the facts, once each.
+    """
+    place = {job_id: index for index, job_id in enumerate(ids)}
+    left_out = {job.id for job in facts.experiences} - place.keys()
+    answered = {entry.id for entry in adapted.experiences}
+    entries = [entry for entry in adapted.experiences if entry.id not in left_out]
+    entries += [AdaptedEntry(id=i, bullets=[]) for i in place if i not in answered]
+    # Of a job listed twice the first entry is still the first: sorted() is stable.
+    entries = sorted(entries, key=lambda entry: place.get(entry.id, len(place)))
+    return adapted.model_copy(update={"experiences": entries})
+
+
 def printed(
     facts: FactsBundle, adapted: AdaptedResume, language: Language
 ) -> AdaptedResume:
-    """The part of the answer that adapt() prints.
+    """The part of an adapted resume that adapt() prints.
 
-    Every job, in the order of the facts, with the bullets chosen for it that
-    are its own, once each; of a job listed twice, the first entry. The chosen
-    projects that exist, once each, and of each its own bullets. The
+    The jobs and the projects listed that exist, in that order, and of each its
+    own bullets, once each; of one listed twice, the first entry. The
     highlighted skills that exist, once each. The translations, only into
     another language than the facts', and only of texts adapt() translates; of
     a text translated twice, the last one.
@@ -154,26 +175,6 @@ def printed(
         ValueError: There is no profile.
     """
     profile = _profile(facts)
-    first: dict[int, list[AdaptedBullet]] = {}
-    for entry in adapted.experiences:
-        first.setdefault(entry.id, entry.bullets)
-    experiences = [
-        AdaptedEntry(id=job.id, bullets=_own("exp", job, first.get(job.id, [])))
-        for job in facts.experiences
-    ]
-
-    stored = {project.id: project for project in facts.projects}
-    projects: list[AdaptedEntry] = []
-    for entry in adapted.projects:
-        # pop: a project listed twice is printed once.
-        project = stored.pop(entry.id, None)
-        if project is not None:
-            projects.append(
-                AdaptedEntry(
-                    id=project.id, bullets=_own("proj", project, entry.bullets)
-                )
-            )
-
     skills = {skill.id for skill in facts.skills}
     highlighted = [
         skill_id
@@ -197,8 +198,8 @@ def printed(
     return AdaptedResume(
         headline=adapted.headline,
         summary=adapted.summary,
-        experiences=experiences,
-        projects=projects,
+        experiences=_existing("exp", facts.experiences, adapted.experiences),
+        projects=_existing("proj", facts.projects, adapted.projects),
         skills_highlighted=highlighted,
         translations=translations,
     )
@@ -226,6 +227,23 @@ def _profile(facts: FactsBundle) -> Profile:
     if facts.profile is None:
         raise ValueError("a resume needs a profile")
     return facts.profile
+
+
+def _existing(
+    prefix: str,
+    stored: Iterable[Experience] | Iterable[Project],
+    chosen: Iterable[AdaptedEntry],
+) -> list[AdaptedEntry]:
+    """The chosen entries that are in the facts, once each, with their own bullets."""
+    pending = {entry.id: entry for entry in stored}
+    existing: list[AdaptedEntry] = []
+    for entry in chosen:
+        # pop: one listed twice is printed once.
+        own = pending.pop(entry.id, None)
+        if own is not None:
+            bullets = _own(prefix, own, entry.bullets)
+            existing.append(AdaptedEntry(id=entry.id, bullets=bullets))
+    return existing
 
 
 def _own(

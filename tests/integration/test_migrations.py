@@ -5,6 +5,8 @@ criteria, pointed at TEST_DATABASE_URL. Every test drops and recreates that
 database first, so each one starts from an empty database.
 """
 
+import json
+
 import pytest
 from sqlalchemy import URL, text
 
@@ -147,6 +149,51 @@ def test_the_calls_before_010_say_what_they_were_for(empty_database: URL):
         ("three", "import", 0.1),
         ("two", "resume", 0.03),
     ]
+
+
+# Until 012, a resume printed every job in the order of the facts, whatever the
+# model had answered. One that was sent has to go on printing the same.
+def test_the_resumes_before_012_keep_the_jobs_they_printed(empty_database: URL):
+    alembic(empty_database, "upgrade", "011")
+    bullets = [{"source_id": "exp:7", "text": "Tested."}]
+    content = {
+        "headline": "QA",
+        "experiences": [
+            {"id": 2, "bullets": bullets},
+            {"id": 99, "bullets": []},
+            {"id": 1, "bullets": []},
+            {"id": 2, "bullets": []},
+        ],
+        "projects": [{"id": 5, "bullets": []}, {"id": 4, "bullets": []}],
+    }
+    facts = {"experiences": [{"id": 3}, {"id": 1}, {"id": 2}]}
+    engine = engine_for(empty_database)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO resume_versions (language, content_json, facts_json)"
+                " VALUES ('en', :content, :facts)"
+            ),
+            {"content": json.dumps(content), "facts": json.dumps(facts)},
+        )
+    engine.dispose()
+
+    alembic(empty_database, "upgrade", "head")
+
+    with connect(empty_database) as conn:
+        row = conn.execute(
+            text("SELECT content_json, facts_json, edited_at FROM resume_versions")
+        ).one()
+    assert row.content_json == content | {
+        "experiences": [
+            {"id": 3, "bullets": []},
+            {"id": 1, "bullets": []},
+            {"id": 2, "bullets": bullets},
+            {"id": 2, "bullets": []},
+            {"id": 99, "bullets": []},
+        ]
+    }
+    assert (row.facts_json, row.edited_at) == (facts, None)
 
 
 def test_seed_has_the_four_sources_and_the_default_profile(empty_database: URL):

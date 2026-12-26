@@ -2,6 +2,7 @@
 Postgres and a fake model."""
 
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from typing import Any
@@ -603,6 +604,87 @@ def test_a_version_is_edited_by_hand(client: TestClient, session: Session):
     assert client.get(f"/api/resume-versions/{generated['id']}").json() == body
     assert "Designed the public API." in pdf_text(client, generated["id"])
     assert len(versions(client, generated["job_posting_id"])) == 1
+
+
+QA_JOB = {**JOB, "role": "Analista QA", "company": "Globex", "bullets": ["Probé."]}
+
+
+def content_of(client: TestClient, version: int) -> dict[str, Any]:
+    return client.get(f"/api/resume-versions/{version}").json()["content"]
+
+
+def job_ids(content: dict[str, Any]) -> list[int]:
+    return [entry["id"] for entry in content["experiences"]]
+
+
+def test_a_new_resume_has_every_job_in_the_order_of_the_facts(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    written = answer(client)
+    qa = client.post("/api/experiences", json=QA_JOB).json()["id"]
+    (acme,) = written.experiences
+    ids = [job["id"] for job in client.get("/api/facts").json()["experiences"]]
+    entries = {acme.id: acme, qa: AdaptedEntry(id=qa, bullets=[])}
+    posting = add_posting(session)
+
+    use(FakeLLMClient(written))
+    forgotten = generate(client, posting).json()["id"]
+    backwards = [entries[job] for job in reversed(ids)]
+    use(FakeLLMClient(written.model_copy(update={"experiences": backwards})))
+    reordered = generate(client, posting, regenerate=True).json()["id"]
+
+    assert job_ids(content_of(client, forgotten)) == ids
+    assert job_ids(content_of(client, reordered)) == ids
+
+
+def test_the_user_orders_the_jobs_and_leaves_some_out(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    client.post("/api/experiences", json=QA_JOB)
+    version = generate(client, add_posting(session)).json()["id"]
+    content = content_of(client, version)
+    before = re.findall("Acme|Globex", pdf_text(client, version))
+
+    content["experiences"].reverse()
+    reordered = edit(client, version, content).json()["content"]
+    after = re.findall("Acme|Globex", pdf_text(client, version))
+    content["experiences"].pop()
+    shorter = edit(client, version, content).json()["content"]
+
+    assert job_ids(shorter) == job_ids(reordered)[:1]
+    assert sorted(before) == ["Acme", "Globex"]
+    assert after == before[::-1]
+    assert re.findall("Acme|Globex", pdf_text(client, version)) == after[:1]
+
+
+def test_a_note_keeps_the_jobs_as_the_user_left_them(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    # What it says of the job left out is not in the facts, nor is it printed.
+    invented = answer(client, bullet="Designed the API in 40 days.")
+    client.post("/api/experiences", json=QA_JOB)
+    client.post("/api/experiences", json={**QA_JOB, "company": "Initech"})
+    use(FakeLLMClient(invented))
+    posting = add_posting(session)
+    version = generate(client, posting).json()["id"]
+    content = content_of(client, version)
+    everyone = job_ids(content)
+    acme = invented.experiences[0].id
+    kept = [entry for entry in content["experiences"] if entry["id"] != acme][::-1]
+    edit(client, version, {**content, "experiences": kept})
+
+    revised = generate(client, posting, regenerate=True, note="Shorter.").json()
+    again = generate(client, posting, regenerate=True).json()
+
+    assert content_of(client, revised["id"])["experiences"] == kept
+    assert revised["validation"] == {"ok": True, "issues": []}
+    # With no note it is written again from the facts, with all of them.
+    assert job_ids(content_of(client, again["id"])) == everyone
+    assert again["validation"]["ok"] is False
 
 
 def apply(client: TestClient, posting: int, version: int) -> int:
