@@ -2,7 +2,7 @@ from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.locks import try_lock
@@ -33,6 +33,17 @@ def sync_lock(session: Session) -> AbstractContextManager[bool]:
 def enabled_sources(session: Session) -> list[SourceRow]:
     query = select(SourceRow).where(SourceRow.enabled).order_by(SourceRow.priority)
     return list(session.scalars(query))
+
+
+def retired_sources(session: Session) -> list[int]:
+    """The ids of the sources a sync read once, and none reads anymore.
+
+    Not LinkedIn, which no sync ever read.
+    """
+    was_read = exists().where(SyncRunRow.source_id == SourceRow.id)
+    return list(
+        session.scalars(select(SourceRow.id).where(~SourceRow.enabled, was_read))
+    )
 
 
 def start_run(session: Session, source_id: int) -> SyncRunRow:
@@ -74,7 +85,11 @@ def fail_interrupted_runs(session: Session) -> None:
 
 
 def latest_runs(session: Session, limit: int) -> list[SyncRun]:
-    """The latest runs of every source, newest first."""
+    """The latest runs of the enabled sources, newest first.
+
+    Not those of a retired one: if its last run failed, no other would ever say
+    that it is over.
+    """
     query = (
         select(
             SyncRunRow.id,
@@ -86,6 +101,7 @@ def latest_runs(session: Session, limit: int) -> list[SyncRun]:
             SyncRunRow.error,
         )
         .join(SourceRow, SourceRow.id == SyncRunRow.source_id)
+        .where(SourceRow.enabled)
         .order_by(SyncRunRow.started_at.desc(), SyncRunRow.id.desc())
         .limit(limit)
     )

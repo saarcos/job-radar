@@ -44,19 +44,21 @@ Cron / scheduler · deploy en la nube · multiusuario · auth · scoring de ofer
 | Fuente | Endpoint | Formato | Notas |
 |---|---|---|---|
 | **Get on Board** | `https://www.getonbrd.com/api/v0/search/jobs?query=...` y `/api/v0/categories/{id}/jobs` | JSON | La mejor del conjunto. Pública, sin auth. Trae descripción completa, modalidad, países, rango salarial y **número de postulaciones**. LATAM + España, ofertas mayormente en español pero también en inglés; su campo `lang` suele venir `lang_not_specified` y tampoco es confiable cuando viene (27 de las 95 ofertas con `en` estaban en español), por eso el idioma siempre se detecta (B3). El nombre de la empresa, el seniority y los países y regiones de una oferta `remote_local` solo vienen pidiendo `expand=["company","seniority","location_tenants","location_regions"]`. **No publica fecha de vencimiento**: su único indicador de cierre es la ausencia. Doc: `api-doc.getonbrd.com` |
-| **We Work Remotely** | Cuatro feeds por categoría: `remote-full-stack-programming-jobs`, `remote-back-end-programming-jobs`, `remote-front-end-programming-jobs`, `remote-devops-sysadmin-jobs` (`.rss`) | RSS | **No** usar `remote-jobs.rss` ni el viejo `remote-programming-jobs.rss`. El general trae los mismos elementos, `expires_at` incluido, pero es una ventana: las últimas 10 ofertas de cada categoría (100 el 13-nov). El viejo no trae `expires_at`, `skills`, `type`, `country` ni `state`. Entre los cuatro de categoría sumaban ~180 ofertas únicas el 14-nov (184) y 732 el 11-dic (412/44/50/226, en el orden de arriba). Se deduplican por `guid` dentro del adaptador, aunque el 14-nov no se repitió ninguna entre feeds. Sin elemento `<company>`: empresa y puesto vienen juntos en `<title>` como `"Empresa: Puesto"`. Elementos propios fuera del estándar RSS: `<region>`, `<country>`, `<state>`, `<skills>`, `<category>`, `<type>`, `<expires_at>` y `<media:content>`. Descripción en HTML, con un `To apply: <url>` al final que es boilerplate del sitio |
+| **Himalayas** | `https://himalayas.app/jobs/api/search?q=...&country=EC` | JSON | Desde B40. Pública, sin auth, y postularse es gratis. Tiene más de 100.000 ofertas de todo tipo: se piden cinco búsquedas (`software engineer`, `developer`, `qa engineer`, `devops engineer`, `data engineer`) y solo las del país del perfil default, o `worldwide=true` si no tiene. Trae el nivel y los países como listas; el sueldo, en 66 de 505. Páginas de 20, que pueden venir cortas: solo una vacía es el final, y `totalCount` es aproximado. `guid` es el id. `pubDate` es la última actualización, y `expiryDate`, la fecha máxima: puede cerrar antes. Sin clave admite unos 70 pedidos por minuto; después responde 429 con `Retry-After`. Guarda sus respuestas unas 4 horas. Pide usar su link (`applicationLink`) sin cambios y nombrarla como fuente. Doc: `himalayas.app/api` |
+| ~~**We Work Remotely**~~ | Apagada en B40: cobra por postularse. Cuatro feeds por categoría: `remote-full-stack-programming-jobs`, `remote-back-end-programming-jobs`, `remote-front-end-programming-jobs`, `remote-devops-sysadmin-jobs` (`.rss`) | RSS | **No** usar `remote-jobs.rss` ni el viejo `remote-programming-jobs.rss`. El general trae los mismos elementos, `expires_at` incluido, pero es una ventana: las últimas 10 ofertas de cada categoría (100 el 13-nov). El viejo no trae `expires_at`, `skills`, `type`, `country` ni `state`. Entre los cuatro de categoría sumaban ~180 ofertas únicas el 14-nov (184) y 732 el 11-dic (412/44/50/226, en el orden de arriba). Se deduplican por `guid` dentro del adaptador, aunque el 14-nov no se repitió ninguna entre feeds. Sin elemento `<company>`: empresa y puesto vienen juntos en `<title>` como `"Empresa: Puesto"`. Elementos propios fuera del estándar RSS: `<region>`, `<country>`, `<state>`, `<skills>`, `<category>`, `<type>`, `<expires_at>` y `<media:content>`. Descripción en HTML, con un `To apply: <url>` al final que es boilerplate del sitio |
 | ~~**Remotive**~~ | `https://remotive.com/api/remote-jobs` | JSON | **Evaluada y descartada en v1** (14-nov). Detalle abajo |
 
 **Regla de implementación:** verificar la forma real de la respuesta antes de escribir el adaptador. Guardar una respuesta recortada a 2–3 ofertas en `tests/fixtures/<fuente>_sample.<json|xml>`, según el formato de la fuente (`getonboard_sample.json`, `wwr_sample.xml`), y testear el mapeo contra ese archivo. Ningún test sale a la red.
 
-**Las tres son ruidosas.** Get on Board devuelve híbridos presenciales en Chile y ofertas de PHP cuando buscás Python; WWR mezcla consultoría SAP en alemán dentro del feed de programación; Remotive trae copywriters. Ninguna categoría de ninguna fuente sustituye al prefiltro de §6.
+**Todas son ruidosas.** Get on Board devuelve híbridos presenciales en Chile y ofertas de PHP cuando buscás Python; WWR mezcla consultoría SAP en alemán dentro del feed de programación; Remotive trae copywriters. Ninguna categoría de ninguna fuente sustituye al prefiltro de §6.
 
 ### Vigencia: cómo sabe cada fuente que una oferta murió
 
 | Fuente | Publica vencimiento | Qué la mata |
 |---|---|---|
 | Get on Board | no | la ausencia tras una corrida exitosa |
-| We Work Remotely | sí, `expires_at` por aviso | el vencimiento (la ausencia coincide con él) |
+| Himalayas | solo la fecha máxima, `expiryDate`, que no se usa | la ausencia tras una corrida exitosa |
+| We Work Remotely (apagada) | sí, `expires_at` por aviso | el vencimiento (la ausencia coincide con él) |
 
 **Lo verificado sobre WWR** (14-nov, dos fotos del feed con 17 horas de diferencia):
 
@@ -95,11 +97,11 @@ Se exploró el 14-nov y se descartó. El adaptador habría costado poco —con e
 - **Obliga a enlazar de vuelta y a acreditar a Remotive**, y prohíbe redistribuir sus ofertas. Manejable, pero arrastra condiciones al README y a la UI por 16 ofertas.
 - Sin campo de vencimiento (se verificó: no hay `expires_at`, `valid_*` ni `deadline`), así que moriría por ausencia como Get on Board.
 
-Queda sembrada en `sources` con `enabled = false`, sin adaptador. Si algún día recupera volumen, el puerto hace que volver a incluirla sea un archivo y una línea en `SOURCES`.
+Queda sembrada en `sources` con `enabled = false`, sin adaptador. Si algún día recupera volumen, el puerto hace que volver a incluirla sea un archivo y una línea en `sources_for()`.
 
-### La tercera fuente, cuando toque
+### La próxima fuente
 
-**No otro agregador: Greenhouse y Lever con una lista curada de empresas** (eran los bloques J y K del spec original). Cada empresa expone su board públicamente y sin auth; verificar las rutas cuando se llegue, que estas cosas cambian.
+**No otro agregador: Greenhouse, Ashby y Lever con una lista curada de empresas** (eran los bloques J y K del spec original). Cada empresa expone su board públicamente y sin auth; verificar las rutas cuando se llegue, que estas cosas cambian.
 
 Por qué son mejores que sumar otro agregador:
 
@@ -118,10 +120,10 @@ El costo no es técnico: hay que **armar la lista** de 20-30 empresas. Ese traba
 ```
 sources
   id            int pk identity
-  slug          text unique        -- 'getonboard' | 'weworkremotely' | 'remotive' | 'linkedin'
+  slug          text unique        -- 'getonboard' | 'himalayas' | 'linkedin' | 'remotive' | 'weworkremotely'
   name          text
-  enabled       bool default true  -- si un sync la consulta; 'linkedin' no: sus ofertas se mandan a mano (B26)
-  priority      int unique         -- menor gana el merge: getonboard 0, wwr 1, remotive 2, linkedin 3
+  enabled       bool default true  -- si un sync la consulta; 'linkedin' no: sus ofertas se mandan a mano (B26); 'weworkremotely' tampoco: cobra (B40)
+  priority      int unique         -- menor gana el merge: getonboard 0, remotive 2, linkedin 3, himalayas 4, wwr 5
 
 sync_runs
   id            bigint pk identity
@@ -382,7 +384,7 @@ job-radar/
 │   │   ├── generate_resume.py    # pedir un CV al modelo, o que revise uno con una nota
 │   │   └── resume_prompt.py      # lo que se le dice al modelo, con su PROMPT_VERSION
 │   ├── adapters/
-│   │   ├── sources/{getonboard,weworkremotely}.py; linkedin.py traduce lo que lee la extensión
+│   │   ├── sources/{getonboard,himalayas,weworkremotely}.py; linkedin.py traduce lo que lee la extensión
 │   │   ├── llm/{anthropic_client,openai_client}.py
 │   │   ├── pdf_text.py           # el texto de un PDF y las direcciones de sus links
 │   │   ├── persistence/{db,models,repositories/}.py
@@ -490,7 +492,7 @@ class JobSource(Protocol):
 
 Cada adaptador extrae su propio `external_id` y mapea su propio payload. La persistencia nunca conoce la forma de ninguna fuente. Campo que la fuente no da → `None`, **nunca un valor por defecto inventado**: un `None` honesto es información, un `"worldwide"` inventado es una mentira que después el LLM se cree. Un valor **derivado** tampoco se persiste como si fuera de la fuente (§0.20).
 
-**El link de una oferta es el que da su fuente, y tiene que empezar con su `site`** (`https://www.getonbrd.com/`, `https://weworkremotely.com/`). Si uno no empieza así, falla la corrida de esa fuente: no guarda ni cierra nada, y el error se ve en la pantalla. Lo revisa el sync y no cada adaptador, para que una fuente nueva no pueda olvidarlo. Es el único link de una oferta en el que se puede hacer clic: los de la descripción se muestran como texto.
+**El link de una oferta es el que da su fuente, y tiene que empezar con su `site`** (`https://www.getonbrd.com/`, `https://himalayas.app/`). Si uno no empieza así, falla la corrida de esa fuente: no guarda ni cierra nada, y el error se ve en la pantalla. Lo revisa el sync y no cada adaptador, para que una fuente nueva no pueda olvidarlo. Es el único link de una oferta en el que se puede hacer clic: los de la descripción se muestran como texto.
 
 ### 4.2 `ports/llm.py`
 
@@ -660,6 +662,7 @@ Lo único que no cubre: una oferta que ninguna fuente lista en esta corrida pero
 **La regla, en una línea:**
 
 > Un **avistamiento** muere cuando está ausente desde la última corrida exitosa de su fuente **y** no tiene un `expires_at` futuro.
+> Los de una fuente **retirada** (una que un sync leyó alguna vez y ya no) están muertos siempre.
 > Una **oferta** se cierra cuando todos sus avistamientos están muertos, o cuando no le queda ninguno.
 
 ```python
@@ -677,7 +680,7 @@ def judge_sources(session, ran) -> dict[int, datetime]:
 ```
 
 ```sql
--- close_missing, con :cutoffs = {source_id: started_at}
+-- close_missing, con :cutoffs = {source_id: started_at} y :retired, las fuentes retiradas
 UPDATE job_postings p
    SET is_open = false, closed_at = NOW()
  WHERE p.is_open
@@ -688,6 +691,7 @@ UPDATE job_postings p
    AND NOT EXISTS (
          SELECT 1 FROM job_posting_sources s
           WHERE s.job_posting_id = p.id
+            AND s.source_id NOT IN :retired                -- nadie diría nunca que murió
             AND (   s.source_id NOT IN :evaluated          -- fuente sin evaluar: no sabemos nada
                  OR s.last_seen_at >= :cutoff_of(s.source_id)   -- la sigue listando
                  OR s.expires_at > NOW()                   -- el aviso todavía corre
@@ -707,7 +711,7 @@ Una corrida fallida no cambia nada acá: su fuente se juzga por su última corri
 
 **Las tres redes de seguridad:** una fuente que falló (o que nunca corrió bien) no envejece nada; el corte del 50% frena el caso de un cambio de formato que vaciaría la lista de golpe; y el veto por vencimiento cubre la hipótesis de la ventana.
 
-**El resumen, en vez de un warning.** El diseño preveía registrar "avistamientos sin condición de muerte" (sin `expires_at` y de una fuente que nunca corrió bien). Eso no puede pasar: un avistamiento solo se guarda tras una corrida exitosa de su fuente. Y si WWR dejara de publicar `expires_at`, sus ofertas morirían por ausencia, como las de Get on Board. Lo que sí deja ofertas abiertas para siempre es una fuente que no se evalúa nunca: deshabilitada, o frenada por el corte en cada corrida. Por eso `sync()` devuelve un `SyncSummary`: por fuente, el resultado de la corrida, `closing` (`evaluated`, `never_succeeded` o `too_many_missing`), `open_sightings` y `missing`; y en total, ofertas nuevas, cerradas por ausencia y huérfanas cerradas. Un `too_many_missing` además deja un warning en el log.
+**El resumen, en vez de un warning.** El diseño preveía registrar "avistamientos sin condición de muerte" (sin `expires_at` y de una fuente que nunca corrió bien). Eso no puede pasar: un avistamiento solo se guarda tras una corrida exitosa de su fuente. Y si WWR dejara de publicar `expires_at`, sus ofertas morirían por ausencia, como las de Get on Board. Lo que sí deja ofertas abiertas para siempre es una fuente frenada por el corte en cada corrida. Una deshabilitada también las dejaba: desde B40 cuenta como retirada, y solo queda abierta la oferta que nadie más listó, si tiene un CV. Por eso `sync()` devuelve un `SyncSummary`: por fuente, el resultado de la corrida, `closing` (`evaluated`, `never_succeeded` o `too_many_missing`), `open_sightings` y `missing`; y en total, ofertas nuevas, cerradas por ausencia y huérfanas cerradas. Un `too_many_missing` además deja un warning en el log.
 
 **Tests del bloque** (`tests/integration/test_sync_jobs.py`, contra Postgres): los seis criterios de B7 en §9, las huérfanas, el corte en exactamente la mitad, y que una oferta cerrada que vuelve se reabre. Cada uno de estos errores, introducido a propósito, hace fallar su test: leer `job_postings.last_seen_at` en el cierre, sacar el veto, volver al denominador viejo del 50% y no cerrar huérfanas.
 
@@ -757,6 +761,7 @@ El vocabulario tiene los valores vistos hasta el 11-dic y nada más grueso: `wor
 | Fuente | De dónde sale |
 |---|---|
 | WWR | Si `country` trae banderas, esos países (🇺🇸 → `US`), y `region` se ignora: el 11-dic, 101 de las 557 "Anywhere in the World" listaban países, y su texto decía "Remote, USA". Si no, `region` traducida: "Latin America Only" → `latam`, "USA Only" → `US`… |
+| Himalayas | `locationRestrictions`, una lista de países en inglés: vacía es `worldwide`. Los nombres salen de `places.toml`, más 25 que escribe a su manera ("Russian Federation") y están en el adaptador |
 | Get on Board | Según `remote_modality`: `fully_remote` → `worldwide`; `remote_local` → los países de `location_tenants` y las regiones de `location_regions`, que solo vienen pidiéndolos en `expand`; `hybrid` y `no_remote` → los países de `countries`, donde está la oficina |
 
 Una ubicación que el adaptador no conoce deja la elegibilidad en `None`, con un warning, y no parcial: una lista sin ese lugar le escondería la oferta a quien vive ahí. El 11-dic aparecieron dos ids nuevos de Get on Board, `europe` y `south_africa`, en 2 de 1153 ofertas.
@@ -1005,9 +1010,9 @@ GET    /api/health
 
 POST   /api/sync                         → corre el pipeline y espera (~8 s), devuelve SyncSummary;
                                             409 si hay otra corriendo
-GET    /api/sync/runs                    → las últimas 20 corridas, de todas las fuentes
+GET    /api/sync/runs                    → las últimas 20 corridas, de las fuentes prendidas
 
-GET    /api/jobs?profile_id=&status=&hide_says_no=&page=&size=   → { items, total, page, size }, sin description_md;
+GET    /api/jobs?profile_id=&status=&page=&size=   → { items, total, page, size }, sin description_md;
                                             size hasta 2000: la pantalla pide la lista entera
                                             Con handpicked=true, las mandadas desde LinkedIn (B26), sin
                                             reglas de perfil; junto con profile_id es un 422
@@ -1591,7 +1596,7 @@ Lo que se decidió al implementarlo:
 **B34 · Ubicación real y años** — la lista dice si una oferta parece admitir el país del usuario y cuántos años de experiencia pide, leyendo su texto con reglas (`domain/places.py` y `domain/years.py`), sin modelo. Sin migración: se calcula al leer y no se guarda.
 
 Lo que se decidió al implementarlo:
-- **Tres marcas, y ninguna descarta sola.** `Open to you` si el texto nombra el país o una región del perfil; `Says no` solo si una frase limita el puesto a otro lugar; `Maybe only` si la línea `Headquarters:` dice "Remote - USA" y nada más: una empresa con sede en EE. UU. puede contratar en cualquier parte. B36 midió que esa línea es la ubicación del puesto, y ahora dice que no. En pantalla fue `Check` hasta que el usuario lo leyó como una invitación a revisarla, no como una duda; en la API sigue siendo `check`. La casilla **Hide “Says no”** (`hide=no` en la dirección) está apagada al inicio.
+- **Tres marcas, y ninguna descarta sola.** `Open to you` si el texto nombra el país o una región del perfil; `Says no` solo si una frase limita el puesto a otro lugar; `Maybe only` si la línea `Headquarters:` dice "Remote - USA" y nada más: una empresa con sede en EE. UU. puede contratar en cualquier parte. B36 midió que esa línea es la ubicación del puesto, y ahora dice que no. En pantalla fue `Check` hasta que el usuario lo leyó como una invitación a revisarla, no como una duda; en la API sigue siendo `check`. La casilla **Hide “Says no”** (`hide=no` en la dirección) está apagada al inicio; B40 la quitó.
 - **Solo se leen las ofertas `worldwide`.** En las demás la fuente ya dice dónde, y el prefiltro lo compara (§6). Sin país en el perfil no hay marcas, y en las mandadas desde LinkedIn tampoco.
 - **Las frases se resaltan en el original y no se citan arriba** (`web/src/highlight.ts`). Citadas, una oferta con 13 empujaba el resto fuera de la pantalla, y arriba se mira para descartar rápido; una frase equivocada solo queda resaltada de más. De las 887 de las 737 ofertas abiertas que pasan algún perfil, todas se encuentran en el texto.
 - **La zona del perfil no creció:** **Edit** va junto al selector y **+ Add a profile** es su última opción, así que la casilla ocupa la fila que tenían esos dos enlaces.
@@ -1627,7 +1632,7 @@ Salió de una duda del usuario: el resumen con un modelo (B37) iba a preguntar t
 - **La línea `Headquarters:` es la ubicación del puesto y no la sede.** Comprobado el 25-dic: de 140 ofertas encontradas en el tablero de Greenhouse de su empresa, en 137 era idéntica a la ubicación de ahí; las otras 3 son de Airbnb. Y 42 de las 48 empresas con tres o más ofertas tienen varias "sedes".
 - **Dice que no si cada opción remota de la línea nombra su lugar** y ninguno es el del usuario. `;`, `|`, `/` y "or" separan las opciones. "United States | Remote" sigue en `Maybe only`, porque ahí "Remote" puede ser desde cualquier parte.
 - **El texto todavía puede abrir la puerta:** una frase que admite el lugar del usuario gana, y "other locations will be considered" o "from a different location than listed" dejan la oferta en `Maybe only`. Ante la duda, `Maybe only`: un `Says no` equivocado puede esconder una oferta, y un `Maybe only` de más cuesta un minuto.
-- **El costo:** una empresa que escribe "Remote - US" podría hacer una excepción. Por eso nada se oculta sin marcar **Hide “Says no”**.
+- **El costo:** una empresa que escribe "Remote - US" podría hacer una excepción. Por eso la marca avisa y no oculta nada.
 
 Probado el 25-dic con las 178 ofertas del perfil de Ecuador: 136 `Says no` (eran 22), 18 `Maybe only` (eran 132), 3 `Open to you` y 21 sin marca. Se compararon con el tablero y el formulario de cada empresa, que suelen preguntar dónde vive la persona o si puede trabajar en ese país:
 - **En las 136, ninguna dice que admite Ecuador.** En 122 lo respaldan el formulario, la empresa o el texto; en 14 solo está la ubicación.
@@ -1695,6 +1700,22 @@ Lo que se decidió al implementarlo:
 
 *Listo:* adaptar un CV, copiar la respuesta desde la oferta y cambiar solo esa parte. Probado el 26-dic en el navegador, sobre una copia desechable y con el modelo simulado (recorrido `why-them`).
 
+**B40 · Himalayas en lugar de We Work Remotely** — We Work Remotely pide una suscripción de unos US$15 al mes para postularse a casi todas sus ofertas. Migraciones 015 y 016.
+
+Lo que se decidió al implementarlo:
+- **We Work Remotely se apaga, no se borra.** Las gratis son las que la empresa paga por destacar: el 26-dic había una en las cuatro categorías, y el feed no dice cuáles son. El adaptador y sus tests quedan, y prenderla de nuevo es cambiar `enabled`.
+- **La migración cierra lo que solo listaba ella**, menos lo que tiene un CV adaptado. Ningún sync lo cierra después: se descarta a mano.
+- **Lo que listó una fuente retirada no mantiene abierta una oferta** (§5). Sin esto, las que están también en Himalayas no se cerrarían nunca. Retirada es una deshabilitada con corridas: LinkedIn no tiene ninguna. Borrar sus avistamientos era más simple, pero no se podía deshacer.
+- **El país sale del perfil default**, y no de todos: cada país son unos 75 pedidos. Los demás perfiles filtran lo que haya.
+- **`expires_at` queda en `None`**, aunque Himalayas publica una fecha: es la máxima, y con el veto las ofertas cerradas seguirían semanas en la lista.
+- **Un 429 se espera una vez**, lo que pidan y hasta dos minutos. Si se repite, la corrida falla y no cierra nada.
+- **Se quitó la casilla Hide “Says no”** (B34). Las marcas de lugar leen la línea `Headquarters:`, que solo escribe We Work Remotely, así que las ofertas nuevas no tienen ninguna y la casilla no escondía nada. Las marcas quedan: no se ven donde no hay qué leer, y sirven si esa fuente vuelve.
+- **Varios niveles son ninguno**: con `None` la ven todos los perfiles.
+
+*Medido* el 26-dic, sobre una copia de los datos: 778 ofertas para Ecuador, 735 nuevas, y ninguna repetida ni cerrada en la segunda corrida. De 45 al azar, las 45 seguían abiertas en Himalayas. De las 177 abiertas a todo el mundo, 2 dicen en su texto que solo contratan en Estados Unidos.
+
+*Listo:* las ofertas de Himalayas abiertas al país del perfil, con su nivel y su link; We Work Remotely fuera de la lista; y nada cerrado si Himalayas falla. *Falta comprobar* que las que salen de la lista estén cerradas ahí: ese día no salió ninguna.
+
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 
 **B21 · README** — una portada para quien llega sin conocer el proyecto: qué hace, cómo levantarlo, capturas y decisiones de diseño con lo que cuesta cada una. Sin migración.
@@ -1752,7 +1773,7 @@ Y acá, el primer bloque sin tildar.
 | Una fuente queda frenada por el corte del 50% en cada corrida | El resumen de `sync()` dice `too_many_missing` para esa fuente, además del warning en el log |
 | Una oferta se cierra antes de su vencimiento y la seguimos mostrando | Asumido. Cuesta un clic; el error inverso cuesta una oferta |
 | Una fuente publica una ubicación que su adaptador no conoce | La elegibilidad queda en `None` y la oferta pasa el filtro de región, con un warning en el log: se agrega el valor a la tabla del adaptador |
-| Get on Board cambia su API pública | Las otras dos siguen; el puerto aísla el daño a un archivo |
+| Get on Board o Himalayas cambian su API pública | La otra sigue; el puerto aísla el daño a un archivo |
 | El parseo de PDF sale mal | Revisión obligatoria antes de guardar, con lo que no coincide marcado (§7.4); es parte del flujo |
 | El validador bloquea reescrituras legítimas | Solo revisa tecnologías con nombre, no conceptos; `tech_vocabulary.toml` editable; severidad `warning` para lo dudoso; y un bloqueo no impide descargar |
 | El frontend se come el tiempo | Es lo primero que se recorta: una pantalla fea pero funcional cumple |
@@ -1771,4 +1792,5 @@ Cosas asumidas que todavía no se probaron. No bloquean ningún bloque, pero con
 | Que `fully_remote` de Get on Board admita postulantes de cualquier país | Leer una decena de ofertas `fully_remote` buscando "solo residentes de" en el texto | Hoy cuenta como `worldwide`; si alguna restringe solo en el texto, pasa el filtro sin admitir al usuario |
 | La moneda de `min_salary`/`max_salary` en Get on Board | Buscar una oferta cuya descripción declare el sueldo en dólares y comparar | Hoy `salary_raw` no declara unidad, que es lo honesto |
 | Si Remotive recupera volumen | Un `curl` cada tantos meses mirando `total-job-count` | Con 16 ofertas no entra; con cientos y el puerto hecho, el costo sería un archivo |
-| Las rutas públicas de Greenhouse y Lever | Un `curl` al board de una empresa conocida antes de escribir el adaptador | Es la tercera fuente candidata (§1), y estas rutas cambian |
+| Que una oferta que sale de Himalayas esté cerrada ahí | Pedir a su API, una por una, las que cerró un sync: 410 es cerrada | El 26-dic no salió ninguna entre dos corridas |
+| Las rutas públicas de Greenhouse y Lever | Un `curl` al board de una empresa conocida antes de escribir el adaptador | Es la próxima fuente candidata (§1), y estas rutas cambian |

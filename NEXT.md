@@ -338,7 +338,7 @@ tried: it pays for a call. B21 in `IMPLEMENTATION.md` has what was decided.
 the user's country (`Open to you`, `Maybe only` or `Says no`) and how many years of
 experience it asks for, and the posting has those sentences highlighted. It is read from the
 description with rules, in `domain/places.py` and `domain/years.py`, with no model.
-The likeliest to take the user go first. **Hide “Says no”** is off by default. No migration. B34 in `IMPLEMENTATION.md` has what
+The likeliest to take the user go first. No migration. B34 in `IMPLEMENTATION.md` has what
 was decided, the errors found by hand and the times. Checked on 2026-12-24 in the
 browser, on a copy of the dev database and with no model key.
 
@@ -382,9 +382,19 @@ again** has the model rewrite just that, from the reason of the user if they giv
 the browser, on a throwaway copy and with the fake model. The resume was
 written once with a real one, and why them alone twice: with a reason of the user and without.
 
+**B40 · Himalayas, instead of We Work Remotely — done.** We Work Remotely charges to apply to
+most of its postings, so migration 016 turns it off: its adapter stays, and so do the postings
+with a resume. `adapters/sources/himalayas.py` reads Himalayas, where applying is free, for the
+country of the default profile (migration 015). B40 in `IMPLEMENTATION.md` has what was decided
+and what was measured. Checked on 2026-12-26 with real syncs, on a throwaway copy.
+
 ## Next
 
-The first version is complete. What follows is **B33, many applications marked as ghosted at
+**The job pages of the companies**, on Greenhouse, Ashby and Lever, with a list of companies
+that the user edits: the original posting, free to apply to. Each page has to be proved to be of
+its company. On 2026-12-26 they had 91 of 99 matches looked for, most of them of two companies.
+
+Then, **B33, many applications marked as ghosted at
 once**, those with 65 days or more. It needs the author's drawing and an endpoint of its own:
 `PUT /api/applications/{id}` replaces the whole application, and the list does not send its
 notes.
@@ -393,6 +403,17 @@ notes.
 
 Decisions deferred to later blocks, and things worth knowing before them:
 
+- **That a posting which leaves Himalayas is closed there.** On 2026-12-26 none left between two
+  checks. Take those the sync closed and ask for each one at
+  `https://himalayas.app/jobs/api/companies/<company>/jobs/<slug>`: 200 is open, 410 closed.
+- **The marks of place have nothing to read.** `place_mark()` needs the "Headquarters:" line of We
+  Work Remotely. Of the 177 postings of Himalayas open to the whole world on 2026-12-26, two said
+  in their text that they only hire in the United States, so nothing was built for them. The marks
+  stay for the postings already read, and in case that source comes back; **Hide “Says no”** was
+  removed.
+- **Leaving the default profile without a country.** The postings Himalayas listed for the country
+  are over half of its open ones, so the 50% cut closes none of them, in every sync. Going from one
+  country to another did close them.
 - **A technology cannot be removed from a job in an adapted resume.** The stack is printed as
   the facts have it. It was left out of B38, for a block of its own.
 - **Why them does not search the web.** It has only the posting and the facts. Claude has a tool
@@ -503,7 +524,7 @@ Decisions deferred to later blocks, and things worth knowing before them:
   blocks in `.md` files: an inline comment past the line length in a sketch of
   `IMPLEMENTATION.md` turns CI red.
 - **`SOURCES` equals the enabled seed.** `test_migrations.py` asserts that the
-  slugs in `SOURCES` are exactly the enabled rows of `sources`. Enabling a
+  slugs in `sources_for()` are the enabled rows of `sources`, and `weworkremotely`. Enabling a
   source in a migration before its adapter exists needs that test changed.
 - **Same company and title merge, even within one source.** Decided in B7:
   the posting shows the first listing whole, and every listing keeps its own

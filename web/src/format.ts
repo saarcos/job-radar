@@ -15,6 +15,7 @@ export const APPLICATION_STATUSES: Record<ApplicationStatus, string> = {
 
 const SOURCES: Record<string, string> = {
   getonboard: 'Get on Board',
+  himalayas: 'Himalayas',
   weworkremotely: 'We Work Remotely',
   linkedin: 'LinkedIn',
 }

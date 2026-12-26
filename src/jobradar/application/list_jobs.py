@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from operator import itemgetter
 
 from sqlalchemy.orm import Session
 
@@ -41,7 +40,6 @@ def list_jobs(
     status: Status | None,
     page: int,
     size: int,
-    hide_says_no: bool = False,
 ) -> JobPage:
     """The open postings a search profile shows, the likeliest to take the user first.
 
@@ -58,8 +56,6 @@ def list_jobs(
             dismissed postings that pass every other rule; None lists what the
             profile shows, which never includes them.
         page: From 1. A page past the end is empty.
-        hide_says_no: Leave out those whose text says that they hire only
-            elsewhere.
 
     Raises:
         NotFoundError: There is no such profile, or no default one.
@@ -81,19 +77,8 @@ def list_jobs(
         if prefilter.matches(candidate.stored, profile, now, ignore=ignore)
     ]
     # Sorting keeps the order of those that tie: by date, as SQL gives them.
-    ranked = sorted(
-        ((_against(posting, profile), posting) for posting in matched),
-        key=itemgetter(0),
-    )
-    matched = [
-        posting
-        for against, posting in ranked
-        if not (hide_says_no and against == _SAYS_NO)
-    ]
-    return _page_of(session, matched, page, size, profile)
-
-
-_SAYS_NO = 3
+    ranked = sorted(matched, key=lambda posting: _against(posting, profile))
+    return _page_of(session, ranked, page, size, profile)
 
 
 def _against(posting: JobPostingRow, profile: SearchProfile) -> int:
@@ -102,7 +87,7 @@ def _against(posting: JobPostingRow, profile: SearchProfile) -> int:
     # Without a mark, nothing tells against it, nor for it.
     if place is None:
         return 1
-    return {"open": 0, "check": 2, "no": _SAYS_NO}[place.verdict]
+    return {"open": 0, "check": 2, "no": 3}[place.verdict]
 
 
 def list_handpicked(

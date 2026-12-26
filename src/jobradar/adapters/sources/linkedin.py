@@ -1,6 +1,6 @@
 """The postings the user sends from LinkedIn with the browser extension.
 
-Not a JobSource, and not in SOURCES: nothing here asks LinkedIn for anything.
+Not a JobSource, and not in sources_for(): nothing here asks LinkedIn for anything.
 The extension reads the posting the user has open, and this maps what it read.
 """
 

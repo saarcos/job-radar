@@ -27,7 +27,6 @@ def read_jobs(
     profile_id: int | None = None,
     handpicked: bool = False,
     status: Status | None = None,
-    hide_says_no: bool = False,
     page: Annotated[int, Query(ge=1)] = 1,
     # The screen asks for the whole list at once: marking postings moves them
     # between pages, and the next page would skip some.
@@ -39,17 +38,9 @@ def read_jobs(
     it, those that may hire only elsewhere, and those that say they do; the most
     recent first in each.
     With `handpicked`, those you sent from LinkedIn, which no profile filters.
-    Dismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`
-    leaves out those whose text says that they hire only outside the profile's
-    country.
+    Dismissed postings are hidden; `status=dismissed` lists them.
     """
     if handpicked:
-        if hide_says_no:
-            raise HTTPException(
-                http.HTTP_422_UNPROCESSABLE_CONTENT,
-                "hide_says_no and handpicked cannot go together: nothing filters"
-                " the postings sent by hand",
-            )
         if profile_id is not None:
             raise HTTPException(
                 http.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -64,7 +55,6 @@ def read_jobs(
             status=status,
             page=page,
             size=size,
-            hide_says_no=hide_says_no,
         )
     return JobPageOut.of(jobs, page, size)
 

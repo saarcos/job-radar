@@ -15,7 +15,6 @@ say whether they seem to take the user.
   with the ones that say nothing after the first.
 - `search-sentence` (**driven**): the sentence behind the mark is highlighted in the posting.
 - `search-line` (**driven**): with no such sentence, the location line is highlighted.
-- `search-hide-no` (**driven**): Hide “Says no” leaves those out.
 - `search-leave-out` (**driven**): titles that mention a word are not listed.
 - `search-default` (**driven**): Job Radar opens with the profile marked, which has no Delete.
 - `search-delete` (**driven**): deleting asks first, and goes to the default one.
@@ -50,15 +49,13 @@ Run it whole with `verify.mjs drive search-profiles`. Its steps, where `profile`
   `Example 4` with `Says no: United States`.
 - **Sentence.** Open `Example 2`: `getByRole('article').locator('mark')` is the sentence.
 - **Line.** Open `Example 4`: the mark is `Remote - USA`, from the line `Headquarters:`.
-- **Hide.** Click the checkbox `Hide “Says no”`. There are 17, without `Example 2`
-  nor `Example 4`.
 - **Leave out.** Back in `Edit profile`, fill `Other words` with `sales` and `Save`. No Sales
   Manager is left, on the screen nor in `/api/jobs?profile_id=3`.
 - **Default.** Check `Open Job Radar with this profile` and `Save`. `Delete` goes away, and
   opening `/` shows this profile.
 - **Delete.** Edit `Ten words`, `Delete`, and `Delete it`. The list is now that of the default
   one, and `/api/search-profiles` has two.
-- **Proof.** `new`, `leaving`, `marks`, `sentence`, `line`, `hidden`, `default` and `deleted`,
+- **Proof.** `new`, `leaving`, `marks`, `sentence`, `line`, `default` and `deleted`,
   with what each profile lists and the profiles stored.
 
 ## Gotchas
@@ -67,9 +64,6 @@ Run it whole with `verify.mjs drive search-profiles`. Its steps, where `profile`
   it, so without `hiresIn()` none appears, whatever the country.
 - The regions are not deduced from the country: with none marked, what is open to a whole region
   is left out.
-- `Hide “Says no”` is only there with a country, and is kept in the address (`hide=no`), not in
-  the profile. It changes a moment after the click, so `check()` fails: `click()`, and then
-  wait for `toBeChecked()`.
 - The count comes a moment after the last change. Until then it says the one before.
 - The one that Job Radar opens with cannot be deleted: mark another one first.
 - The long marks are cut in the list, as `Maybe only: United St…`, and are whole in its title.

@@ -33,7 +33,7 @@
           "jobs"
         ],
         "summary": "Read Jobs",
-        "description": "The open postings a search profile shows, the default one if none is given.\n\nFirst those that say they hire where the user is, then those that say nothing of\nit, those that may hire only elsewhere, and those that say they do; the most\nrecent first in each.\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nDismissed postings are hidden; `status=dismissed` lists them. `hide_says_no`\nleaves out those whose text says that they hire only outside the profile's\ncountry.",
+        "description": "The open postings a search profile shows, the default one if none is given.\n\nFirst those that say they hire where the user is, then those that say nothing of\nit, those that may hire only elsewhere, and those that say they do; the most\nrecent first in each.\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nDismissed postings are hidden; `status=dismissed` lists them.",
         "operationId": "read_jobs_api_jobs_get",
         "parameters": [
           {
@@ -81,16 +81,6 @@
                 }
               ],
               "title": "Status"
-            }
-          },
-          {
-            "name": "hide_says_no",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Hide Says No"
             }
           },
           {
@@ -416,7 +406,7 @@
           "sync"
         ],
         "summary": "Run Sync",
-        "description": "Fetch every source and answer when it is done, about ten seconds later.\n\n409 if another sync is running. A source that fails does not fail the\nsync: its entry in the summary says so.",
+        "description": "Fetch every source and answer when it is done.\n\nThat is about ten seconds later, or over a minute if a source asks to wait.\n409 if another sync is running. A source that fails does not fail the\nsync: its entry in the summary says so.",
         "operationId": "run_sync_api_sync_post",
         "responses": {
           "200": {

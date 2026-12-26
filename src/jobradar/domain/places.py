@@ -85,6 +85,11 @@ class Places:
         found |= {self._capitals[name] for name in self._as_written.findall(text)}
         return frozenset(found)
 
+    def country_named(self, name: str) -> str | None:
+        """The code of the country with this name, in any case; None if none has it."""
+        place = self._names.get(fold(name))
+        return place.country if place else None
+
 
 def parse_places(toml: str) -> Places:
     """The places a TOML document lists, as places.toml does.

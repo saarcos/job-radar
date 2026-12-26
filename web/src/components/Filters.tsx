@@ -42,7 +42,7 @@ export function Filters() {
                 : `/${searchFor(
                     value === HANDPICKED
                       ? { handpicked: true, status: tab }
-                      : { profile: Number(value), status: tab, hideNo: filters.hideNo },
+                      : { profile: Number(value), status: tab },
                   )}`,
             )
           }
@@ -67,20 +67,6 @@ export function Filters() {
           </Link>
         )}
       </div>
-      {/* Without a country, no posting says no. */}
-      {shown?.country && (
-        <label className="mt-1.5 flex w-fit items-center gap-2">
-          <input
-            type="checkbox"
-            className="size-4 accent-ink"
-            checked={filters.hideNo ?? false}
-            onChange={({ target: { checked } }) =>
-              navigate(`/${searchFor({ ...filters, hideNo: checked || undefined })}`)
-            }
-          />
-          Hide “Says no”
-        </label>
-      )}
       <nav aria-label="Status" className="mt-0.5 flex justify-between gap-2">
         {TABS.map(({ label, status }) => (
           <Link

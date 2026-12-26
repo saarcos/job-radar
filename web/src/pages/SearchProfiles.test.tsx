@@ -124,7 +124,7 @@ describe('a new profile', () => {
     await user.type(await field(/^Other words/), 'sales, customer support')
     await user.clear(days())
     await user.type(days(), '45')
-    await user.click(await screen.findByRole('checkbox', { name: 'We Work Remotely' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'Himalayas' }))
     await user.click(button('Save'))
 
     const body = {
@@ -135,7 +135,7 @@ describe('a new profile', () => {
       seniority_levels: ['junior', 'semi_senior'],
       languages: ['es'],
       max_age_days: 45,
-      source_slugs: ['weworkremotely'],
+      source_slugs: ['himalayas'],
       country: 'PE',
       regions: ['latam', 'south_america'],
       is_default: false,
@@ -233,7 +233,7 @@ describe('what is stored', () => {
     expect((await field(/^Other words/)).value).toBe('sales, customer support')
     expect(days().value).toBe('30')
     await waitFor(() =>
-      expect(boxes('Sources')).toEqual(['[x] Get on Board', '[ ] We Work Remotely']),
+      expect(boxes('Sources')).toEqual(['[x] Get on Board', '[ ] Himalayas']),
     )
 
     await user.type(await field('Name'), '!')

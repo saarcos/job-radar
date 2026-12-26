@@ -6,8 +6,8 @@ def test_only_the_sources_a_sync_reads_are_listed_by_priority(client):
 
     assert response.status_code == 200, response.text
     # Not remotive, which was left out, nor linkedin, whose postings the user
-    # sends by hand: both are seeded disabled.
+    # sends by hand, nor weworkremotely, which charges to apply.
     assert response.json() == [
         {"slug": "getonboard", "name": "Get on Board"},
-        {"slug": "weworkremotely", "name": "We Work Remotely"},
+        {"slug": "himalayas", "name": "Himalayas"},
     ]
