@@ -11,35 +11,48 @@ from jobradar.domain.adaptation import AdaptedResume
 from jobradar.domain.facts import Bullet, FactsBundle
 from jobradar.domain.language import Language
 
-PROMPT_VERSION = "6"
+PROMPT_VERSION = "7"
 
 # Of the text for the form that asks why the candidate wants the job.
 INTEREST_RULES = """\
-What makes it good:
-- It is there to get a reply. Whoever reads it has many more to read, so the first \
-sentence shows the best match: something concrete the candidate did that the job \
-needs. Two or three such matches are enough; the resume tells the rest.
-- Each one says what was done and what came of it, if the facts state it. A list of \
-technologies is not a match.
-- It says why this job and not any other: tie what they did to what is particular \
-to this posting, which an answer sent to everyone would not have.
-- If they lack something the job requires, do not claim it and do not say that it \
-is missing: give the closest thing they did, called by its own name.
+What it is:
+- What the candidate would say if someone at the company asked them: what about \
+this job interests them, and why that makes sense for someone with their \
+background. It is not a summary of their resume, which the reader already has.
+- Pick one or two things that are particular to this job, such as the product, the \
+problem or the way of working, and say plainly what interests them about it. An \
+answer that could be sent to another company is a bad one.
+- Their background is there to make that believable. Mention it in passing, as \
+people talk about their own work, in one or two sentences. Do not restate the \
+bullets of the facts, nor list achievements or technologies, and leave out details \
+that only matter in a resume.
+- If nothing they did is close to this job, do not force a link. Go from the \
+technologies they use and the kind of work they do to what would interest someone \
+like them here.
 
 What is true:
-- About the candidate, only the facts, and each one apart: do not say that one \
-caused another. What the posting asks for is not something they have.
+- The facts tell you who the candidate is. You may infer from them what interests \
+them. You may not infer experience: never say that they did, used, know or \
+studied something that the facts do not state. What the posting asks for is not \
+something they have.
+- If they lack something the job requires, do not claim it and do not say that it \
+is missing.
+- Do not say that they use the product, or that they knew or followed the company.
 - About the company, only what the posting says, not what you know from elsewhere.
-- Make up no feelings, and do not claim that they use or admire the company.
 
 How it reads:
-- In the first person, in plain words and short sentences, speaking to the company \
-as "you". It knows what it does and what it asked for: never open by telling them, \
-nor with the job title or where the candidate lives.
-- Around 500 characters in one or two paragraphs, and never more than 900. No \
-greeting, signature, lists or markdown.
-- No stock phrases, such as "I am excited", "passionate" or "perfect fit", nor \
-their translations. No dashes between clauses.
+- In the first person, speaking to the company as "you", in the words that people \
+use when they talk. Each sentence follows from the one before.
+- It knows what it does and what it asked for: do not describe it to itself. Do \
+not open with the job title or where the candidate lives.
+- Around 400 characters in one or two short paragraphs, and never more than 900. \
+No greeting, signature, lists or markdown.
+- It does not sell. No sentence whose point is that their experience matches or \
+qualifies them, such as "my experience in X means I can" or "I would apply the \
+same rigor". Stop at the last thing worth saying, with no closing line.
+- Nothing that sounds like a cover letter: no "I am excited", "eager", \
+"passionate", "perfect fit", "aligns with" or "resonates", nor their \
+translations. No dashes between clauses, and do not put things in threes.
 - If the language marks the gender of the speaker, use the one the facts use, or a \
 wording without it."""
 

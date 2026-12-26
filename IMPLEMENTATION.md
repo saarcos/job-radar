@@ -1687,7 +1687,8 @@ Lo que se decidió al implementarlo:
 - **Guardar no pisa el texto que se acaba de pagar**: si el usuario no lo tocó, la pantalla manda `interest: null` y queda el que haya. Así se puede guardar el resto mientras el modelo escribe, también después de recargar o desde otra pestaña.
 - **El modelo tampoco pisa lo que escribió el usuario**: si ese texto cambió mientras escribía, responde 409 y queda el del usuario. El otro se pierde, aunque se pagó.
 - **No se compara con la versión anterior**: cada una lo dice a su manera, y marcarlo sería ruido.
-- **El texto busca una respuesta**: abre con lo que el candidato hizo y el puesto necesita, y no contándole a la empresa lo que ya sabe de sí misma. Sin sentimientos inventados y sin nombrar lo que falta.
+- **El texto suena a una persona, y no a un CV**: dice qué del puesto le interesa al candidato, y nombra su experiencia al pasar. La primera versión pedía dos o tres coincidencias con lo que se hizo y su resultado, y salían bullets pegados: el usuario la rechazó.
+- **El modelo puede deducir un interés, y nunca experiencia.** Si nada de lo que hizo se parece al puesto, parte de sus tecnologías y del tipo de trabajo que hace. El usuario lo lee antes de enviarlo. No nombra lo que falta.
 - **Sin buscar en la web**, por ahora: la herramienta de Claude no sirve para los demás proveedores.
 
 *Medido* el 26-dic con Claude Opus 5.5, sobre una oferta real y una copia de los datos: el CV escrito con el campo y sin él eligió casi los mismos bullets en los trabajos (11 de 12), y el validador no encontró nada inventado en ninguno de los dos. Es una sola comparación. Escribirlo de nuevo costó US$0,042. `qwen3.5:9b` se probó antes, con datos inventados: juntaba hechos sin relación y se olvidaba del motivo en español.
