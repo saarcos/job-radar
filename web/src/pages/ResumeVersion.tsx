@@ -14,10 +14,10 @@ import { StepTitle } from '../components/office/StepTitle'
 import { TerminalStrip } from '../components/office/TerminalStrip'
 import { Stamp } from '../components/Stamp'
 import { day, LANGUAGES } from '../format'
-import { changes, fieldsShown, issuesAt, previousOf, type Review, sameFacts } from '../resume'
+import { compared, fieldsShown, issuesAt, previousOf, type Review } from '../resume'
 import { ContentFields } from './version/ContentFields'
 import { Desk } from './version/Desk'
-import { toBody, toDraft } from './version/draft'
+import { toBody, toDraft, withIds } from './version/draft'
 import { Found } from './version/Found'
 import { aboutVersion, evaluatorSays, NOTE } from './version/lines'
 import { ToField } from './version/Notes'
@@ -49,25 +49,31 @@ export function ResumeVersion() {
 
 /** The resume on the left; on the right, who will read it and the posting. Each side has its own scroll. */
 function OpenVersion({ version }: { version: ResumeVersionDetail }) {
-  const { facts, content, validation, sent } = version
+  const { facts, validation, sent } = version
   const { state } = useLocation()
   const job = useJob(version.job_posting_id)
   const versions = useVersions(version.job_posting_id)
   const previous = useVersion(versions.data && previousOf(versions.data, version)?.id).data
   const saving = useEditVersion(version.id)
-  const { draft, change, submit, unsaved } = useDraft({ stored: version, toDraft, toBody, saving })
+  const { draft, change, submit, unsaved } = useDraft({
+    stored: version,
+    toDraft,
+    toBody,
+    saving,
+    rebase: withIds,
+  })
   const leaving = useLeaving(unsaved)
   const regenerate = useResume(version.job_posting_id)
   const [note, setNote] = useState('')
 
   // What it is compared with is what is stored, and not the draft: Before is
   // always what the version before said.
-  const comparable = previous !== undefined && sameFacts(previous.facts, facts)
   const review: Review = {
-    issues: issuesAt(validation?.issues ?? [], fieldsShown(facts, content)),
+    // By the draft: what is left out takes with it what was found there.
+    issues: issuesAt(validation?.issues ?? [], fieldsShown(facts, draft)),
     language: facts.profile?.facts_language,
     edited: version.edited_at !== null,
-    changes: comparable ? changes(previous.content, content) : null,
+    changes: previous ? compared(previous, version) : null,
   }
 
   return (

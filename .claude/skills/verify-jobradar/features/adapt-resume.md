@@ -13,7 +13,8 @@ hand, downloads the PDF, and can have it written again. What each call cost is i
 - `adapt-reopen` (**driven**): the posting then offers Open resume, at no cost.
 - `adapt-cost` (**driven**): Investment adds up every call.
 - `adapt-language`: Resume language, on the posting, writes one per language.
-- `adapt-bullets`: bullets are moved, removed and put back with Add.
+- `adapt-bullets`: bullets are moved, removed and put back with Add. Jobs, projects and new
+  bullets are in [Edit an adapted resume](./edit-adapted.md).
 
 ## How to get to it (user POV)
 

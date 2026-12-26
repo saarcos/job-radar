@@ -744,6 +744,64 @@ def test_a_note_gives_the_model_the_added_bullet(client: TestClient, session: Se
     assert new["facts"] == edited["facts"]
 
 
+def added_to(version: dict[str, Any]) -> list[tuple[int, str]]:
+    return [
+        (bullet["id"], bullet["text"])
+        for bullet in version["facts"]["experiences"][0]["bullets"]
+        if bullet["added"]
+    ]
+
+
+# The first is the one printed, and so the one the user saw.
+def test_a_bullet_that_a_model_listed_twice_is_not_the_users_word(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session)
+    version = generate(client, posting).json()["id"]
+    content = content_of(client, version)
+    content["experiences"][0]["bullets"].append(ADDED)
+    twice = AdaptedResume.model_validate(
+        edit(client, version, content).json()["content"]
+    )
+    bullets = twice.experiences[0].bullets
+    bullets.append(bullets[1].model_copy(update={"text": "Coached 4 developers."}))
+    bullets[1].text = "Coached 40 developers."
+    use(FakeLLMClient(twice))
+    revised = generate(client, posting, regenerate=True, note="Coached.").json()["id"]
+
+    shown = content_of(client, revised)
+    saved = edit(client, revised, {**shown, "headline": "Developer"}).json()
+
+    assert [text for _, text in added_to(saved)] == [ADDED["text"]]
+    assert [issue["found"] for issue in saved["validation"]["issues"]] == ["40"]
+
+
+# The screen compares a version with the one before by the ids.
+def test_a_bullet_added_to_another_version_has_another_id(
+    client: TestClient, session: Session
+):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session)
+
+    def add_to(version: int, text: str) -> list[tuple[int, str]]:
+        content = content_of(client, version)
+        content["experiences"][0]["bullets"].append({"source_id": "", "text": text})
+        return added_to(edit(client, version, content).json())
+
+    first = generate(client, posting).json()["id"]
+    second = generate(client, posting, regenerate=True).json()["id"]
+    ids = [
+        add_to(first, "Trained 4.")[-1][0],
+        add_to(second, "Hired 2.")[-1][0],
+        add_to(first, "Wrote 3.")[-1][0],
+    ]
+
+    assert len(set(ids)) == 3
+
+
 # Each edit adds to the facts of the version as it reads them: one that did not
 # wait would write over what the other added.
 def test_two_edits_at_once_lose_no_added_bullet(client: TestClient, session: Session):

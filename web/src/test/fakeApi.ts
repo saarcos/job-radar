@@ -775,9 +775,26 @@ export class FakeApi {
   private edit(id: number, content: ContentIn): Answer {
     const stored = this.versions.find((one) => one.id === id)
     if (!stored) return this.version(id)
+    // As the real one: a bullet with no id gets one in the facts of the version.
+    let last = Math.max(
+      0,
+      ...stored.facts.experiences.flatMap(({ bullets }) => bullets.map(({ id }) => id)),
+    )
+    const facts = structuredClone(stored.facts)
+    const experiences = content.experiences.map((entry) => ({
+      ...entry,
+      bullets: entry.bullets.map((one) => {
+        if (one.source_id !== '') return one
+        facts.experiences
+          .find(({ id }) => id === entry.id)
+          ?.bullets.push({ id: ++last, text: one.text, added: true })
+        return { ...one, source_id: `exp:${last}` }
+      }),
+    }))
     const edited = {
       ...stored,
-      content,
+      facts,
+      content: { ...content, experiences },
       validation: this.checks(content),
       edited_at: new Date().toISOString(),
     }

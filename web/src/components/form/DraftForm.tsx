@@ -29,7 +29,10 @@ type Props<Stored, Draft, Body, Saved extends Stored> = {
 type DraftProps<Stored, Draft, Body, Saved extends Stored> = Pick<
   Props<Stored, Draft, Body, Saved>,
   'stored' | 'toDraft' | 'toBody' | 'saving' | 'onSaved'
->
+> & {
+  /** What was written while a draft was saved, given what that save changed in it. */
+  rebase?: (now: Draft, sent: Draft, saved: Draft) => Draft
+}
 
 /**
  * What a form that is saved whole keeps: the draft, never mixed with what the
@@ -41,6 +44,7 @@ export function useDraft<Stored, Draft, Body, Saved extends Stored>({
   toBody,
   saving,
   onSaved,
+  rebase = (now) => now,
 }: DraftProps<Stored, Draft, Body, Saved>) {
   const [draft, setDraft] = useState(() => toDraft(stored))
   const [last, setLast] = useState(draft)
@@ -64,7 +68,7 @@ export function useDraft<Stored, Draft, Body, Saved extends Stored>({
         const after = toDraft(saved)
         setLast(after)
         // What was written meanwhile stays.
-        setDraft((now) => (now === draft ? after : now))
+        setDraft((now) => (now === draft ? after : rebase(now, draft, after)))
         onSaved?.(saved)
       },
     })

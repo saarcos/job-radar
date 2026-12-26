@@ -95,6 +95,25 @@ beforeEach(() => {
   api.versions = [version({ id: 7, facts: FACTS, content: CONTENT })]
 })
 
+const ADDED = 'Added by you. It is in this version only, not in your resume.'
+
+/** The resume with a bullet that the user added to Acme, which may say something else since. */
+function withAdded(wrote: string, says = wrote): Pick<ResumeVersionDetail, 'facts' | 'content'> {
+  const [acme, ...others] = FACTS.experiences
+  const [first, ...rest] = CONTENT.experiences
+  const fact = { id: 9, text: wrote, added: true }
+  return {
+    facts: { ...FACTS, experiences: [{ ...acme!, bullets: [...acme!.bullets, fact] }, ...others] },
+    content: {
+      ...CONTENT,
+      experiences: [
+        { ...first!, bullets: [...first!.bullets, { source_id: 'exp:9', text: says }] },
+        ...rest,
+      ],
+    },
+  }
+}
+
 const region = (name: string) => screen.findByRole('region', { name })
 const field = (name: string) => screen.findByRole<HTMLInputElement>('textbox', { name })
 
@@ -304,6 +323,36 @@ describe('compared with the version before', () => {
     expect(screen.getByText('No longer in it: Tienda.')).toBeDefined()
   })
 
+  test('tells the jobs that came and went', async () => {
+    api.versions = [
+      version({
+        id: 7,
+        facts: FACTS,
+        content: { ...CONTENT, experiences: CONTENT.experiences.slice(0, 1) },
+      }),
+      before({ experiences: [{ id: 2, bullets: [] }] }),
+    ]
+    renderScreen('/resume-versions/7')
+
+    expect(await screen.findByText('No longer in it: Initech, Tienda.')).toBeDefined()
+    expect((await region('Acme Desarrolladora')).textContent).toContain(
+      'New since the previous version',
+    )
+  })
+
+  test('compares with one that lacks the bullets added since', async () => {
+    const { facts, content } = withAdded('Trained 4 developers.')
+    api.versions = [version({ id: 7, facts, content }), before()]
+    renderScreen('/resume-versions/7')
+
+    expect(await screen.findByText('Compared with the version of Dec 15, 2026.')).toBeDefined()
+    expect(bulletsOf(await region('Acme Desarrolladora')).at(-1)).toEqual([
+      'Trained 4 developers.',
+      ADDED,
+      'New since the previous version',
+    ])
+  })
+
   test('does not compare with a version made from other facts', async () => {
     const edited = { ...FACTS, profile: aboutUser({ headline: 'Otra cosa' }) }
     api.versions.push(before({}, edited))
@@ -374,8 +423,6 @@ describe('edited by hand', () => {
     expect(bulletsOf(acme).map(([text]) => text)).toEqual(['Designed the API.', 'Probé todo.'])
     expect(leftOut(acme)).toEqual([['Migré la base.']])
     expect(within(initech).queryByRole('list', { name: 'Left out' })).toBeNull()
-    // There is nothing to write a new one from.
-    expect(screen.queryByRole('button', { name: /^Add a/ })).toBeNull()
     await user.click(save())
     await screen.findByText('Saved')
     expect(api.saves[0]?.body).toMatchObject({
@@ -390,6 +437,208 @@ describe('edited by hand', () => {
         { id: 2, bullets: [{ source_id: 'exp:4', text: 'Atendí soporte.' }] },
       ],
     })
+  })
+
+  /** The names of the jobs or of the projects in the resume, in order. */
+  const entriesOf = async (part: string) =>
+    within(await region(part))
+      .getAllByRole('heading', { level: 4 })
+      .map((title) => title.textContent)
+  const button = (name: string) => screen.getByRole('button', { name })
+
+  test('puts the jobs in another order, and leaves some out', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    expect(await entriesOf('Experience')).toEqual(['Acme', 'Initech'])
+
+    await user.click(button('Move Initech, Developer up'))
+    expect(await entriesOf('Experience')).toEqual(['Initech', 'Acme'])
+    await user.click(button('Leave out Acme, Desarrolladora'))
+
+    expect(await entriesOf('Experience')).toEqual(['Initech'])
+    const out = screen.getByRole('list', { name: 'Jobs left out' })
+    expect(within(out).getByRole('listitem').textContent).toContain('Acme')
+    // One alone has nowhere to go.
+    expect(screen.queryByRole('button', { name: /^Move Initech/ })).toBeNull()
+    await user.click(save())
+    await screen.findByText('Saved')
+    expect(api.saves[0]?.body).toMatchObject({ experiences: [{ id: 2, bullets: [] }] })
+  })
+
+  test('puts in a project that the model left out, as the user wrote it', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    expect(await entriesOf('Projects')).toEqual(['Blog'])
+
+    await user.click(button('Add: Tienda'))
+
+    expect(await entriesOf('Projects')).toEqual(['Blog', 'Tienda'])
+    expect(bulletsOf(await region('Tienda'))).toEqual([
+      ['Armé el carrito.', 'Original: Armé el carrito.'],
+    ])
+    expect(screen.queryByRole('list', { name: 'Projects left out' })).toBeNull()
+    await user.click(save())
+    await screen.findByText('Saved')
+    expect(api.saves[0]?.body).toMatchObject({
+      projects: [
+        CONTENT.projects[0],
+        { id: 1, bullets: [{ source_id: 'proj:5', text: 'Armé el carrito.' }] },
+      ],
+    })
+  })
+
+  test('offers the projects even if the resume has none', async () => {
+    api.versions = [version({ id: 7, facts: FACTS, content: { ...CONTENT, projects: [] } })]
+    renderScreen('/resume-versions/7')
+
+    const out = await screen.findByRole('list', { name: 'Projects left out' })
+    expect(
+      within(out)
+        .getAllByRole('listitem')
+        .map((item) => [...item.querySelectorAll('p')].map((line) => line.textContent)),
+    ).toEqual([
+      ['Tienda', '1 bullet'],
+      ['Blog', '1 bullet'],
+    ])
+  })
+
+  test('gives back what was left out as it was', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    await user.type(
+      within(await region('Blog')).getByRole('textbox', { name: 'Bullet 1' }),
+      ' Twice.',
+    )
+
+    await user.click(button('Leave out Blog'))
+    await user.click(button('Add: Blog'))
+
+    expect(bulletsOf(await region('Blog')).map(([text]) => text)).toEqual([
+      'Wrote the editor. Twice.',
+    ])
+  })
+
+  test('adds a bullet of the user', async () => {
+    const { user } = renderScreen('/resume-versions/7')
+    const acme = await region('Acme Desarrolladora')
+
+    await user.click(within(acme).getByRole('button', { name: 'Add a bullet' }))
+    await user.keyboard('Trained 4 developers.')
+
+    expect(bulletsOf(acme).at(-1)).toEqual(['Trained 4 developers.', ADDED])
+    await user.click(save())
+    await screen.findByText('Saved')
+    expect(api.saves[0]?.body).toMatchObject({
+      experiences: [
+        {
+          id: 1,
+          bullets: [
+            ...CONTENT.experiences[0]!.bullets,
+            { source_id: '', text: 'Trained 4 developers.' },
+          ],
+        },
+        { id: 2, bullets: [] },
+      ],
+    })
+    const saved = await region('Acme Desarrolladora')
+    expect(bulletsOf(saved).at(-1)).toEqual(['Trained 4 developers.', ADDED])
+    expect(leftOut(saved)).toEqual([['Probé todo.']])
+  })
+
+  test('goes on with the same bullet when it is written while it is saved', async () => {
+    let answer = () => {}
+    api.beforeSaving = () => new Promise((resolve) => (answer = () => resolve(undefined)))
+    const { user } = renderScreen('/resume-versions/7')
+    const acme = await region('Acme Desarrolladora')
+    await user.click(within(acme).getByRole('button', { name: 'Add a bullet' }))
+    await user.keyboard('Trained 4')
+    await user.click(save())
+
+    await user.type(within(acme).getByRole('textbox', { name: 'Bullet 3' }), ' developers.')
+    answer()
+    await waitFor(() => expect(leftOut(acme)).toEqual([['Probé todo.']]))
+    api.beforeSaving = () => undefined
+    await user.click(await screen.findByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved')
+
+    const added = api.versions[0]!.facts.experiences[0]!.bullets.filter(({ added }) => added)
+    expect(added).toHaveLength(1)
+    expect(api.saves.at(-1)?.body).toMatchObject({
+      experiences: [
+        {
+          bullets: [
+            {},
+            {},
+            { source_id: `exp:${added[0]!.id}`, text: 'Trained 4 developers.' },
+          ],
+        },
+        {},
+      ],
+    })
+  })
+
+  test('gives back an added bullet as the user wrote it once it was saved without it', async () => {
+    api.versions = [
+      version({ id: 7, ...withAdded('Trained 4 developers.', 'Coached 40 developers.') }),
+    ]
+    const { user } = renderScreen('/resume-versions/7')
+
+    await user.click(await screen.findByRole('button', { name: 'Leave out Acme, Desarrolladora' }))
+    await user.click(save())
+    await screen.findByText('Saved')
+    await user.click(button('Add: Acme, Desarrolladora'))
+
+    expect(bulletsOf(await region('Acme Desarrolladora')).at(-1)).toEqual([
+      'Trained 4 developers.',
+      ADDED,
+    ])
+  })
+
+  test('goes on with the same bullet when its job is left out while it is saved', async () => {
+    let answer = () => {}
+    api.beforeSaving = () => new Promise((resolve) => (answer = () => resolve(undefined)))
+    const { user } = renderScreen('/resume-versions/7')
+    const acme = await region('Acme Desarrolladora')
+    await user.click(within(acme).getByRole('button', { name: 'Add a bullet' }))
+    await user.keyboard('Trained 4')
+    await user.click(save())
+    await user.type(within(acme).getByRole('textbox', { name: 'Bullet 3' }), ' developers.')
+    await user.click(button('Leave out Acme, Desarrolladora'))
+    answer()
+    await waitFor(() => expect(api.versions[0]!.edited_at).not.toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Saving' })).toBeNull())
+
+    api.beforeSaving = () => undefined
+    await user.click(button('Add: Acme, Desarrolladora'))
+    await user.click(save())
+    await screen.findByText('Saved')
+
+    const added = api.versions[0]!.facts.experiences[0]!.bullets.filter(({ added }) => added)
+    expect(added).toHaveLength(1)
+    const said_ = bulletsOf(await region('Acme Desarrolladora')).map(([text]) => text)
+    expect(said_).toContain('Trained 4 developers.')
+  })
+
+  test('shows what the user wrote when a model has reworded it since', async () => {
+    api.versions = [
+      version({ id: 7, ...withAdded('Trained 4 developers.', 'Coached 4 developers.') }),
+    ]
+    renderScreen('/resume-versions/7')
+
+    expect(bulletsOf(await region('Acme Desarrolladora')).at(-1)).toEqual([
+      'Coached 4 developers.',
+      ADDED,
+      'Original: Trained 4 developers.',
+    ])
+  })
+
+  test('has no way to what was found in a job that was left out', async () => {
+    api.versions = [found([issue('blocking', 'exp:1', '40 is not in the original bullet.')])]
+    const { user } = renderScreen('/resume-versions/7')
+    await screen.findByRole('link', { name: 'Bullet 2, Acme' })
+
+    await user.click(button('Leave out Acme, Desarrolladora'))
+
+    const found_ = screen.getByRole('list', { name: 'It says what your facts do not' })
+    expect(found_.textContent).toContain('Bullet left out, Acme')
+    expect(within(found_).queryByRole('link')).toBeNull()
   })
 
   test('shows what was found in what was saved', async () => {

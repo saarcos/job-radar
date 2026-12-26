@@ -107,11 +107,19 @@ gives is that of a resume, so cheap summaries do not lower it.
 The resume opens on a screen of its own, next to the posting. Each text is shown
 over your original, with the bullets that were left out below, and what changed
 since the version before in the same language is marked. You can edit every
-text, move or remove bullets and put back one that was left out with **Add**;
-**Save** keeps it in the same version, with no model. **Regenerate** asks the
-model again: with **What to change** filled in, it revises the latest version
-and changes only that (about US$0.065 on 2026-12-17); empty, it writes the
-resume again from your facts. Either way the version before stays.
+text, move or remove bullets and put back one that was left out with **Add**.
+**Save** keeps it in the same version, with no model.
+
+The arrows next to a job or a project change their order: put your QA job first for a
+QA posting. **Leave out** takes one off the resume, and **Add**, under **Left out**, puts
+it back at the end; the projects that the model did not choose are there too. A job that
+is left out may show as a gap between dates. **Add a bullet** writes one of your own. It is
+only in this version: to have it in every resume, add it in **Resume**.
+
+**Regenerate** asks the model again. With **What to change** filled in, it revises the
+latest version and changes only that (about US$0.065 on 2026-12-17): your jobs stay as you
+left them, and it gets the bullets you added, which it may reword or leave out as any
+other. Empty, it writes the resume again from your facts, without any of that. Either way the version before stays.
 
 Each adapted resume is checked against your facts, with no model, when it is
 written and every time you save it: a number or a named technology your facts

@@ -285,8 +285,10 @@ resume_versions                    -- cada CV generado; regenerar agrega una fil
   id                 bigint pk identity  -- la vigente es la de id más alto por (oferta, idioma)
   job_posting_id     bigint fk null     -- null = CV base
   language           text check         -- 'es' | 'en'
-  content_json       jsonb              -- el AdaptedResume completo
-  facts_json         jsonb              -- el FactsBundle con el que se generó, copiado
+  content_json       jsonb              -- el AdaptedResume completo; sus trabajos son los que se
+                                        -- imprimen, en su orden (B38)
+  facts_json         jsonb              -- el FactsBundle con el que se generó, copiado, más los
+                                        -- bullets que el usuario agregó a esta versión (B38)
   validation_json    jsonb null         -- el ValidationReport; null = todavía sin validar
   model              text null
   prompt_version     text null
@@ -872,13 +874,13 @@ class AdaptedResume(BaseModel):
 
 **Cómo se imprime (B17):** `adapt(facts, adapted, language)` devuelve el `FactsBundle` que recibe el renderer.
 
-- **Todos los trabajos quedan, en el orden de los facts**, con los bullets elegidos: así no aparecen huecos en el historial. Los proyectos son solo los elegidos, en el orden de la respuesta.
+- **Los trabajos y los proyectos son los del contenido, en su orden**, con los bullets elegidos (B38). El modelo no decide los trabajos: `with_jobs()` acomoda su respuesta. En un CV nuevo quedan todos, en el orden de los facts, y así no aparecen huecos en el historial; ordenarlos o dejar alguno afuera lo decide el usuario. Hasta B38, `adapt()` imprimía siempre todos.
 - **Se imprimen todas las skills**, las destacadas primero: una palabra clave que el modelo crea irrelevante no se pierde.
 - **Las traducciones son del texto libre que no se reescribe**: cargos, ubicaciones, carreras, tipo de proyecto, categorías, skills y el nombre de un proyecto cuando lo describe ("Sistema de gestión de inventario") en vez de nombrarlo ("JobRadar"); eso lo decide el modelo. Empresas, instituciones y certificaciones son nombres propios. Solo se aplican si el idioma del CV no es el de los facts.
 - **Lo que la respuesta nombra y los facts no tienen no se imprime**, ni un bullet puesto en otro trabajo que el suyo. Lo repetido sale una vez. B18 lo señala.
 - Lo que quedó afuera no se pide al modelo: sale de comparar la respuesta con `facts_json`.
 
-**Lo que se imprime, como `AdaptedResume` (B19):** `printed(facts, adapted, language)` devuelve la respuesta tal como `adapt()` la imprime: cada trabajo en el orden de los facts, con sus bullets válidos y sin repetir; los proyectos elegidos que existen; las skills destacadas que existen, y las traducciones solo si van, con la última cuando hay dos para el mismo original. `adapt()` la usa por dentro, y `GET /api/resume-versions/{id}` la sirve como `content`: las reglas de impresión viven solo en Python, y la pantalla no las repite.
+**Lo que se imprime, como `AdaptedResume` (B19):** `printed(facts, adapted, language)` devuelve la respuesta tal como `adapt()` la imprime: los trabajos y los proyectos elegidos que existen, en su orden, con sus bullets válidos y sin repetir; las skills destacadas que existen, y las traducciones solo si van, con la última cuando hay dos para el mismo original. `adapt()` la usa por dentro, y `GET /api/resume-versions/{id}` la sirve como `content`: las reglas de impresión viven solo en Python, y la pantalla no las repite.
 
 ### 7.3 El validador
 
@@ -1075,7 +1077,9 @@ GET    /api/resume-versions/{id}         → lo mismo, más facts (su facts_json
                                             se imprime, §7.2), validation, pages y sent
 PUT    /api/resume-versions/{id}         → el content entero, editado a mano: lo guarda en la
                                             misma versión, lo vuelve a validar y marca edited_at.
-                                            Estricto como los facts; el summary puede ser ''.
+                                            Estricto como los facts; el summary puede ser ''. Un
+                                            bullet con source_id '' es nuevo: entra en los facts
+                                            de esta versión, y la respuesta trae su id (B38).
                                             409 si se envió con una postulación (`sent`)
 GET    /api/resume-versions/{id}.pdf     → el PDF
 GET    /api/resume-versions/base.pdf     → todos los facts, en `facts_language`; 409 sin perfil.
@@ -1371,7 +1375,7 @@ Decidido en B18 (16-dic): regenerar arriesga todo el CV para arreglar una línea
 Lo que se decidió al implementarlo, además de §4.3, §7.2, §7.3 y §8:
 - **Una pantalla por versión**, `/resume-versions/:id`: el CV a la izquierda, editable, y la oferta a la derecha; en una ventana angosta, solo el CV. El panel de la oferta la abre: **Open resume** y **Download PDF** si hay una versión en el idioma elegido, **Get resume** si no. Es funcional y usa los estilos que hay: el rediseño es otro bloque. En vez de un diff contra el CV base, cada texto muestra su original.
 - **Add inserta siempre el texto original** (cambia lo decidido en B18): es lo que el usuario escribió, y no hace falta rescatar de `content_json` un texto que nunca se imprimió.
-- **Editar es en el lugar**: no crea versión, vuelve a validar contra el `facts_json` de esa versión con el vocabulario de hoy y marca `edited_at`; `created_at`, `model` y `prompt_version` no cambian. Lo que escribió el modelo se pierde al guardar; un CV ya enviado no se edita (B20). Los proyectos no se agregan ni se quitan a mano.
+- **Editar es en el lugar**: no crea versión, vuelve a validar contra el `facts_json` de esa versión con el vocabulario de hoy y marca `edited_at`; `created_at`, `model` y `prompt_version` no cambian. Lo que escribió el modelo se pierde al guardar; un CV ya enviado no se edita (B20). Los proyectos no se agregaban ni se quitaban a mano; desde B38, sí.
 - **Una nota revisa la última versión de ese idioma con los facts con que se escribió**, no con los actuales: guardar un trabajo le cambia los ids a sus bullets (B12), y los `source_id` de la versión dejarían de existir. La versión nueva guarda esos mismos facts. Sin versión anterior, la nota va sola con los facts actuales; para sumar facts corregidos después, se regenera sin nota.
 - **La comparación con la versión anterior del mismo idioma se hace en la pantalla**, por `source_id`, sobre dos `content` que el servidor ya pasó por `printed()`: lo nuevo, `Before:` con el texto anterior, lo que pasó a *Left out* y los proyectos que salieron. Compara lo guardado y no el borrador, así `Before:` es siempre lo que decía la versión anterior. Si sus facts difieren no compara: los ids de los bullets ya no coinciden. No hay diff por palabras.
 - **Con cambios sin guardar, la descarga y Regenerate esperan**: el PDF sale de lo guardado, y la nota revisa lo guardado.
@@ -1639,6 +1643,24 @@ Qué tan bien leen, comprobado a mano el 26-dic:
 - **Los dos ignoraron** las instrucciones escondidas en una de las inventadas.
 
 *Listo:* descartar una oferta sin leerla entera. Probado el 26-dic en el navegador, sobre copias desechables: con el modelo simulado (recorrido `summarize-posting`), con Qwen de verdad, con Ollama fuera de alcance y sin key.
+
+**B38 · El CV adaptado, a mano** — ordenar los trabajos y los proyectos, dejar alguno afuera o volver a ponerlo, y agregar bullets, sin pagar otra respuesta. Migración 012.
+
+Salió de usarlo: para un puesto de QA, el usuario quería primero su trabajo de QA; y cuando el modelo dejaba afuera un proyecto, solo se podía recuperar regenerando.
+
+Lo que se decidió al implementarlo:
+- **El contenido manda sobre los trabajos, y el modelo no** (§7.2). Una nota tampoco los cambia: la versión nueva conserva el orden y los que el usuario dejó afuera. Si el modelo pudiera quitarlos, olvidarse de uno lo borraría del CV sin avisar.
+- **La migración 012 escribe en cada versión el orden que ya imprimía**, para que un CV enviado siga saliendo igual. Comprobado el 26-dic sobre una copia de la base de desarrollo, con el código anterior y el nuevo: las 4 versiones, y otras 4 con los trabajos mezclados, imprimen lo mismo; sin la migración, 5 de las 8 habrían cambiado.
+- **Un bullet agregado entra en el `facts_json` de esa versión, marcado `added`**, y no en los facts del usuario. Así se imprime, se valida y llega al modelo con una nota como cualquier otro. La alternativa, un bullet sin origen, pedía un caso aparte en cada uno de esos lugares.
+- **Lo que dice ese hecho es lo último que escribió el usuario.** Si un modelo lo reescribió y el usuario guarda sin tocarlo, el hecho no cambia y el validador lo sigue señalando.
+- **Un bullet agregado se lee en el idioma del CV**, y no en el de los facts: "four" no es un número en español, y "once" sí.
+- **Su id no se repite entre las versiones de una oferta**, para que la pantalla pueda comparar dos: el mismo id es siempre el mismo bullet.
+- **Editar bloquea la fila** (`FOR UPDATE`): cada edición suma a los facts que leyó, y dos a la vez perderían un bullet. Repetir un guardado cuya respuesta se perdió no lo agrega dos veces.
+- **Lo que se vuelve a poner va al final.** Antes de guardar, con el texto que tenía; después, con el original. Si después volviera con lo que escribió un modelo, al guardarlo pasaría por palabra del usuario. Un bullet suelto vuelve siempre con el original, como desde B19.
+- **Solo trabajos y proyectos.** Estudios, certificaciones y skills se imprimen siempre, y quitar una tecnología de un trabajo queda para otro bloque.
+- **Regenerar sin nota empieza de cero**, como antes: ni el orden ni los bullets agregados pasan a la versión nueva. La anterior queda.
+
+*Listo:* poner primero el trabajo de QA, agregarle un bullet, recuperar un proyecto que el modelo dejó afuera y quitar un trabajo. Probado el 26-dic en el navegador, sobre una copia desechable y con el modelo simulado (recorrido `edit-adapted`): los PDF traen cada cambio, y uno enviado no se puede tocar. Falta probar con un modelo de verdad qué hace una nota con un bullet agregado.
 
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 

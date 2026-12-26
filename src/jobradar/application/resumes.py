@@ -119,8 +119,10 @@ def edit_version(
         raise ConflictError(
             "this resume was sent with your application: regenerate it to change it"
         )
+    facts = stored_facts(version)
+    shown = printed(facts, stored_content(version), version.language)
     facts, content = with_added_bullets(
-        stored_facts(version), stored_content(version), content
+        facts, shown, content, _next_bullet_id(session, version)
     )
     report = validate(content, facts, version.language, default_vocabulary())
     save_edit(session, version, content.model_dump(), asdict(facts), asdict(report))
@@ -172,6 +174,21 @@ def _whole(
         pages,
         was_sent(session, version.id),
     )
+
+
+def _next_bullet_id(session: Session, version: ResumeVersionRow) -> int:
+    """An id that no bullet has in any resume for the same posting.
+
+    A version made from another keeps its bullets, and both can be edited since:
+    the same id has to be the same bullet to compare them.
+    """
+    posting = version.job_posting_id
+    versions = [version] if posting is None else versions_of(session, posting)
+    ids = [0]
+    for facts in map(stored_facts, versions):
+        ids += [bullet.id for job in facts.experiences for bullet in job.bullets]
+        ids += [bullet.id for project in facts.projects for bullet in project.bullets]
+    return max(ids) + 1
 
 
 def _version(session: Session, version_id: int) -> ResumeVersionRow:

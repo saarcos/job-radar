@@ -3,10 +3,10 @@ import { useId } from 'react'
 import type { ResumeVersionDetail } from '../../api/client'
 import { TextArea, TextField } from '../../components/form/Field'
 import { SHEET } from '../../components/office/paper'
-import type { Review } from '../../resume'
+import { type Review, texts } from '../../resume'
 import type { Draft } from './draft'
-import { Entry } from './Entry'
-import { below, Change, Marked } from './Notes'
+import { Entries } from './Entries'
+import { below, Marked } from './Notes'
 
 /** The letters that fit in a box of half a sheet, in the narrowest window: 1280 px. */
 const IN_HALF = 34
@@ -21,8 +21,7 @@ type Props = {
 /** What a resume prints, a sheet for each part, next to the facts it came from. */
 export function ContentFields({ version, draft, onChange: change, review }: Props) {
   const { facts, sent } = version
-  const jobs = new Map(facts.experiences.map((job) => [job.id, job]))
-  const projects = new Map(facts.projects.map((project) => [project.id, project]))
+  const stored = texts(version.content)
   // By what is stored: a box does not change its size while it is written in.
   const wide = new Set(
     version.content.translations
@@ -65,57 +64,36 @@ export function ContentFields({ version, draft, onChange: change, review }: Prop
           />
         </Marked>
       </section>
-      {/* printed() gives every job an entry, in the order of the facts. */}
-      {draft.experiences.length > 0 && (
+      {facts.experiences.length > 0 && (
         <Part title="Experience">
-          {draft.experiences.map((entry, index) => {
-            const job = jobs.get(entry.id)
-            return (
-              job && (
-                <Entry
-                  key={entry.id}
-                  title={job.company}
-                  role={job.role}
-                  kind="exp"
-                  name={`experiences.${index}`}
-                  bullets={job.bullets}
-                  rows={entry.bullets}
-                  onChange={(bullets) =>
-                    change({ experiences: draft.experiences.with(index, { ...entry, bullets }) })
-                  }
-                  review={review}
-                />
-              )
-            )
-          })}
+          <Entries
+            kind="exp"
+            name="experiences"
+            owners={facts.experiences.map((job) => ({ ...job, title: job.company }))}
+            entries={draft.experiences}
+            taken={draft.left.experiences}
+            onChange={(experiences, taken = draft.left.experiences) =>
+              change({ experiences, left: { ...draft.left, experiences: taken } })
+            }
+            review={review}
+            stored={stored}
+          />
         </Part>
       )}
-      {draft.projects.length > 0 && (
+      {facts.projects.length > 0 && (
         <Part title="Projects">
-          {draft.projects.map((entry, index) => {
-            const project = projects.get(entry.id)
-            return (
-              project && (
-                <Entry
-                  key={entry.id}
-                  title={project.name}
-                  kind="proj"
-                  name={`projects.${index}`}
-                  bullets={project.bullets}
-                  rows={entry.bullets}
-                  onChange={(bullets) =>
-                    change({ projects: draft.projects.with(index, { ...entry, bullets }) })
-                  }
-                  review={review}
-                  about={
-                    review.changes?.added.has(`project:${entry.id}`) && (
-                      <Change>New since the previous version</Change>
-                    )
-                  }
-                />
-              )
-            )
-          })}
+          <Entries
+            kind="proj"
+            name="projects"
+            owners={facts.projects.map(({ id, name, bullets }) => ({ id, title: name, bullets }))}
+            entries={draft.projects}
+            taken={draft.left.projects}
+            onChange={(projects, taken = draft.left.projects) =>
+              change({ projects, left: { ...draft.left, projects: taken } })
+            }
+            review={review}
+            stored={stored}
+          />
         </Part>
       )}
       {draft.translations.length > 0 && (

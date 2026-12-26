@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import type { Content, Issue } from './api/client'
-import { changes, issuesAt, place, previousOf } from './resume'
+import { changes, compared, issuesAt, place, previousOf } from './resume'
 import { job, project, version } from './test/fakeApi'
 
 const content = (fields: Partial<Content> = {}): Content => ({
@@ -20,7 +20,7 @@ describe('changes', () => {
       before: new Map(),
       added: new Set(),
       dropped: new Set(),
-      droppedProjects: [],
+      droppedEntries: [],
     })
   })
 
@@ -40,17 +40,51 @@ describe('changes', () => {
     )
   })
 
-  test('tells the bullets and projects that came and went', () => {
+  test('tells the bullets, jobs and projects that came and went', () => {
     const now = content({
-      experiences: [{ id: 1, bullets: [{ source_id: 'exp:2', text: 'Migrated it.' }] }],
+      experiences: [{ id: 2, bullets: [{ source_id: 'exp:2', text: 'Migrated it.' }] }],
       projects: [{ id: 2, bullets: [{ source_id: 'proj:3', text: 'Wrote it.' }] }],
     })
 
     const found = changes(content(), now)
 
-    expect(found.added).toEqual(new Set(['exp:2', 'project:2', 'proj:3']))
+    expect(found.added).toEqual(new Set(['exp:2', 'proj:3', 'experience:2', 'project:2']))
     expect(found.dropped).toEqual(new Set(['exp:1']))
-    expect(found.droppedProjects).toEqual([1])
+    expect(found.droppedEntries).toEqual(['experience:1', 'project:1'])
+  })
+})
+
+describe('two versions compared', () => {
+  /** A version with a bullet added to its only job. */
+  const added = (wrote: string, says = wrote) => {
+    const { facts } = version()
+    const [acme] = facts.experiences
+    const fact = { id: 9, text: wrote, added: true }
+    return version({
+      facts: { ...facts, experiences: [{ ...acme!, bullets: [...acme!.bullets, fact] }] },
+      content: content({
+        experiences: [{ id: 1, bullets: [{ source_id: 'exp:9', text: says }] }],
+      }),
+    })
+  }
+
+  test('are not if the facts of the user changed', () => {
+    const { facts } = version()
+    expect(compared(version(), version({ facts: { ...facts, experiences: [] } }))).toBeNull()
+  })
+
+  test('tell what a model made of a bullet that the user added', () => {
+    const found = compared(added('Trained 4.'), added('Trained 4.', 'Coached 4.'))
+
+    expect(found?.before).toEqual(new Map([['exp:9', 'Trained 4.']]))
+    expect(found?.added).toEqual(new Set())
+  })
+
+  test('tell what the user made since of a bullet they added', () => {
+    const found = compared(added('Trained 4.'), added('Trained 4 developers.'))
+
+    expect(found?.before).toEqual(new Map([['exp:9', 'Trained 4.']]))
+    expect(found?.added).toEqual(new Set())
   })
 })
 
