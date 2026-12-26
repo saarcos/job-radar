@@ -13,6 +13,7 @@ def without_the_users_settings(monkeypatch):
         "LLM_MODEL",
         "LLM_MODEL_RESUME",
         "LLM_MODEL_IMPORT",
+        "LLM_MODEL_SUMMARY",
         "ANTHROPIC_API_KEY",
         "OPENAI_API_KEY",
         "OLLAMA_URL",
@@ -42,10 +43,13 @@ def test_the_model_says_its_provider():
 def test_every_task_asks_the_same_model_unless_told_otherwise():
     # As .env.example leaves the lines of the tasks.
     loaded = settings(
-        llm_model="openai:some-model", llm_model_resume="", llm_model_import=""
+        llm_model="openai:some-model",
+        llm_model_resume="",
+        llm_model_import="",
+        llm_model_summary="",
     )
 
-    assert loaded.resume_model == loaded.import_model
+    assert loaded.resume_model == loaded.import_model == loaded.summary_model
     assert loaded.import_model.name == "some-model"
 
 
@@ -60,7 +64,18 @@ def test_a_task_can_ask_a_model_of_its_own():
     assert loaded.import_model == ModelChoice("ollama", "qwen3.5:9b", None)
 
 
-@pytest.mark.parametrize("line", ["llm_model_resume", "llm_model_import"])
+def test_a_model_for_summaries_leaves_the_other_tasks_as_they_were():
+    before = settings()
+    loaded = settings(llm_model_summary="ollama:qwen3.5:9b")
+
+    assert loaded.summary_model == ModelChoice("ollama", "qwen3.5:9b", None)
+    assert loaded.resume_model == before.resume_model
+    assert loaded.import_model == before.import_model
+
+
+@pytest.mark.parametrize(
+    "line", ["llm_model_resume", "llm_model_import", "llm_model_summary"]
+)
 def test_a_wrong_model_for_a_task_says_which_line_it_is(line: str):
     with pytest.raises(ValidationError, match=f"{line}\n.*provider:model"):
         settings(**{line: "claude-opus-5-5"})

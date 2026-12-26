@@ -9,7 +9,12 @@ from sqlalchemy import URL, Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.db import CONNECT_TIMEOUT_SECONDS, get_session
-from jobradar.api.dependencies import import_model, job_sources, resume_model
+from jobradar.api.dependencies import (
+    import_model,
+    job_sources,
+    resume_model,
+    summary_model,
+)
 from jobradar.api.main import app
 from tests.fakes import FakeLLMClient
 from tests.integration.database import (
@@ -78,7 +83,8 @@ def session(sync_engine: Engine) -> Iterator[Session]:
                 "TRUNCATE job_postings, job_posting_sources, sync_runs, applications,"
                 " application_status_changes, resume_versions, search_profiles,"
                 " profile, experiences, experience_bullets, projects,"
-                " project_bullets, education, skills, certifications, llm_calls"
+                " project_bullets, education, skills, certifications, llm_calls,"
+                " posting_summaries"
                 " RESTART IDENTITY"
             )
         )
@@ -112,5 +118,6 @@ def client(sync_engine: Engine, session: Session) -> Iterator[TestClient]:
     app.dependency_overrides[job_sources] = lambda: ()
     app.dependency_overrides[resume_model] = FakeLLMClient
     app.dependency_overrides[import_model] = FakeLLMClient
+    app.dependency_overrides[summary_model] = FakeLLMClient
     yield TestClient(app)
     app.dependency_overrides.clear()

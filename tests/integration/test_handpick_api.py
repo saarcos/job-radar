@@ -389,7 +389,10 @@ def test_removing_keeps_the_resume_the_application_and_the_cost(client, session)
         )
     )
     add_calls(
-        session, posting_id, [LLMUsage("model-a", 1000, 200, Decimal("0.07"), "0.4.0")]
+        session,
+        "resume",
+        posting_id,
+        [LLMUsage("model-a", 1000, 200, Decimal("0.07"), "0.4.0")],
     )
     session.commit()
     client.post(

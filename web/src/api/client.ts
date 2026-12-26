@@ -4,6 +4,8 @@ type Schemas = components['schemas']
 export type JobSummary = Schemas['JobSummaryOut']
 export type JobPage = Schemas['JobPageOut']
 export type JobDetail = Schemas['JobDetailOut']
+/** What a model read in a posting; JobSummary is a row of the list. */
+export type PostingSummary = Schemas['PostingSummaryOut']
 export type Match = Schemas['Match']
 export type JobStatus = JobSummary['status']
 export type Application = Schemas['ApplicationOut']
@@ -24,7 +26,7 @@ export type RoleWords = Schemas['RoleWords']
 /** A job board that postings come from. */
 export type Source = Schemas['SourceOut']
 export type Spend = Schemas['Spend']
-export type ModelSpend = Schemas['ModelSpend']
+export type TaskSpend = Schemas['TaskSpend']
 export type SyncRun = Schemas['SyncRunOut']
 export type SyncSummary = Schemas['SyncSummary']
 export type Facts = Schemas['FactsBundle']
@@ -176,6 +178,10 @@ export const patchJob = (id: number, status: Mark, profile: Filters['profile']) 
 /** The resume for a posting: the one there is, or one a model writes, which costs money. */
 export const postResume = (jobId: number, body: ResumeIn) =>
   send<Resume>('POST', `/jobs/${jobId}/resume`, body)
+
+/** The summary of a posting: the one there is, or one a model writes, which may cost money. */
+export const postSummary = (jobId: number) =>
+  request<PostingSummary>(`/jobs/${jobId}/summary`, { method: 'POST' })
 
 /** The resumes adapted to a posting, in every language, the newest first. */
 export const getVersions = (jobId: number) =>

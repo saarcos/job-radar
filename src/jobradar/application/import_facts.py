@@ -87,4 +87,6 @@ def _read(session: Session, llm: LLMClient, system: str, text: str) -> ImportedF
         raise UnusableInputError(
             f"that is too long for a resume: {MAX_CHARACTERS:,} characters at most"
         )
-    return ask_model(session, llm, system=system, user=text, schema=ImportedFacts).value
+    return ask_model(
+        session, llm, task="import", system=system, user=text, schema=ImportedFacts
+    ).value

@@ -4,7 +4,6 @@ Postgres and a fake model."""
 import json
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
-from threading import Event
 from typing import Any
 
 import pytest
@@ -20,7 +19,7 @@ from jobradar.api.main import app
 from jobradar.application.resume_prompt import PROMPT_VERSION
 from jobradar.domain.adaptation import AdaptedEntry, AdaptedResume
 from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
-from tests.fakes import FakeLLMClient
+from tests.fakes import BlockedLLMClient, FakeLLMClient
 
 PROFILE = {
     "full_name": "Ada Example",
@@ -136,7 +135,8 @@ def test_a_resume_is_generated_and_downloaded(client: TestClient, session: Sessi
     printed = pdf_text(client, body["id"])
     assert "Designed the API." in printed
     assert "ada@example.com" in printed
-    assert [call.job_posting_id for call in calls(session)] == [posting]
+    (call,) = calls(session)
+    assert (call.task, call.job_posting_id) == ("resume", posting)
 
 
 def test_the_model_gets_the_posting_and_the_facts_without_the_contact_data(
@@ -170,23 +170,8 @@ def test_the_same_language_again_returns_what_there_is_and_costs_nothing(
     assert len(model.calls) == 1
 
 
-class _BlockedModel(FakeLLMClient):
-    """A model whose first answer waits until the test lets it."""
-
-    def __init__(self, answer: BaseModel) -> None:
-        super().__init__(answer)
-        self.asked = Event()
-        self.may_answer = Event()
-
-    def complete_structured(self, **request: Any):
-        if not self.asked.is_set():
-            self.asked.set()
-            assert self.may_answer.wait(timeout=10)
-        return super().complete_structured(**request)
-
-
 def generate_during(
-    client: TestClient, model: _BlockedModel, posting: int, *requests: dict[str, Any]
+    client: TestClient, model: BlockedLLMClient, posting: int, *requests: dict[str, Any]
 ):
     """Send requests while the model writes a resume for the posting.
 
@@ -214,7 +199,7 @@ def test_a_second_resume_is_refused_while_one_is_being_written(
 ):
     add_facts(client)
     posting = add_posting(session)
-    model = _BlockedModel(answer(client))
+    model = BlockedLLMClient(answer(client))
     use(model)
 
     first, second = generate_during(client, model, posting, body)
@@ -236,7 +221,7 @@ def test_while_one_is_written_another_posting_and_the_old_version_can_be_had(
     other = add_posting(session, key="initech|backend")
     use(FakeLLMClient(answer(client)))
     old = generate(client, posting).json()
-    model = _BlockedModel(answer(client))
+    model = BlockedLLMClient(answer(client))
     use(model)
 
     first, same, another = generate_during(
@@ -414,7 +399,8 @@ def test_a_failed_call_is_recorded_and_saves_no_resume(
     assert response.status_code == 502
     assert response.json()["detail"] == "the answer was cut short"
     (call,) = calls(session)
-    assert (call.job_posting_id, call.tokens_out, call.error) == (
+    assert (call.task, call.job_posting_id, call.tokens_out, call.error) == (
+        "resume",
         posting,
         16000,
         "the answer was cut short",

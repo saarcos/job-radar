@@ -54,6 +54,11 @@ def import_model(settings: AppSettings) -> LLMClient:
     return _client(settings, settings.import_model)
 
 
+def summary_model(settings: AppSettings) -> LLMClient:
+    """What asks the model that summarizes a posting."""
+    return _client(settings, settings.summary_model)
+
+
 def _client(settings: Settings, model: ModelChoice) -> LLMClient:
     """The adapter of the model's provider. A missing key fails on the first call."""
     if model.provider == "ollama":
@@ -66,3 +71,4 @@ def _client(settings: Settings, model: ModelChoice) -> LLMClient:
 
 ResumeModel = Annotated[LLMClient, Depends(resume_model)]
 ImportModel = Annotated[LLMClient, Depends(import_model)]
+SummaryModel = Annotated[LLMClient, Depends(summary_model)]

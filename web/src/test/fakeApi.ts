@@ -17,6 +17,7 @@ import type {
   JobStatus,
   Model,
   Models,
+  PostingSummary,
   Profile,
   ProfileIn,
   Project,
@@ -66,9 +67,19 @@ export function posting(fields: Partial<JobDetail> & { id: number }): JobDetail 
     application: null,
     match: null,
     spent_usd: '0',
+    summary: null,
     ...fields,
   }
 }
+
+/** What a model read in a posting. */
+export const readSummary = (fields: Partial<PostingSummary> = {}): PostingSummary => ({
+  work: 'Build payment APIs.',
+  requirements: ['5 years of Go', 'PostgreSQL in production'],
+  conditions: ['On call one week in six'],
+  model: 'qwen3.5:9b',
+  ...fields,
+})
 
 /** A model on the user's own computer: with no key, and free. */
 export const localModel = (): Model => ({
@@ -85,8 +96,9 @@ export function spend(fields: Partial<Spend> = {}): Spend {
     calls: 3,
     unpriced_calls: 0,
     generations: 3,
-    average_cost_usd: '0.069581',
-    by_model: [],
+    resumes: 3,
+    average_resume_usd: '0.069581',
+    by_task: [],
     larger_model: { model: 'large-model', cost_usd: '0.417488' },
     ...fields,
   }
@@ -388,6 +400,7 @@ export class FakeApi {
   models: Models = {
     resume: { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true, local: false },
     import: { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true, local: false },
+    summary: { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true, local: false },
   }
   /** What a model answers when it reads a PDF or what the user typed. */
   draft: () => Promise<Answer> | Answer = () => ({
@@ -411,6 +424,13 @@ export class FakeApi {
     const stored = version({ id, job_posting_id: jobId, language: body.language ?? 'en' })
     this.versions = [...this.versions, stored]
     return { body: resume({ ...summaryOf(stored), validation: stored.validation }) }
+  }
+
+  /** What POST /api/jobs/{id}/summary answers: by default, a summary, which stays. */
+  summarize: (jobId: number) => Promise<Answer> | Answer = (jobId) => {
+    const summary = readSummary()
+    this.jobs = this.jobs.map((one) => (one.id === jobId ? { ...one, summary } : one))
+    return { body: summary }
   }
 
   /** What GET /api/applications answers. */
@@ -459,6 +479,8 @@ export class FakeApi {
       this.saves.push({ request: `${method} ${url.pathname}`, body })
       return this.resume(Number(resumeOf), body)
     }
+    const summaryOfJob = /^\/api\/jobs\/(\d+)\/summary$/.exec(url.pathname)?.[1]
+    if (summaryOfJob && method === 'POST') return this.summarize(Number(summaryOfJob))
     const appliedTo = /^\/api\/jobs\/(\d+)\/application$/.exec(url.pathname)?.[1]
     if (appliedTo && method === 'POST') {
       return this.save(method, url, init, (body: ApplicationIn) =>

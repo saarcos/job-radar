@@ -64,7 +64,7 @@ test('adapt-resume', async ({ page, proof }) => {
   await test.step('cost: each call is in Investment', async () => {
     expect((await proof.stored('spend', '/api/spend')).calls).toBe(2)
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Investment' }).click()
-    await expect(page.getByRole('region', { name: 'By model' })).toContainText('$0.14')
+    await expect(page.getByRole('row', { name: /^Adapted resumes/ })).toContainText('$0.14')
     await proof.screen('investment')
   })
 })

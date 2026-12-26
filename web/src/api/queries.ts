@@ -28,6 +28,7 @@ import {
   getVersions,
   postPreview,
   postResume,
+  postSummary,
   postSync,
   putVersion,
   type Models,
@@ -195,6 +196,26 @@ export const useResume = (jobId: number) =>
     (body: ResumeIn) => postResume(jobId, body),
     [['resume-versions', jobId], ['job', jobId], ['spend']],
   )
+
+/**
+ * Get the summary of a posting, which may ask a model. The posting is read again
+ * with it, and what was spent: a call that fails is paid for too.
+ */
+export function useSummarize(jobId: number) {
+  const queryClient = useQueryClient()
+  const mutationKey = ['summarize', jobId]
+  // Also one asked for before opening another posting and coming back.
+  const reading = useIsMutating({ mutationKey }) > 0
+  const { mutate, error } = useMutation({
+    mutationKey,
+    mutationFn: () => postSummary(jobId),
+    onSettled: () =>
+      Promise.all(
+        [['job', jobId], ['spend']].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      ),
+  })
+  return { summarize: () => mutate(), reading, error }
+}
 
 export const useApplications = () =>
   useQuery({ queryKey: ['applications'], queryFn: getApplications })

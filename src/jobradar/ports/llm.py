@@ -7,6 +7,10 @@ from pydantic import BaseModel
 # The providers with an adapter.
 LLMProvider = Literal["anthropic", "openai", "ollama"]
 
+# What a model is asked for: to adapt a resume to a posting, to read the user's
+# first one, or to summarize a posting.
+LLMTask = Literal["resume", "import", "summary"]
+
 
 @dataclass(frozen=True)
 class LLMUsage:

@@ -15,6 +15,9 @@ resume to each one, and flags what the model made up.
 - **One list.** It reads Get on Board and We Work Remotely, joins the postings that are on
   both, and filters them by words, level, region and language. A Chrome extension adds the
   LinkedIn posting you have open.
+- **A summary before you read.** Press a button and a language model says what the work is,
+  what it asks for and what could put you off: for free with one that runs on your own
+  computer, or for about US$0.01.
 - **Your resume, once.** Import a PDF, tell it in your own words or fill it in by hand.
   Every other resume is written from that one.
 - **A resume for each posting.** A language model chooses, rewrites and translates what you
@@ -40,9 +43,10 @@ The first time it builds the image, which takes a few minutes. Then open
 http://localhost:8000.
 
 It works without the key of a model, except for what a model writes: adapting a resume,
-importing a PDF and turning your own words into a resume. For those, put an Anthropic or
-OpenAI key in `.env`, or use [a model on your own computer](docs/usage.md#a-model-on-your-own-computer),
-which needs none. [What is sent to them](docs/usage.md#the-key-of-a-model) is in the manual.
+summarizing a posting, importing a PDF and turning your own words into a resume. For those,
+put an Anthropic or OpenAI key in `.env`, or use
+[a model on your own computer](docs/usage.md#a-model-on-your-own-computer), which needs none.
+[What is sent to them](docs/usage.md#the-key-of-a-model) is in the manual.
 
 ## Screenshots
 

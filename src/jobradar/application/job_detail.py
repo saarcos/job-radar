@@ -3,7 +3,11 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from jobradar.adapters.persistence.models import ApplicationRow, JobPostingRow
+from jobradar.adapters.persistence.models import (
+    ApplicationRow,
+    JobPostingRow,
+    PostingSummaryRow,
+)
 from jobradar.adapters.persistence.repositories.applications import application_to
 from jobradar.adapters.persistence.repositories.facts import load_facts
 from jobradar.adapters.persistence.repositories.llm_calls import spent_on
@@ -12,6 +16,9 @@ from jobradar.adapters.persistence.repositories.posting_queries import (
     eligibility_of,
     get_posting,
     sightings_by_posting,
+)
+from jobradar.adapters.persistence.repositories.posting_summaries import (
+    current_summary,
 )
 from jobradar.adapters.persistence.repositories.search_profiles import (
     to_search_profile,
@@ -52,11 +59,13 @@ class JobDetail(Job):
         match: The technologies it names that are in the facts, and those that
             are not; None if there is nothing to compare.
         spent_usd: What the models have cost for it; None if a price is missing.
+        summary: What a model read in the text it has now; None if none has.
     """
 
     application: ApplicationRow | None
     match: Match | None
     spent_usd: Decimal | None
+    summary: PostingSummaryRow | None
 
 
 def place_of(posting: JobPostingRow, profile: SearchProfile) -> PlaceMark | None:
@@ -97,6 +106,7 @@ def get_job(
             default_vocabulary(),
         ),
         spent_on(session, posting_id),
+        current_summary(session, posting_id, posting.description_md or ""),
     )
 
 

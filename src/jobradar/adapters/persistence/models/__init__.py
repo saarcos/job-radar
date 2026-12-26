@@ -19,6 +19,7 @@ from jobradar.adapters.persistence.models.job_posting_source import (
     JobPostingSourceRow,
 )
 from jobradar.adapters.persistence.models.llm_call import LLMCallRow
+from jobradar.adapters.persistence.models.posting_summary import PostingSummaryRow
 from jobradar.adapters.persistence.models.profile import ProfileRow
 from jobradar.adapters.persistence.models.project import ProjectRow
 from jobradar.adapters.persistence.models.project_bullet import ProjectBulletRow
@@ -39,6 +40,7 @@ __all__ = [
     "JobPostingRow",
     "JobPostingSourceRow",
     "LLMCallRow",
+    "PostingSummaryRow",
     "ProfileRow",
     "ProjectBulletRow",
     "ProjectRow",

@@ -1,8 +1,8 @@
 import {
   type ApplicationSummary,
   messageOf,
-  type ModelSpend,
   type Spend,
+  type TaskSpend,
 } from '../api/client'
 import { useApplications, useSpend } from '../api/queries'
 import { EvaluatorWindow } from '../components/Evaluator'
@@ -49,7 +49,7 @@ export function Investment() {
           </div>
           {spend.data && (
             <div className="flex min-w-0 flex-col gap-6 pt-6">
-              {spend.data.by_model.length > 0 && <ByModel models={spend.data.by_model} />}
+              {spend.data.by_task.length > 0 && <ByTask lines={spend.data.by_task} />}
               <Offer spend={spend.data} />
             </div>
           )}
@@ -63,12 +63,12 @@ const RULE = 'mt-[18px] border-t-2 border-ink'
 const UNKNOWN = 'Unknown'
 
 function Cost({ spend }: { spend: Spend }) {
-  const { calls, unpriced_calls: unpriced, generations, average_cost_usd: average } = spend
+  const { calls, unpriced_calls: unpriced, generations, resumes, average_resume_usd: average } = spend
   return (
     <>
       {calls === 0 ? (
         <p className="mt-4">
-          {spend.by_model.length > 0
+          {spend.by_task.length > 0
             ? 'Nothing has been paid for yet.'
             : 'No model has been called yet.'}
         </p>
@@ -83,7 +83,9 @@ function Cost({ spend }: { spend: Spend }) {
             className={`${RULE} gap-12 pt-3`}
             figures={{
               Generations: generations,
-              'Average cost': average === null ? UNKNOWN : dollars(average),
+              ...(resumes > 0 && {
+                'Average resume': average === null ? UNKNOWN : dollars(average),
+              }),
             }}
           />
         </>
@@ -174,27 +176,37 @@ function SmallPrint({ spend: { calls, unpriced_calls: unpriced } }: { spend: Spe
   )
 }
 
-/** What each model has cost, the dearest first. */
-function ByModel({ models }: { models: ModelSpend[] }) {
+const TASKS: Record<TaskSpend['task'], string> = {
+  resume: 'Adapted resumes',
+  import: 'First resume',
+  summary: 'Summaries',
+}
+
+/** What each task has cost on each model, the dearest first. */
+function ByTask({ lines }: { lines: TaskSpend[] }) {
   return (
-    <section aria-label="By model" className="paper bg-pane px-6 pt-4 pb-[18px]">
-      <h3 className="text-[30px]">By model</h3>
-      <table className="mt-2 w-full table-fixed text-right [&_:is(td,th)]:pl-4 [&_:is(td,th)]:font-normal [&_:is(td,th):first-child]:pl-0 [&_:is(td,th):first-child]:text-left">
+    <section aria-label="By task" className="paper bg-pane px-6 pt-4 pb-[18px]">
+      <h3 className="text-[30px]">By task</h3>
+      <table className="mt-2 w-full table-fixed text-right [&_:is(td,th)]:pl-4 [&_:is(td,th)]:font-normal [&_:is(td,th):first-child]:pl-0 [&_:is(td,th):nth-child(-n+2)]:text-left">
         <thead className="border-b-2 border-ink [&_th]:pb-[5px]">
           <tr>
-            <th scope="col" className="w-2/5">
+            <th scope="col" className="w-[24%]">
+              Task
+            </th>
+            <th scope="col" className="w-[30%]">
               Model
             </th>
-            <th scope="col">Generations</th>
+            <th scope="col">Done</th>
             <th scope="col">Cost</th>
             <th scope="col">Average</th>
           </tr>
         </thead>
         <tbody className="[&_td]:font-display [&_td]:text-[26px] [&_td]:leading-none [&_td]:font-extrabold! [&_tr+tr]:border-t [&_tr+tr]:border-[#7f8069]">
-          {models
+          {lines
             .toSorted((a, b) => Number(b.cost_usd) - Number(a.cost_usd))
-            .map(({ model, calls, unpriced_calls, generations, cost_usd }) => (
-              <tr key={model} className="[&>*]:pt-[9px] [&>*]:pb-2 last:[&>*]:pb-0">
+            .map(({ task, model, calls, unpriced_calls, generations, cost_usd }) => (
+              <tr key={`${task} ${model}`} className="[&>*]:pt-[9px] [&>*]:pb-2 last:[&>*]:pb-0">
+                <th scope="row">{TASKS[task]}</th>
                 <th scope="row" className="wrap-anywhere">
                   {model}
                 </th>
@@ -209,7 +221,7 @@ function ByModel({ models }: { models: ModelSpend[] }) {
             ))}
         </tbody>
       </table>
-      {models.some(({ local }) => local) && (
+      {lines.some(({ local }) => local) && (
         <p className="mt-3 border-t-2 border-ink pt-3">
           You saved on the model. Your graphics card was not consulted.
         </p>
@@ -222,7 +234,7 @@ const UPGRADE = ['Perhaps it was', 'never you.', 'Perhaps it was', 'the model.']
 const NO_UPGRADE = ['Perhaps it was', 'never the model.', 'Perhaps it was', 'you.']
 
 /** What a machine recommends after a rejection: a larger machine. */
-function Offer({ spend: { generations, larger_model: larger } }: { spend: Spend }) {
+function Offer({ spend: { resumes, larger_model: larger } }: { spend: Spend }) {
   return (
     <section
       aria-label="Recommended for you"
@@ -237,17 +249,17 @@ function Offer({ spend: { generations, larger_model: larger } }: { spend: Spend 
             </span>
           ))}
         </p>
-        {larger?.cost_usd && generations > 0 && (
+        {larger?.cost_usd && resumes > 0 && (
           <div className="mt-[22px]">
             <p className="text-base">
-              {`Your ${generations} ${generations === 1 ? 'generation' : 'generations'} on a larger model: `}
+              {`Your ${resumes} ${resumes === 1 ? 'resume' : 'resumes'} on a larger model: `}
               <span className="mt-[5px] mb-1.5 block font-display text-[52px] leading-none font-extrabold">
                 {`${dollars(larger.cost_usd)}. `}
               </span>
               Same resume, better grammar.
             </p>
             <p className="mt-2 text-xs text-muted">
-              {`Estimated: the tokens of your calls, at the public price of ${larger.model}.`}
+              {`Estimated: the tokens of those resumes, at the public price of ${larger.model}.`}
             </p>
           </div>
         )}
