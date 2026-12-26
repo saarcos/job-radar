@@ -1,0 +1,5 @@
+# What each run leaves: proof, and which instance is up.
+/evidence/
+/.state/
+# Journeys written for one change and not kept.
+/journeys/scratch-*
