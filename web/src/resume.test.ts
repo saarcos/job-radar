@@ -107,12 +107,12 @@ test.each([
       job(1, {
         company: 'Acme',
         bullets: [
-          { id: 1, text: 'One' },
-          { id: 2, text: 'Two' },
+          { id: 1, text: 'One', added: false },
+          { id: 2, text: 'Two', added: false },
         ],
       }),
     ],
-    projects: [project(3, { name: 'Shop', bullets: [{ id: 5, text: 'Five' }] })],
+    projects: [project(3, { name: 'Shop', bullets: [{ id: 5, text: 'Five', added: false }] })],
   }
   // The project was not chosen.
   const chosen = { experiences: [{ id: 1, bullets: [{ source_id: 'exp:2' }] }], projects: [] }

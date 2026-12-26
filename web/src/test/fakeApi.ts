@@ -175,7 +175,8 @@ export const skills = (groups: Record<string, string[]>) =>
     .flatMap(([category, names]) => names.map((name) => ({ category, name })))
     .map((skill, index) => ({ id: index + 1, ...skill }))
 
-const bullets = (texts: string[]) => texts.map((text, index) => ({ id: index + 1, text }))
+const bullets = (texts: string[]) =>
+  texts.map((text, index) => ({ id: index + 1, text, added: false }))
 
 export function job(id: number, fields: Partial<Experience> = {}, did: string[] = []): Experience {
   return {
@@ -635,7 +636,8 @@ export class FakeApi {
   private lastId = 100
   private stored(id: number, body: { bullets?: string[] } | undefined) {
     if (!body?.bullets) return { ...body, id }
-    return { ...body, id, bullets: body.bullets.map((text) => ({ id: ++this.lastId, text })) }
+    const bullets = body.bullets.map((text) => ({ id: ++this.lastId, text, added: false }))
+    return { ...body, id, bullets }
   }
 
   private async save<Body>(

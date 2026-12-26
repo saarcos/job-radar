@@ -58,10 +58,14 @@ class Bullet:
         id: Unique among the bullets of jobs, or among those of projects. A
             bullet gets a new one every time its job or project is saved.
         text: The bullet, as the user wrote it.
+        added: Whether the user added it to one adapted resume. It is only in
+            the facts of that resume, in its language.
     """
 
     id: int
     text: str
+    # With a default: the facts stored before it do not say.
+    added: bool = False
 
 
 @dataclass(frozen=True)

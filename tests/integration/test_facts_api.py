@@ -142,8 +142,8 @@ def test_the_facts_come_in_the_order_of_the_resume(client, session: Session):
                 "end_date": None,
                 "stack": ["Python", "FastAPI"],
                 "bullets": [
-                    {"id": 3, "text": "Built 3 APIs"},
-                    {"id": 2, "text": "Cut costs 30%"},
+                    {"id": 3, "text": "Built 3 APIs", "added": False},
+                    {"id": 2, "text": "Cut costs 30%", "added": False},
                 ],
             },
             {
@@ -154,7 +154,7 @@ def test_the_facts_come_in_the_order_of_the_resume(client, session: Session):
                 "start_date": "2023-02",
                 "end_date": "2023-06",
                 "stack": [],
-                "bullets": [{"id": 1, "text": "Wrote tests"}],
+                "bullets": [{"id": 1, "text": "Wrote tests", "added": False}],
             },
         ],
         "projects": [
@@ -165,7 +165,10 @@ def test_the_facts_come_in_the_order_of_the_resume(client, session: Session):
                 "repo_url": "https://code.example/radar",
                 "live_url": "https://radar.example",
                 "stack": ["React"],
-                "bullets": [{"id": 2, "text": "First"}, {"id": 1, "text": "Second"}],
+                "bullets": [
+                    {"id": 2, "text": "First", "added": False},
+                    {"id": 1, "text": "Second", "added": False},
+                ],
             },
             {
                 "id": 2,

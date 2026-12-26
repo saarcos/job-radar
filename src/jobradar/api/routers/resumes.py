@@ -116,8 +116,9 @@ def edit_resume_version(
 ) -> ResumeVersionDetailOut:
     """Replace what a generated resume says with what the user wrote.
 
-    It stays the same version, marked as edited, and is validated again. No
-    model is called. One you applied with cannot be edited.
+    It stays the same version, marked as edited, and is validated again. A
+    bullet with an empty `source_id` is added to the facts of this version, and
+    to no other. No model is called. One you applied with cannot be edited.
     """
     content = AdaptedResume.model_validate(body.model_dump())
     return ResumeVersionDetailOut.of(

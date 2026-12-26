@@ -779,8 +779,9 @@ export interface paths {
          * Edit Resume Version
          * @description Replace what a generated resume says with what the user wrote.
          *
-         *     It stays the same version, marked as edited, and is validated again. No
-         *     model is called. One you applied with cannot be edited.
+         *     It stays the same version, marked as edited, and is validated again. A
+         *     bullet with an empty `source_id` is added to the facts of this version, and
+         *     to no other. No model is called. One you applied with cannot be edited.
          */
         put: operations["edit_resume_version_api_resume_versions__version_id__put"];
         post?: never;
@@ -1032,12 +1033,19 @@ export interface components {
          *         id: Unique among the bullets of jobs, or among those of projects. A
          *             bullet gets a new one every time its job or project is saved.
          *         text: The bullet, as the user wrote it.
+         *         added: Whether the user added it to one adapted resume. It is only in
+         *             the facts of that resume, in its language.
          */
         Bullet: {
             /** Id */
             id: number;
             /** Text */
             text: string;
+            /**
+             * Added
+             * @default false
+             */
+            added: boolean;
         };
         /**
          * Certification

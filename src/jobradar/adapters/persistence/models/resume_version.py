@@ -27,7 +27,8 @@ class ResumeVersionRow(Base):
             order, and the LLM chooses neither.
         facts_json: The facts it was generated from, copied: editing or
             deleting a fact later does not change this resume, and it is
-            always validated against what the LLM was given.
+            always validated against what the LLM was given. The bullets the
+            user adds to this resume are here too, marked as added.
         validation_json: What the validator found; None if it has not run.
         model: The LLM that wrote it; None if none did.
         prompt_version: The prompt it was given; None if there was none.

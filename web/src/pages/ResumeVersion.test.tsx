@@ -17,7 +17,7 @@ import { renderScreen } from '../test/renderScreen'
 
 let api: FakeApi
 
-const bullet = (id: number, text: string) => ({ id, text })
+const bullet = (id: number, text: string) => ({ id, text, added: false })
 
 const FACTS: Facts = {
   profile: aboutUser({

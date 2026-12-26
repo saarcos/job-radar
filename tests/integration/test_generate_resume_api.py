@@ -1,6 +1,7 @@
 """Adapting the resume to a posting and reading what was adapted, against a real
 Postgres and a fake model."""
 
+import copy
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,7 @@ from jobradar.application.resume_prompt import PROMPT_VERSION
 from jobradar.domain.adaptation import AdaptedEntry, AdaptedResume
 from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 from tests.fakes import BlockedLLMClient, FakeLLMClient
+from tests.integration.database import meet
 
 PROFILE = {
     "full_name": "Ada Example",
@@ -685,6 +687,86 @@ def test_a_note_keeps_the_jobs_as_the_user_left_them(
     # With no note it is written again from the facts, with all of them.
     assert job_ids(content_of(client, again["id"])) == everyone
     assert again["validation"]["ok"] is False
+
+
+ADDED = {"source_id": "", "text": "Trained 4 developers."}
+
+
+def test_a_bullet_is_added_by_hand(client: TestClient, session: Session):
+    add_facts(client)
+    facts = client.get("/api/facts").json()
+    use(FakeLLMClient(answer(client)))
+    version = generate(client, add_posting(session)).json()["id"]
+    content = content_of(client, version)
+    content["experiences"][0]["bullets"].append(ADDED)
+
+    response = edit(client, version, content)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert client.get(f"/api/resume-versions/{version}").json() == body
+    (first, added) = body["facts"]["experiences"][0]["bullets"]
+    assert (first["added"], added["added"], added["text"]) == (
+        False,
+        True,
+        ADDED["text"],
+    )
+    assert body["content"]["experiences"][0]["bullets"][1] == {
+        "source_id": f"exp:{added['id']}",
+        "text": ADDED["text"],
+    }
+    assert body["validation"] == {"ok": True, "issues": []}
+    assert ADDED["text"] in pdf_text(client, version)
+    # It is of this version, and not one more fact of the user's.
+    assert client.get("/api/facts").json() == facts
+
+
+def test_a_note_gives_the_model_the_added_bullet(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    posting = add_posting(session)
+    version = generate(client, posting).json()["id"]
+    content = content_of(client, version)
+    content["experiences"][0]["bullets"].append(ADDED)
+    edited = edit(client, version, content).json()
+    reworded = AdaptedResume.model_validate(edited["content"])
+    reworded.experiences[0].bullets[1].text = "Coached 4 developers."
+    model = use(FakeLLMClient(reworded))
+
+    revised = generate(client, posting, regenerate=True, note="Say coached.").json()
+
+    ((_, user, _),) = model.calls
+    facts_sent = user.split("Current version:")[0]
+    assert ADDED["text"] in facts_sent
+    assert revised["validation"] == {"ok": True, "issues": []}
+    assert "Coached 4 developers." in pdf_text(client, revised["id"])
+    new = client.get(f"/api/resume-versions/{revised['id']}").json()
+    assert new["facts"] == edited["facts"]
+
+
+# Each edit adds to the facts of the version as it reads them: one that did not
+# wait would write over what the other added.
+def test_two_edits_at_once_lose_no_added_bullet(client: TestClient, session: Session):
+    add_facts(client)
+    use(FakeLLMClient(answer(client)))
+    version = generate(client, add_posting(session)).json()["id"]
+    content = content_of(client, version)
+    content["experiences"][0]["bullets"].append(ADDED)
+    row = session.get_one(ResumeVersionRow, version)
+    facts = copy.deepcopy(row.facts_json)
+    bullets = facts["experiences"][0]["bullets"]
+    bullets.append({"id": 900, "text": "Hired 2 people.", "added": True})
+    row.facts_json = facts
+    session.flush()
+
+    response = meet(session, lambda: edit(client, version, content))
+
+    texts = [
+        bullet["text"]
+        for bullet in response.json()["facts"]["experiences"][0]["bullets"]
+        if bullet["added"]
+    ]
+    assert texts == ["Hired 2 people.", ADDED["text"]]
 
 
 def apply(client: TestClient, posting: int, version: int) -> int:

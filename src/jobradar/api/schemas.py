@@ -573,6 +573,7 @@ class ModelsOut(BaseModel):
 
 
 class AdaptedBulletIn(_WholeIn):
+    # '' for one the user has just added: the answer has the id it was given.
     source_id: str
     text: Word
 

@@ -163,8 +163,15 @@ class _Checker:
         self._language = language
         self._facts_language = profile.facts_language
         texts = texts_of(facts)
+        entries: tuple[Experience | Project, ...]
+        entries = (*facts.experiences, *facts.projects)
         self._numbers = _union(
             numbers_in(text, profile.facts_language) for text in texts
+        ) | _union(
+            numbers_in(bullet.text, language)
+            for entry in entries
+            for bullet in entry.bullets
+            if bullet.added
         )
         self._technologies = self._vocabulary.declared(texts)
         self._skills = self._vocabulary.declared(s.name for s in facts.skills)
@@ -286,7 +293,7 @@ class _Checker:
         entry: Experience | Project,
         chosen: Iterable[AdaptedBullet],
     ) -> list[Issue]:
-        own = {f"{kind.prefix}:{bullet.id}": bullet.text for bullet in entry.bullets}
+        own = {f"{kind.prefix}:{bullet.id}": bullet for bullet in entry.bullets}
         stack = self._vocabulary.declared(entry.stack)
         seen: set[str] = set()
         issues: list[Issue] = []
@@ -307,7 +314,10 @@ class _Checker:
                 continue
             seen.add(field)
             new_numbers = numbers_in(bullet.text, self._language)
-            new_numbers -= numbers_in(original, self._facts_language)
+            new_numbers -= numbers_in(
+                original.text,
+                self._language if original.added else self._facts_language,
+            )
             issues += [
                 _blocking(
                     "invented_number",
@@ -318,7 +328,7 @@ class _Checker:
                 )
                 for n in sorted(new_numbers)
             ]
-            declared = stack | self._vocabulary.declared([original])
+            declared = stack | self._vocabulary.declared([original.text])
             for key in self._sorted(self._vocabulary.find(bullet.text) - declared):
                 name = self._vocabulary.name(key)
                 if key in self._skills:

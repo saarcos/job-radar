@@ -55,7 +55,7 @@ export const blank = (): ResumeDraft => ({
 // The fields start from what is stored, which has ids. Nothing here does yet,
 // and nobody reads them: the fields keep keys of their own.
 const id = 0
-const withIds = (bullets: string[]) => bullets.map((text) => ({ id, text }))
+const withIds = (bullets: string[]) => bullets.map((text) => ({ id, text, added: false }))
 
 /** What a model read. A text it did not find is '', an empty field. */
 export const imported = (facts: ImportedFacts): ResumeDraft => ({
