@@ -354,6 +354,15 @@ class ResumeIn(BaseModel):
         return self
 
 
+class InterestIn(BaseModel):
+    """What to write again why the user wants the job from."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Their own reason, in their words.
+    reason: Word | None = None
+
+
 class ValidationOut(BaseModel):
     """What the validator found in a resume, in the order of the resume."""
 

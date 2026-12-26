@@ -40,7 +40,9 @@ class LLMCallRow(Base):
     __tablename__ = "llm_calls"
     __table_args__ = (
         # The values of ports.llm.LLMTask.
-        CheckConstraint("task IN ('resume', 'import', 'summary')", name="task"),
+        CheckConstraint(
+            "task IN ('resume', 'import', 'summary', 'interest')", name="task"
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

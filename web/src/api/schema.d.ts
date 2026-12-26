@@ -791,6 +791,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/resume-versions/{version_id}/interest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite Resume Interest
+         * @description Write again only why the user wants the job, which costs money.
+         *
+         *     The rest of the version stays as it is.
+         */
+        post: operations["rewrite_resume_interest_api_resume_versions__version_id__interest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/applications": {
         parameters: {
             query?: never;
@@ -1378,6 +1400,14 @@ export interface components {
             category: string;
             /** Name */
             name: string;
+        };
+        /**
+         * InterestIn
+         * @description What to write again why the user wants the job from.
+         */
+        InterestIn: {
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * Issue
@@ -2285,7 +2315,7 @@ export interface components {
              * Task
              * @enum {string}
              */
-            task: "resume" | "import" | "summary";
+            task: "resume" | "import" | "summary" | "interest";
             /** Model */
             model: string;
             /** Calls */
@@ -3853,6 +3883,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    rewrite_resume_interest_api_resume_versions__version_id__interest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeVersionDetailOut"];
+                };
+            };
+            /** @description No such version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was sent with an application, its posting has no description, or a model is already writing for it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The model gave no answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

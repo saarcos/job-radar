@@ -180,6 +180,7 @@ const TASKS: Record<TaskSpend['task'], string> = {
   resume: 'Adapted resumes',
   import: 'First resume',
   summary: 'Summaries',
+  interest: 'Reasons to apply',
 }
 
 /** What each task has cost on each model, the dearest first. */

@@ -1910,6 +1910,68 @@
         }
       }
     },
+    "/api/resume-versions/{version_id}/interest": {
+      "post": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Rewrite Resume Interest",
+        "description": "Write again only why the user wants the job, which costs money.\n\nThe rest of the version stays as it is.",
+        "operationId": "rewrite_resume_interest_api_resume_versions__version_id__interest_post",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeVersionDetailOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version"
+          },
+          "409": {
+            "description": "It was sent with an application, its posting has no description, or a model is already writing for it"
+          },
+          "502": {
+            "description": "The model gave no answer"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/applications": {
       "get": {
         "tags": [
@@ -3341,6 +3403,26 @@
           "name"
         ],
         "title": "ImportedSkill"
+      },
+      "InterestIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InterestIn",
+        "description": "What to write again why the user wants the job from."
       },
       "Issue": {
         "properties": {
@@ -5610,7 +5692,8 @@
             "enum": [
               "resume",
               "import",
-              "summary"
+              "summary",
+              "interest"
             ],
             "title": "Task"
           },

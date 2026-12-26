@@ -229,6 +229,25 @@ def test_the_resumes_before_013_say_nothing_of_why_the_user_wants_the_job(
     assert again == {"headline": "QA", "interest": "You test."}
 
 
+# What was spent does not go with the feature that spent it.
+def test_going_back_from_014_keeps_what_was_spent(empty_database: URL):
+    alembic(empty_database, "upgrade", "head")
+    with connect(empty_database) as conn:
+        conn.execute(
+            text(
+                "INSERT INTO llm_calls (task, model, tokens_in, tokens_out, cost_usd)"
+                " VALUES ('interest', 'a', 1, 1, 0.02)"
+            )
+        )
+        conn.commit()
+
+    alembic(empty_database, "downgrade", "013")
+
+    with connect(empty_database) as conn:
+        spent = conn.execute(text("SELECT task, cost_usd::float FROM llm_calls")).all()
+    assert spent == [("summary", 0.02)]
+
+
 def test_seed_has_the_four_sources_and_the_default_profile(empty_database: URL):
     alembic(empty_database, "upgrade", "head")
 

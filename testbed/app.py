@@ -26,6 +26,7 @@ from jobradar.api.dependencies import (
 from jobradar.api.main import app as jobradar
 from jobradar.config import get_settings
 from jobradar.domain.entities import JobData
+from jobradar.domain.interest import Interest
 from jobradar.ports.llm import LLMError, LLMResult, LLMUsage
 from testbed.seed import DEFAULT_POSTINGS, fill
 from tests.fakes import FakeSource
@@ -48,7 +49,8 @@ class SlowModel:
     """Returns the jobs of the facts as they are, but for one invention.
 
     It adds Kubernetes, which the seeded facts lack, to the first bullet: the
-    validator has something to find.
+    validator has something to find. Asked only why the user wants the job, it
+    gives back their reason.
     """
 
     def complete_structured[T: BaseModel](
@@ -60,6 +62,11 @@ class SlowModel:
         max_tokens: int = 16000,
     ) -> LLMResult[T]:
         time.sleep(MODEL_SECONDS)
+        if schema is Interest:
+            _, given, reason = user.partition("The candidate's reason:\n")
+            text = reason if given else "You review every change, and so do I."
+            usage = LLMUsage("testbed", 5000, 200, Decimal("0.03"), "testbed")
+            return LLMResult(schema.model_validate({"text": text}), "testbed", (usage,))
         _, found, after = user.partition("Facts:\n")
         if not found:
             raise LLMError("the model of the testbed only adapts resumes")
