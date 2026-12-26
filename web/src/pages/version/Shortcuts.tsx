@@ -12,7 +12,7 @@ type Props = {
 /** The terminal, offering instructions for the model: each is a line of the note. */
 export function Shortcuts({ note, onChange, writing }: Props) {
   const local = useModel('resume').data?.local
-  const average = useSpend().data?.average_cost_usd
+  const average = useSpend().data?.average_resume_usd
   // Until it is known which model it is, there is no price to say.
   const price = local ? FREE : local === false && average && priceOf(average)
   if (writing) {

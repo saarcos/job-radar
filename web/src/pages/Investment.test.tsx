@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import type { ApplicationStatus, ModelSpend } from '../api/client'
+import type { ApplicationStatus, TaskSpend } from '../api/client'
 import { application, FakeApi, posting, spend } from '../test/fakeApi'
 import { renderScreen } from '../test/renderScreen'
 import { customer } from './customer'
@@ -25,7 +25,8 @@ async function figures(name: string) {
 /** The amount at the top, whole: its currency is drawn apart. */
 const total = async () => (await screen.findByTestId('total')).textContent
 
-const model = (fields: Partial<ModelSpend>): ModelSpend => ({
+const line = (fields: Partial<TaskSpend>): TaskSpend => ({
+  task: 'resume',
   model: 'some-model',
   calls: 1,
   unpriced_calls: 0,
@@ -60,12 +61,20 @@ describe('what the model has cost', () => {
     expect(await total()).toBe('US$0.21')
     expect(screen.getByText('Your investment is valued by the system.')).toBeDefined()
     expect(screen.getByRole('img', { name: /good work/ })).toBeDefined()
-    expect(await figures('Cost')).toEqual({ Generations: '3', 'Average cost': 'US$0.07' })
+    expect(await figures('Cost')).toEqual({ Generations: '3', 'Average resume': 'US$0.07' })
     expect(screen.queryByText(/Not included/)).toBeNull()
   })
 
+  test('has no average resume while there is none', async () => {
+    const summaries = { generations: 2, resumes: 0, average_resume_usd: null }
+    api.spend = () => ({ body: spend(summaries) })
+    renderScreen('/investment')
+
+    expect(await figures('Cost')).toEqual({ Generations: '2' })
+  })
+
   test('is not a zero before the first call', async () => {
-    const none = { cost_usd: '0', calls: 0, generations: 0, average_cost_usd: null }
+    const none = { cost_usd: '0', calls: 0, generations: 0, average_resume_usd: null }
     api.spend = () => ({ body: spend(none) })
     renderScreen('/investment')
 
@@ -74,27 +83,27 @@ describe('what the model has cost', () => {
     expect(screen.queryByRole('group', { name: 'Cost' })).toBeNull()
     expect(screen.queryByRole('img', { name: /good work/ })).toBeNull()
     expect(screen.queryByText(/^Estimated at/)).toBeNull()
-    expect(screen.queryByRole('region', { name: 'By model' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'By task' })).toBeNull()
   })
 
   test.each([
     [1, 'Not included: 1 call to a model with no known price.'],
     [2, 'Not included: 2 calls to a model with no known price.'],
   ])('says that %i calls are left out', async (unpriced_calls, notice) => {
-    api.spend = () => ({ body: spend({ unpriced_calls, average_cost_usd: null }) })
+    api.spend = () => ({ body: spend({ unpriced_calls, average_resume_usd: null }) })
     renderScreen('/investment')
 
     expect(await screen.findByText(notice)).toBeDefined()
     expect(await total()).toBe('US$0.21')
-    expect(await figures('Cost')).toEqual({ Generations: '3', 'Average cost': 'Unknown' })
+    expect(await figures('Cost')).toEqual({ Generations: '3', 'Average resume': 'Unknown' })
   })
 
   test('is unknown if no call has a price', async () => {
-    const unpriced = { cost_usd: '0', unpriced_calls: 3, average_cost_usd: null }
+    const unpriced = { cost_usd: '0', unpriced_calls: 3, average_resume_usd: null }
     api.spend = () => ({ body: spend(unpriced) })
     renderScreen('/investment')
 
-    expect(await figures('Cost')).toEqual({ Generations: '3', 'Average cost': 'Unknown' })
+    expect(await figures('Cost')).toEqual({ Generations: '3', 'Average resume': 'Unknown' })
     expect(await total()).toBe('Unknown')
     // What is missing comes with no joke.
     expect(screen.queryByText(/valued by the system/)).toBeNull()
@@ -146,70 +155,74 @@ describe('the card of a customer', () => {
   })
 })
 
-describe('what each model has cost', () => {
+describe('what each task has cost', () => {
   const rows = async () =>
-    within(await screen.findByRole('region', { name: 'By model' }))
+    within(await screen.findByRole('region', { name: 'By task' }))
       .getAllByRole('row')
       .slice(1)
       .map((row) => Array.from(row.children, (cell) => cell.textContent))
 
-  test('goes from the dearest to the cheapest, with its average', async () => {
-    const by_model = [
-      model({ model: 'small', calls: 4, generations: 4, cost_usd: '0.08' }),
-      model({ model: 'large', calls: 2, generations: 2, cost_usd: '0.62' }),
+  test('goes from the dearest to the cheapest, with its model and its average', async () => {
+    const by_task = [
+      line({ task: 'import', model: 'large', cost_usd: '0.04' }),
+      line({ task: 'resume', model: 'large', calls: 2, generations: 2, cost_usd: '0.62' }),
+      line({ task: 'summary', model: 'large', cost_usd: '0.02' }),
+      line({ task: 'summary', model: 'small', calls: 4, generations: 4, cost_usd: '0.08' }),
     ]
-    api.spend = () => ({ body: spend({ by_model }) })
+    api.spend = () => ({ body: spend({ by_task }) })
     renderScreen('/investment')
 
     expect(await rows()).toEqual([
-      ['large', '2', 'US$0.62', 'US$0.31'],
-      ['small', '4', 'US$0.08', 'US$0.02'],
+      ['Adapted resumes', 'large', '2', 'US$0.62', 'US$0.31'],
+      ['Summaries', 'small', '4', 'US$0.08', 'US$0.02'],
+      ['First resume', 'large', '1', 'US$0.04', 'US$0.04'],
+      ['Summaries', 'large', '1', 'US$0.02', 'US$0.02'],
     ])
   })
 
   test('is unknown where a price is missing, and has no average with no generation', async () => {
-    const by_model = [
-      model({ model: 'failed', generations: 0, cost_usd: '0.30' }),
-      model({ model: 'partly', calls: 2, generations: 2, unpriced_calls: 1, cost_usd: '0.20' }),
-      model({ model: 'unpriced', unpriced_calls: 1, cost_usd: '0' }),
+    const by_task = [
+      line({ model: 'failed', generations: 0, cost_usd: '0.30' }),
+      line({ model: 'partly', calls: 2, generations: 2, unpriced_calls: 1, cost_usd: '0.20' }),
+      line({ model: 'unpriced', unpriced_calls: 1, cost_usd: '0' }),
     ]
-    api.spend = () => ({ body: spend({ by_model }) })
+    api.spend = () => ({ body: spend({ by_task }) })
     renderScreen('/investment')
 
     expect(await rows()).toEqual([
-      ['failed', '0', 'US$0.30', 'Unknown'],
-      ['partly', '2', 'US$0.20', 'Unknown'],
-      ['unpriced', '1', 'Unknown', 'Unknown'],
+      ['Adapted resumes', 'failed', '0', 'US$0.30', 'Unknown'],
+      ['Adapted resumes', 'partly', '2', 'US$0.20', 'Unknown'],
+      ['Adapted resumes', 'unpriced', '1', 'Unknown', 'Unknown'],
     ])
   })
 })
 
 describe('a local model', () => {
   const GAG = 'You saved on the model. Your graphics card was not consulted.'
-  const local = model({ model: 'qwen3.5:9b', generations: 12, cost_usd: '0.000000', local: true })
+  const local = line({ model: 'qwen3.5:9b', generations: 12, cost_usd: '0.000000', local: true })
 
   test('is in the table for nothing, and someone else pays', async () => {
-    api.spend = () => ({ body: spend({ by_model: [model({ model: 'large' }), local] }) })
+    api.spend = () => ({ body: spend({ by_task: [line({ model: 'large' }), local] }) })
     renderScreen('/investment')
 
-    const table = await screen.findByRole('region', { name: 'By model' })
-    expect(within(table).getByRole('row', { name: /^qwen3.5:9b/ }).textContent).toBe(
-      'qwen3.5:9b12US$0.00US$0.00',
+    const table = await screen.findByRole('region', { name: 'By task' })
+    expect(within(table).getByRole('row', { name: /qwen3.5:9b/ }).textContent).toBe(
+      'Adapted resumesqwen3.5:9b12US$0.00US$0.00',
     )
     expect(within(table).getByText(GAG)).toBeDefined()
   })
 
   test('is not mentioned to who only uses models that are paid', async () => {
-    api.spend = () => ({ body: spend({ by_model: [model({})] }) })
+    api.spend = () => ({ body: spend({ by_task: [line({})] }) })
     renderScreen('/investment')
 
-    await screen.findByRole('region', { name: 'By model' })
+    await screen.findByRole('region', { name: 'By task' })
     expect(screen.queryByText(GAG)).toBeNull()
   })
 
   test('was called, although nothing was paid', async () => {
-    const none = { cost_usd: '0', calls: 0, generations: 0, average_cost_usd: null }
-    api.spend = () => ({ body: spend({ ...none, by_model: [local] }) })
+    const none = { cost_usd: '0', calls: 0, generations: 0, average_resume_usd: null }
+    api.spend = () => ({ body: spend({ ...none, by_task: [local] }) })
     renderScreen('/investment')
 
     expect(await screen.findByText('Nothing has been paid for yet.')).toBeDefined()
@@ -222,16 +235,32 @@ describe('the recommendation', () => {
     (await screen.findByRole('region', { name: 'Recommended for you' })).textContent
 
   test('is a larger model, with what it would have cost', async () => {
+    api.spend = () => ({ body: spend({ generations: 23 }) })
     renderScreen('/investment')
 
     const text = await offer()
     expect(text).toContain('Perhaps it was never you. Perhaps it was the model.')
+    // Of the 23, only what a larger model is offered for.
     expect(text).toContain(
-      'Your 3 generations on a larger model: US$0.42. Same resume, better grammar.',
+      'Your 3 resumes on a larger model: US$0.42. Same resume, better grammar.',
     )
-    expect(text).toContain('at the public price of large-model.')
+    expect(text).toContain('Estimated: the tokens of those resumes, at the public price of large-model.')
     expect(text).toContain('How to upgrade: change LLM_MODEL in your .env file.')
     expect(text).toContain('Results not included.')
+  })
+
+  test('speaks of one resume in singular', async () => {
+    api.spend = () => ({ body: spend({ resumes: 1 }) })
+    renderScreen('/investment')
+
+    expect(await offer()).toContain('Your 1 resume on a larger model: US$0.42.')
+  })
+
+  test('has no figure if no attempt gave a resume', async () => {
+    api.spend = () => ({ body: spend({ resumes: 0 }) })
+    renderScreen('/investment')
+
+    expect(await offer()).not.toContain('on a larger model')
   })
 
   test('has no figure if the API has none', async () => {

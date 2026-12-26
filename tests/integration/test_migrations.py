@@ -111,6 +111,43 @@ def test_upgrade_at_head_does_nothing(empty_database: URL):
         assert conn.scalar(text("SELECT count(*) FROM search_profiles")) == 1
 
 
+# Until 010, only adapting a resume and importing the first one had called a
+# model, and an import is for no posting.
+def test_the_calls_before_010_say_what_they_were_for(empty_database: URL):
+    alembic(empty_database, "upgrade", "009")
+    engine = engine_for(empty_database)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                WITH posting AS (
+                    INSERT INTO job_postings (canonical_key, company, title, url)
+                    VALUES ('acme|one', 'Acme', 'One', 'https://jobs.example/1')
+                    RETURNING id
+                )
+                INSERT INTO llm_calls
+                    (model, job_posting_id, tokens_in, tokens_out, cost_usd, error)
+                SELECT 'one', id, 10, 10, 0.07, NULL FROM posting
+                UNION ALL SELECT 'two', id, 10, 10, 0.03, 'cut short' FROM posting
+                UNION ALL SELECT 'three', NULL, 10, 10, 0.10, NULL
+                """
+            )
+        )
+    engine.dispose()
+
+    alembic(empty_database, "upgrade", "head")
+
+    with connect(empty_database) as conn:
+        calls = conn.execute(
+            text("SELECT model, task, cost_usd::float FROM llm_calls ORDER BY id")
+        ).all()
+    assert sorted(calls) == [
+        ("one", "resume", 0.07),
+        ("three", "import", 0.1),
+        ("two", "resume", 0.03),
+    ]
+
+
 def test_seed_has_the_four_sources_and_the_default_profile(empty_database: URL):
     alembic(empty_database, "upgrade", "head")
 

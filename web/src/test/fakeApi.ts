@@ -85,8 +85,9 @@ export function spend(fields: Partial<Spend> = {}): Spend {
     calls: 3,
     unpriced_calls: 0,
     generations: 3,
-    average_cost_usd: '0.069581',
-    by_model: [],
+    resumes: 3,
+    average_resume_usd: '0.069581',
+    by_task: [],
     larger_model: { model: 'large-model', cost_usd: '0.417488' },
     ...fields,
   }

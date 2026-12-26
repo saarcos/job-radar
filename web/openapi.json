@@ -3842,7 +3842,7 @@
           "cost_usd"
         ],
         "title": "LargerModel",
-        "description": "The largest model of the provider that is set up, and what it would cost.\n\nAttributes:\n    model: The model, as the API names it.\n    cost_usd: The billed calls, failed ones included, at its price of\n        today. It is a guess: it would not write the same. None with no\n        calls, or if it is no more than what was spent."
+        "description": "The largest model of the provider that is set up, and what it would cost.\n\nAttributes:\n    model: The model, as the API names it.\n    cost_usd: The billed calls for resumes, failed ones included, at its\n        price of today. It is a guess: it would not write the same. None\n        with no calls, or if it is no more than what they cost."
       },
       "Link": {
         "properties": {
@@ -4005,55 +4005,6 @@
         ],
         "title": "ModelOut",
         "description": "A model that the app is set up to ask."
-      },
-      "ModelSpend": {
-        "properties": {
-          "model": {
-            "type": "string",
-            "title": "Model"
-          },
-          "calls": {
-            "type": "integer",
-            "title": "Calls"
-          },
-          "unpriced_calls": {
-            "type": "integer",
-            "title": "Unpriced Calls"
-          },
-          "generations": {
-            "type": "integer",
-            "title": "Generations"
-          },
-          "tokens_in": {
-            "type": "integer",
-            "title": "Tokens In"
-          },
-          "tokens_out": {
-            "type": "integer",
-            "title": "Tokens Out"
-          },
-          "cost_usd": {
-            "type": "string",
-            "title": "Cost Usd"
-          },
-          "local": {
-            "type": "boolean",
-            "title": "Local"
-          }
-        },
-        "type": "object",
-        "required": [
-          "model",
-          "calls",
-          "unpriced_calls",
-          "generations",
-          "tokens_in",
-          "tokens_out",
-          "cost_usd",
-          "local"
-        ],
-        "title": "ModelSpend",
-        "description": "What one model has cost, over all its recorded calls.\n\nAttributes:\n    model: The model, as the API names it.\n    calls: Its attempts to answer, also those that failed.\n    unpriced_calls: How many of them had no known price.\n    generations: How many of them gave a usable answer.\n    tokens_in: Tokens read.\n    tokens_out: Tokens written, reasoning included.\n    cost_usd: What the calls with a price add up to.\n    local: Whether it runs on the user's computer, where nothing is paid."
       },
       "ModelsOut": {
         "properties": {
@@ -5364,7 +5315,11 @@
             "type": "integer",
             "title": "Generations"
           },
-          "average_cost_usd": {
+          "resumes": {
+            "type": "integer",
+            "title": "Resumes"
+          },
+          "average_resume_usd": {
             "anyOf": [
               {
                 "type": "string"
@@ -5373,14 +5328,14 @@
                 "type": "null"
               }
             ],
-            "title": "Average Cost Usd"
+            "title": "Average Resume Usd"
           },
-          "by_model": {
+          "by_task": {
             "items": {
-              "$ref": "#/components/schemas/ModelSpend"
+              "$ref": "#/components/schemas/TaskSpend"
             },
             "type": "array",
-            "title": "By Model"
+            "title": "By Task"
           },
           "larger_model": {
             "anyOf": [
@@ -5399,12 +5354,13 @@
           "calls",
           "unpriced_calls",
           "generations",
-          "average_cost_usd",
-          "by_model",
+          "resumes",
+          "average_resume_usd",
+          "by_task",
           "larger_model"
         ],
         "title": "Spend",
-        "description": "What every billed call adds up to, at the price of its day.\n\nAn estimate: the bill is the provider's. A local model is only in by_model:\nits calls are free, and would lower the average of the ones that are paid.\n\nAttributes:\n    cost_usd: What the calls with a known price add up to.\n    calls: The attempts of a model to answer, also those that failed.\n    unpriced_calls: How many of them cost_usd leaves out.\n    generations: How many of them gave a usable answer.\n    average_cost_usd: The whole cost over the generations, so a failed call\n        raises it. None with no generation, or if a price is missing.\n    by_model: The same, for each model, the local ones too.\n    larger_model: The one to upgrade to; None if there is none larger than\n        the one that is set up, or if that one is local."
+        "description": "What every billed call adds up to, at the price of its day.\n\nAn estimate: the bill is the provider's. A local model is only in by_task:\nits calls are free, and would lower the average of the ones that are paid.\n\nAttributes:\n    cost_usd: What the calls with a known price add up to.\n    calls: The attempts of a model to answer, also those that failed.\n    unpriced_calls: How many of them cost_usd leaves out.\n    generations: How many of them gave a usable answer.\n    resumes: How many of those were a resume adapted to a posting.\n    average_resume_usd: What the calls for resumes cost over the resumes, so\n        a failed one raises it. None with no resume, or if the price of one\n        of those calls is missing.\n    by_task: The same, for each task and model, the local ones too.\n    larger_model: The one to upgrade to; None if there is none larger than\n        the one that is set up, or if that one is local."
       },
       "StatusChangeOut": {
         "properties": {
@@ -5529,6 +5485,65 @@
         ],
         "title": "SyncSummary",
         "description": "What a sync did.\n\nAttributes:\n    sources: One per source that ran, in the order they were given.\n    new_postings: Postings no source had listed before.\n    closed_postings: Postings closed because no source lists them anymore.\n    orphans_closed: Postings closed because they were left without any\n        sighting: their source renamed them."
+      },
+      "TaskSpend": {
+        "properties": {
+          "task": {
+            "type": "string",
+            "enum": [
+              "resume",
+              "import",
+              "summary"
+            ],
+            "title": "Task"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "unpriced_calls": {
+            "type": "integer",
+            "title": "Unpriced Calls"
+          },
+          "generations": {
+            "type": "integer",
+            "title": "Generations"
+          },
+          "tokens_in": {
+            "type": "integer",
+            "title": "Tokens In"
+          },
+          "tokens_out": {
+            "type": "integer",
+            "title": "Tokens Out"
+          },
+          "cost_usd": {
+            "type": "string",
+            "title": "Cost Usd"
+          },
+          "local": {
+            "type": "boolean",
+            "title": "Local"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task",
+          "model",
+          "calls",
+          "unpriced_calls",
+          "generations",
+          "tokens_in",
+          "tokens_out",
+          "cost_usd",
+          "local"
+        ],
+        "title": "TaskSpend",
+        "description": "What one model has cost in one task, over all its recorded calls.\n\nAttributes:\n    task: What the calls were for.\n    model: The model, as the API names it.\n    calls: Its attempts to answer, also those that failed.\n    unpriced_calls: How many of them had no known price.\n    generations: How many of them gave a usable answer.\n    tokens_in: Tokens read.\n    tokens_out: Tokens written, reasoning included.\n    cost_usd: What the calls with a price add up to.\n    local: Whether it runs on the user's computer, where nothing is paid."
       },
       "Translation": {
         "properties": {

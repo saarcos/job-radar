@@ -41,7 +41,8 @@ Run it whole with `verify.mjs drive adapt-resume`. Its steps:
   `getByRole('button', { name: 'Regenerate' }).click()`. The address becomes
   `/resume-versions/2`, and the posting has two versions.
 - **Reopen.** `Back to the posting`, then `Open resume`: version 2, with nothing written.
-- **Cost.** In Investment, the region `By model` says `$0.14`, and `/api/spend` two calls.
+- **Cost.** In Investment, the row `Adapted resumes` says `$0.14`, and `/api/spend`
+  two calls.
 - **Proof.** `writing`, `marked`, `edited`, `regenerated`, `investment` and `resume.pdf`.
   Open the PDF: the headline is the edited one.
 

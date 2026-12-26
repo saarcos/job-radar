@@ -165,7 +165,8 @@ def test_a_pdf_comes_back_as_a_draft_and_nothing_is_stored(client, session, mode
     assert schema is ImportedFacts
     assert facts(client) == EMPTY
     # It was paid for, and for no posting.
-    assert [call.job_posting_id for call in calls(session)] == [None]
+    (call,) = calls(session)
+    assert (call.task, call.job_posting_id) == ("import", None)
 
 
 def test_what_the_user_types_comes_back_as_a_draft(client, session, model):
@@ -177,7 +178,7 @@ def test_what_the_user_types_comes_back_as_a_draft(client, session, model):
     assert TYPED in user
     assert "exactly as it is written" not in system
     assert facts(client) == EMPTY
-    assert len(calls(session)) == 1
+    assert [call.task for call in calls(session)] == ["import"]
 
 
 def test_what_the_model_changed_comes_with_the_draft(client, model):

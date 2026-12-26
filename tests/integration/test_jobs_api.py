@@ -389,10 +389,10 @@ def usage(cost: str | None) -> LLMUsage:
 def test_the_detail_adds_up_what_the_posting_has_cost(client, session):
     posting = add_posting(session, "Backend Engineer")
     other = add_posting(session, "Frontend Engineer")
-    add_calls(session, posting, [usage("0.07")])
+    add_calls(session, "resume", posting, [usage("0.07")])
     # Paid for, like the one that worked.
-    add_calls(session, posting, [usage("0.03")], error="cut short")
-    add_calls(session, None, [usage("5")])
+    add_calls(session, "resume", posting, [usage("0.03")], error="cut short")
+    add_calls(session, "resume", None, [usage("5")])
     session.commit()
 
     assert client.get(f"/api/jobs/{posting}").json()["spent_usd"] == "0.100000"
@@ -401,8 +401,8 @@ def test_the_detail_adds_up_what_the_posting_has_cost(client, session):
 
 def test_what_a_posting_has_cost_is_unknown_if_a_price_is(client, session):
     posting = add_posting(session, "Backend Engineer")
-    add_calls(session, posting, [usage("0.07")])
-    add_calls(session, posting, [usage(None)])
+    add_calls(session, "resume", posting, [usage("0.07")])
+    add_calls(session, "resume", posting, [usage(None)])
     session.commit()
 
     assert client.get(f"/api/jobs/{posting}").json()["spent_usd"] is None

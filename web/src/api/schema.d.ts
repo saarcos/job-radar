@@ -1523,9 +1523,9 @@ export interface components {
          *
          *     Attributes:
          *         model: The model, as the API names it.
-         *         cost_usd: The billed calls, failed ones included, at its price of
-         *             today. It is a guess: it would not write the same. None with no
-         *             calls, or if it is no more than what was spent.
+         *         cost_usd: The billed calls for resumes, failed ones included, at its
+         *             price of today. It is a guess: it would not write the same. None
+         *             with no calls, or if it is no more than what they cost.
          */
         LargerModel: {
             /** Model */
@@ -1600,38 +1600,6 @@ export interface components {
             key: string | null;
             /** Ready */
             ready: boolean;
-            /** Local */
-            local: boolean;
-        };
-        /**
-         * ModelSpend
-         * @description What one model has cost, over all its recorded calls.
-         *
-         *     Attributes:
-         *         model: The model, as the API names it.
-         *         calls: Its attempts to answer, also those that failed.
-         *         unpriced_calls: How many of them had no known price.
-         *         generations: How many of them gave a usable answer.
-         *         tokens_in: Tokens read.
-         *         tokens_out: Tokens written, reasoning included.
-         *         cost_usd: What the calls with a price add up to.
-         *         local: Whether it runs on the user's computer, where nothing is paid.
-         */
-        ModelSpend: {
-            /** Model */
-            model: string;
-            /** Calls */
-            calls: number;
-            /** Unpriced Calls */
-            unpriced_calls: number;
-            /** Generations */
-            generations: number;
-            /** Tokens In */
-            tokens_in: number;
-            /** Tokens Out */
-            tokens_out: number;
-            /** Cost Usd */
-            cost_usd: string;
             /** Local */
             local: boolean;
         };
@@ -2152,7 +2120,7 @@ export interface components {
          * Spend
          * @description What every billed call adds up to, at the price of its day.
          *
-         *     An estimate: the bill is the provider's. A local model is only in by_model:
+         *     An estimate: the bill is the provider's. A local model is only in by_task:
          *     its calls are free, and would lower the average of the ones that are paid.
          *
          *     Attributes:
@@ -2160,9 +2128,11 @@ export interface components {
          *         calls: The attempts of a model to answer, also those that failed.
          *         unpriced_calls: How many of them cost_usd leaves out.
          *         generations: How many of them gave a usable answer.
-         *         average_cost_usd: The whole cost over the generations, so a failed call
-         *             raises it. None with no generation, or if a price is missing.
-         *         by_model: The same, for each model, the local ones too.
+         *         resumes: How many of those were a resume adapted to a posting.
+         *         average_resume_usd: What the calls for resumes cost over the resumes, so
+         *             a failed one raises it. None with no resume, or if the price of one
+         *             of those calls is missing.
+         *         by_task: The same, for each task and model, the local ones too.
          *         larger_model: The one to upgrade to; None if there is none larger than
          *             the one that is set up, or if that one is local.
          */
@@ -2175,10 +2145,12 @@ export interface components {
             unpriced_calls: number;
             /** Generations */
             generations: number;
-            /** Average Cost Usd */
-            average_cost_usd: string | null;
-            /** By Model */
-            by_model: components["schemas"]["ModelSpend"][];
+            /** Resumes */
+            resumes: number;
+            /** Average Resume Usd */
+            average_resume_usd: string | null;
+            /** By Task */
+            by_task: components["schemas"]["TaskSpend"][];
             larger_model: components["schemas"]["LargerModel"] | null;
         };
         /** StatusChangeOut */
@@ -2240,6 +2212,44 @@ export interface components {
             closed_postings: number;
             /** Orphans Closed */
             orphans_closed: number;
+        };
+        /**
+         * TaskSpend
+         * @description What one model has cost in one task, over all its recorded calls.
+         *
+         *     Attributes:
+         *         task: What the calls were for.
+         *         model: The model, as the API names it.
+         *         calls: Its attempts to answer, also those that failed.
+         *         unpriced_calls: How many of them had no known price.
+         *         generations: How many of them gave a usable answer.
+         *         tokens_in: Tokens read.
+         *         tokens_out: Tokens written, reasoning included.
+         *         cost_usd: What the calls with a price add up to.
+         *         local: Whether it runs on the user's computer, where nothing is paid.
+         */
+        TaskSpend: {
+            /**
+             * Task
+             * @enum {string}
+             */
+            task: "resume" | "import" | "summary";
+            /** Model */
+            model: string;
+            /** Calls */
+            calls: number;
+            /** Unpriced Calls */
+            unpriced_calls: number;
+            /** Generations */
+            generations: number;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+            /** Cost Usd */
+            cost_usd: string;
+            /** Local */
+            local: boolean;
         };
         /**
          * Translation

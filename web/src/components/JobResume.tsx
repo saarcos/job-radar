@@ -30,7 +30,7 @@ export function JobResume({ job }: { job: JobDetail }) {
   const missing = facts.data && missingIn(facts.data)
   const noKey = model.data?.ready === false
   const error = versions.error ?? resume.error
-  const average = spend.data?.average_cost_usd
+  const average = spend.data?.average_resume_usd
 
   function ask() {
     resume.mutate(

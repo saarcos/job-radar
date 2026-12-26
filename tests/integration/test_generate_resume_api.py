@@ -136,7 +136,8 @@ def test_a_resume_is_generated_and_downloaded(client: TestClient, session: Sessi
     printed = pdf_text(client, body["id"])
     assert "Designed the API." in printed
     assert "ada@example.com" in printed
-    assert [call.job_posting_id for call in calls(session)] == [posting]
+    (call,) = calls(session)
+    assert (call.task, call.job_posting_id) == ("resume", posting)
 
 
 def test_the_model_gets_the_posting_and_the_facts_without_the_contact_data(
@@ -414,7 +415,8 @@ def test_a_failed_call_is_recorded_and_saves_no_resume(
     assert response.status_code == 502
     assert response.json()["detail"] == "the answer was cut short"
     (call,) = calls(session)
-    assert (call.job_posting_id, call.tokens_out, call.error) == (
+    assert (call.task, call.job_posting_id, call.tokens_out, call.error) == (
+        "resume",
         posting,
         16000,
         "the answer was cut short",

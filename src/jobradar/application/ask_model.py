@@ -4,13 +4,14 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.repositories.llm_calls import add_calls
-from jobradar.ports.llm import LLMClient, LLMError, LLMResult
+from jobradar.ports.llm import LLMClient, LLMError, LLMResult, LLMTask
 
 
 def ask_model[T: BaseModel](
     session: Session,
     llm: LLMClient,
     *,
+    task: LLMTask,
     system: str,
     user: str,
     schema: type[T],
@@ -23,6 +24,7 @@ def ask_model[T: BaseModel](
     no transaction open.
 
     Args:
+        task: What the call is for.
         job_posting_id: The posting it is for; None if it is for none.
 
     Raises:
@@ -32,9 +34,9 @@ def ask_model[T: BaseModel](
     try:
         result = llm.complete_structured(system=system, user=user, schema=schema)
     except LLMError as error:
-        add_calls(session, job_posting_id, error.usage, error=str(error))
+        add_calls(session, task, job_posting_id, error.usage, error=str(error))
         session.commit()
         raise
-    add_calls(session, job_posting_id, result.usage)
+    add_calls(session, task, job_posting_id, result.usage)
     session.commit()
     return result

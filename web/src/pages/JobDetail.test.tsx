@@ -631,7 +631,7 @@ describe('the resume for a posting', () => {
     { average: '0.069581', there: true },
     { average: null, there: false },
   ])('says what an attempt costs only if it is known: $average', async ({ average, there }) => {
-    api.spend = () => ({ body: spend({ average_cost_usd: average }) })
+    api.spend = () => ({ body: spend({ average_resume_usd: average }) })
     renderScreen('/jobs/1')
     await screen.findByText(/^Your machine rewrites it/)
     await waitFor(() => expect(api.requests).toContain('GET /api/spend'))

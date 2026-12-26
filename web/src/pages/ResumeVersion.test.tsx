@@ -601,8 +601,8 @@ describe('the instructions the terminal has ready', () => {
   test.each([
     ['0.069581', 'Regenerating costs about US$0.07. Rewriting by hand costs you.'],
     ['0.004', 'Regenerating costs less than US$0.01. Rewriting by hand costs you.'],
-  ])('come with what a call costs on average: %s', async (average_cost_usd, says) => {
-    api.spend = () => ({ body: spend({ average_cost_usd }) })
+  ])('come with what a call costs on average: %s', async (average_resume_usd, says) => {
+    api.spend = () => ({ body: spend({ average_resume_usd }) })
     renderScreen('/resume-versions/7')
 
     expect(await screen.findByText(says)).toBeDefined()
@@ -620,7 +620,7 @@ describe('the instructions the terminal has ready', () => {
   })
 
   test('say no price if none is known', async () => {
-    api.spend = () => ({ body: spend({ average_cost_usd: null }) })
+    api.spend = () => ({ body: spend({ average_resume_usd: null }) })
     renderScreen('/resume-versions/7')
 
     await field('Headline')

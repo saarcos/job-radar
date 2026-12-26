@@ -15,6 +15,15 @@ def test_a_known_model_has_a_cost_and_says_with_which_prices():
     assert usage.prices_version
 
 
+# The ones that the manual suggests to summarize a posting.
+@pytest.mark.parametrize(
+    ("provider", "model"),
+    [("anthropic", "claude-sonnet-5-6"), ("openai", "gpt-6.2-sol")],
+)
+def test_the_models_suggested_for_a_summary_have_a_price(provider, model):
+    assert priced(provider, model, 1000, 1000).cost_usd
+
+
 def test_input_and_output_are_priced_apart():
     read = priced("anthropic", "claude-opus-5-5", 1000, 0).cost_usd
     written = priced("anthropic", "claude-opus-5-5", 0, 1000).cost_usd

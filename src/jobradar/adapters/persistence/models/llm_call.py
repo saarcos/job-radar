@@ -1,10 +1,19 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, ForeignKey, Identity, Numeric, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Identity,
+    Numeric,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jobradar.adapters.persistence.models.base import Base
+from jobradar.ports.llm import LLMTask
 
 
 class LLMCallRow(Base):
@@ -16,6 +25,7 @@ class LLMCallRow(Base):
     Attributes:
         id: Surrogate key.
         created_at: When it was recorded.
+        task: What it was for.
         model: The model, as the API names it.
         job_posting_id: The posting it was made for; None if it was for none.
         tokens_in: Tokens read.
@@ -28,9 +38,15 @@ class LLMCallRow(Base):
     """
 
     __tablename__ = "llm_calls"
+    __table_args__ = (
+        # The values of ports.llm.LLMTask.
+        CheckConstraint("task IN ('resume', 'import', 'summary')", name="task"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # LLMTask for mypy, text for Postgres: see JobPostingRow.language.
+    task: Mapped[LLMTask] = mapped_column(Text)
     model: Mapped[str]
     job_posting_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("job_postings.id")

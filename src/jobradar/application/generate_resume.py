@@ -121,6 +121,7 @@ def _write(
     result = ask_model(
         session,
         llm,
+        task="resume",
         system=SYSTEM,
         user=message,
         schema=AdaptedResume,
