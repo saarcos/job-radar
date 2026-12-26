@@ -122,7 +122,7 @@ What counts as proof:
 - **Say what the fakes leave out.** The model returns the facts as they are plus "It ran on
   Kubernetes.", and the only source lists three postings of `Synced Example`. So this never
   proves a prompt, a provider (Anthropic, OpenAI, Ollama), importing a resume with a model, or
-  reading Get on Board and We Work Remotely. For those, run their tests in
+  reading Get on Board and Himalayas. For those, run their tests in
   `tests/unit/adapters/`, and tell the user what is left to try for real, because it may cost
   money.
 

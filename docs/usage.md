@@ -54,12 +54,20 @@ list. Next to its name, **Edit** changes all it filters by, and **+ Add a profil
 last option of that list, makes another one. Mark every region you belong to: they are
 not deduced from your country.
 
-Press **Check sources** to fetch the postings. Your resume is under **Resume**,
+Press **Check sources** to fetch the postings of Get on Board and Himalayas. Himalayas has
+over 100,000, so it is asked only for those of software that take the country of your
+**default** profile, or the whole world if it has none. It keeps its answers for some four
+hours: checking again before that brings nothing new from it. Your resume is under **Resume**,
 where you can change it whenever you want. **Download PDF** there gives it to you
 on A4, with all of it, in the language you wrote it in.
 
-With a country in the profile, the list also says what each posting that is open to
-the whole world tells of it in its text:
+**Open in Himalayas** takes you to the posting there, and from it to the company, often on
+its own site. Anyone with a company can post, so look at the address before you give your
+data, and leave if it asks for money or to install something.
+
+With a country in the profile, the list also says what a posting that is open to the
+whole world tells of it in its text. Only those of We Work Remotely say it in a way that it
+can read, and that source is turned off, so new postings have no mark:
 
 - **Open to you**: it names your country or one of your regions.
 - **Maybe only**: it names other places, but may hire outside them: "United States | Remote", or

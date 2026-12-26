@@ -12,9 +12,9 @@ resume to each one, and flags what the model made up.
 
 ## What it does
 
-- **One list.** It reads Get on Board and We Work Remotely, joins the postings that are on
-  both, and filters them by words, level, region and language. A Chrome extension adds the
-  LinkedIn posting you have open.
+- **One list.** It reads Get on Board and [Himalayas](https://himalayas.app), joins the
+  postings that are on both, and filters them by words, level, region and language. A Chrome
+  extension adds the LinkedIn posting you have open.
 - **A summary before you read.** Press a button and a language model says what the work is,
   what it asks for and what could put you off: for free with one that runs on your own
   computer, or for about US$0.01.
@@ -72,7 +72,8 @@ Each one has a price:
   price: it does not understand the text. "Helped to build" turned into "led" gets through.
 - **It warns, and never blocks.** You sign the resume, so you decide. The price: you can
   send one with a mistake it had marked.
-- **Sources are read by API or RSS, never scraped.** The price: fewer sources. LinkedIn is
+- **Sources are read by API or RSS, never scraped, and applying has to be free.** The price:
+  fewer sources. We Work Remotely is turned off since it charges to apply, and LinkedIn is
   only the posting you have open, sent by hand.
 - **A failed sync closes nothing.** A posting closes when a check that worked no longer
   finds it, and none does if over half of a source disappears at once. The price: a closed
@@ -99,12 +100,12 @@ flowchart TB
         app --> sources(["Port: job source"])
         pdf --> weasy["WeasyPrint"]
         model --> llm["Adapters<br>Anthropic, OpenAI, Ollama"]
-        sources --> boards["Adapters<br>Get on Board, We Work Remotely"]
+        sources --> boards["Adapters<br>Get on Board, Himalayas"]
     end
 
     llm --> provider["The provider you choose<br>with your key"]
     llm --> ollama["Ollama<br>on your machine, outside Docker"]
-    boards --> feeds["Their public API and RSS"]
+    boards --> feeds["Their public APIs"]
 ```
 
 The domain is plain Python: it knows nothing about the web, the database or the model. What
