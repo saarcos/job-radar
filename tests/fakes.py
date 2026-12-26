@@ -1,4 +1,6 @@
 from collections.abc import Sequence
+from threading import Event
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -67,3 +69,23 @@ class FakeLLMClient:
         # A test that gives an answer of another shape is wrong, not the model.
         assert isinstance(self._answer, schema), f"no {schema.__name__} to answer"
         return LLMResult(self._answer, "fake", (LLMUsage("fake", 0, 0, None, None),))
+
+
+class BlockedLLMClient(FakeLLMClient):
+    """A model whose first answer waits until the test lets it.
+
+    Attributes:
+        asked: Set once the model has been asked.
+        may_answer: The test sets it to let the first answer go.
+    """
+
+    def __init__(self, answer: BaseModel) -> None:
+        super().__init__(answer)
+        self.asked = Event()
+        self.may_answer = Event()
+
+    def complete_structured(self, **request: Any):
+        if not self.asked.is_set():
+            self.asked.set()
+            assert self.may_answer.wait(timeout=10)
+        return super().complete_structured(**request)

@@ -150,6 +150,20 @@ class _PostingDetailOut(_PostingOut):
     closed_at: datetime | None
 
 
+class PostingSummaryOut(BaseModel):
+    """What a model read in a posting."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    work: str
+    # What it asks for, up to five and the hardest to meet first, and the terms
+    # that could make someone turn it down. Either may be empty.
+    requirements: list[str]
+    conditions: list[str]
+    # The one that wrote it, which may not be the one that is set up now.
+    model: str
+
+
 class JobDetailOut(_PostingDetailOut):
     """One posting whole, with a link to it at each source."""
 
@@ -165,6 +179,8 @@ class JobDetailOut(_PostingDetailOut):
     match: Match | None
     # None if a call has no known price.
     spent_usd: Decimal | None
+    # None if there is none of the text it has now.
+    summary: PostingSummaryOut | None
 
     @classmethod
     def of(cls, job: JobDetail) -> Self:
@@ -175,6 +191,11 @@ class JobDetailOut(_PostingDetailOut):
             if job.application is None
             else ApplicationOut.model_validate(job.application)
         )
+        summary = (
+            None
+            if job.summary is None
+            else PostingSummaryOut.model_validate(job.summary)
+        )
         return cls(
             **dict(posting),
             sources=_sources(job),
@@ -184,6 +205,7 @@ class JobDetailOut(_PostingDetailOut):
             application=application,
             match=job.match,
             spent_usd=job.spent_usd,
+            summary=summary,
         )
 
 
@@ -546,6 +568,8 @@ class ModelsOut(BaseModel):
     resume: ModelOut
     # Reads a resume, or what the user types about themselves.
     import_: ModelOut = Field(serialization_alias="import")
+    # Summarizes a posting.
+    summary: ModelOut
 
 
 class AdaptedBulletIn(_WholeIn):

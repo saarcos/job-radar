@@ -66,6 +66,7 @@ export function posting(fields: Partial<JobDetail> & { id: number }): JobDetail 
     application: null,
     match: null,
     spent_usd: '0',
+    summary: null,
     ...fields,
   }
 }
@@ -389,6 +390,7 @@ export class FakeApi {
   models: Models = {
     resume: { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true, local: false },
     import: { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true, local: false },
+    summary: { name: 'claude-opus-5-5', key: 'ANTHROPIC_API_KEY', ready: true, local: false },
   }
   /** What a model answers when it reads a PDF or what the user typed. */
   draft: () => Promise<Answer> | Answer = () => ({

@@ -3,17 +3,19 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi import status as http
 
-from jobradar.api.dependencies import DbSession
+from jobradar.api.dependencies import DbSession, SummaryModel
 from jobradar.api.schemas import (
     HandpickedOut,
     JobDetailOut,
     JobPageOut,
     JobStatusIn,
     LinkedInPostingIn,
+    PostingSummaryOut,
 )
 from jobradar.application.handpick import handpick_linkedin, remove_linkedin
 from jobradar.application.job_detail import get_job, set_status
 from jobradar.application.list_jobs import list_handpicked, list_jobs
+from jobradar.application.summarize_posting import summarize_posting
 from jobradar.domain.entities import Status
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -86,6 +88,28 @@ def mark_job(
     return JobDetailOut.of(
         set_status(session, job_id, body.status, profile_id=profile_id)
     )
+
+
+@router.post(
+    "/{job_id}/summary",
+    responses={
+        http.HTTP_404_NOT_FOUND: {"description": "No such posting"},
+        http.HTTP_409_CONFLICT: {
+            "description": "The posting has no description, or it is already being"
+            " summarized"
+        },
+        http.HTTP_502_BAD_GATEWAY: {"description": "The model gave no answer"},
+    },
+)
+def summarize_job(
+    session: DbSession, model: SummaryModel, job_id: int
+) -> PostingSummaryOut:
+    """What the job is, what it asks for and its conditions, in English.
+
+    Returns the summary there is, unless the text of the posting has changed. If
+    there is none, asks the model, which may cost money and takes a while.
+    """
+    return PostingSummaryOut.model_validate(summarize_posting(session, model, job_id))
 
 
 @router.post(

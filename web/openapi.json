@@ -267,6 +267,58 @@
         }
       }
     },
+    "/api/jobs/{job_id}/summary": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Summarize Job",
+        "description": "What the job is, what it asks for and its conditions, in English.\n\nReturns the summary there is, unless the text of the posting has changed. If\nthere is none, asks the model, which may cost money and takes a while.",
+        "operationId": "summarize_job_api_jobs__job_id__summary_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostingSummaryOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such posting"
+          },
+          "409": {
+            "description": "The posting has no description, or it is already being summarized"
+          },
+          "502": {
+            "description": "The model gave no answer"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jobs/linkedin": {
       "post": {
         "tags": [
@@ -3551,6 +3603,16 @@
               }
             ],
             "title": "Spent Usd"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostingSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -3579,7 +3641,8 @@
           "years",
           "application",
           "match",
-          "spent_usd"
+          "spent_usd",
+          "summary"
         ],
         "title": "JobDetailOut",
         "description": "One posting whole, with a link to it at each source."
@@ -4013,12 +4076,16 @@
           },
           "import": {
             "$ref": "#/components/schemas/ModelOut"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ModelOut"
           }
         },
         "type": "object",
         "required": [
           "resume",
-          "import"
+          "import",
+          "summary"
         ],
         "title": "ModelsOut",
         "description": "The model of each task."
@@ -4081,6 +4148,41 @@
         ],
         "title": "PlaceOut",
         "description": "Whether a posting seems to take the user's country.\n\n`open` takes it, `no` hires only elsewhere, and `check` names other places\nwithout saying that it hires only there."
+      },
+      "PostingSummaryOut": {
+        "properties": {
+          "work": {
+            "type": "string",
+            "title": "Work"
+          },
+          "requirements": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requirements"
+          },
+          "conditions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Conditions"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "work",
+          "requirements",
+          "conditions",
+          "model"
+        ],
+        "title": "PostingSummaryOut",
+        "description": "What a model read in a posting."
       },
       "Preview": {
         "properties": {

@@ -17,7 +17,12 @@ from fastapi import FastAPI, Query
 from pydantic import BaseModel
 
 from jobradar.adapters.persistence.db import get_sessionmaker
-from jobradar.api.dependencies import import_model, job_sources, resume_model
+from jobradar.api.dependencies import (
+    import_model,
+    job_sources,
+    resume_model,
+    summary_model,
+)
 from jobradar.api.main import app as jobradar
 from jobradar.config import get_settings
 from jobradar.domain.entities import JobData
@@ -76,6 +81,33 @@ class SlowModel:
         return LLMResult(schema.model_validate(answer), "testbed", (usage,))
 
 
+class SlowReader:
+    """Reads the same in every posting."""
+
+    def complete_structured[T: BaseModel](
+        self,
+        *,
+        system: str,
+        user: str,
+        schema: type[T],
+        max_tokens: int = 16000,
+    ) -> LLMResult[T]:
+        time.sleep(MODEL_SECONDS)
+        answer = {
+            "work": "Own what you build, from the first draft to its maintenance.",
+            "requirements": ["Clear writing", "Work with other areas"],
+            "place": "",
+            "contract": "",
+            "hours": "",
+            "on_call": "On-call one week out of six",
+            "in_person": "",
+            "clearance": "",
+            "language": "",
+        }
+        usage = LLMUsage("testbed", 2300, 300, Decimal("0.01"), "testbed")
+        return LLMResult(schema.model_validate(answer), "testbed", (usage,))
+
+
 class SlowSource(FakeSource):
     """Lists three postings, after a while."""
 
@@ -112,6 +144,7 @@ class SlowSource(FakeSource):
 
 jobradar.dependency_overrides[resume_model] = SlowModel
 jobradar.dependency_overrides[import_model] = SlowModel
+jobradar.dependency_overrides[summary_model] = SlowReader
 jobradar.dependency_overrides[job_sources] = lambda: (SlowSource(),)
 
 

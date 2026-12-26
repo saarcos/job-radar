@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     # In place of llm_model, for one task. The properties below have the result.
     llm_model_resume: str | None = None
     llm_model_import: str | None = None
+    llm_model_summary: str | None = None
     # Optional: without them everything but what calls a model works. SecretStr
     # keeps them out of logs and tracebacks.
     anthropic_api_key: SecretStr | None = None
@@ -59,7 +60,9 @@ class Settings(BaseSettings):
     # docker-compose.yml points the api container at the computer it runs on.
     ollama_url: HttpUrl = HttpUrl("http://127.0.0.1:11434")
 
-    @field_validator("llm_model", "llm_model_resume", "llm_model_import")
+    @field_validator(
+        "llm_model", "llm_model_resume", "llm_model_import", "llm_model_summary"
+    )
     @classmethod
     def _names_a_known_provider(cls, value: str | None) -> str | None:
         if value is None:
@@ -82,6 +85,7 @@ class Settings(BaseSettings):
         "openai_api_key",
         "llm_model_resume",
         "llm_model_import",
+        "llm_model_summary",
         mode="before",
     )
     @classmethod
@@ -97,6 +101,11 @@ class Settings(BaseSettings):
     def import_model(self) -> ModelChoice:
         """The model that reads a resume, or what the user types about themselves."""
         return self._chosen(self.llm_model_import)
+
+    @property
+    def summary_model(self) -> ModelChoice:
+        """The model that summarizes a posting."""
+        return self._chosen(self.llm_model_summary)
 
     def _chosen(self, own: str | None) -> ModelChoice:
         provider, _, name = (own or self.llm_model).partition(":")

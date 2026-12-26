@@ -17,10 +17,14 @@ QWEN = {"name": "qwen3.5:9b", "key": None, "ready": True, "local": True}
 @pytest.mark.parametrize(
     ("models", "answer"),
     [
-        ({}, {"resume": OPUS, "import": OPUS}),
+        ({}, {"resume": OPUS, "import": OPUS, "summary": OPUS}),
         (
             {"llm_model_import": "ollama:qwen3.5:9b"},
-            {"resume": OPUS, "import": QWEN},
+            {"resume": OPUS, "import": QWEN, "summary": OPUS},
+        ),
+        (
+            {"llm_model_summary": "ollama:qwen3.5:9b"},
+            {"resume": OPUS, "import": OPUS, "summary": QWEN},
         ),
         # The key of the other provider is of no use.
         (
@@ -33,6 +37,7 @@ QWEN = {"name": "qwen3.5:9b", "key": None, "ready": True, "local": True}
                     "local": False,
                 },
                 "import": OPUS,
+                "summary": OPUS,
             },
         ),
     ],
@@ -45,6 +50,7 @@ def test_each_task_says_if_its_model_has_its_key_and_never_the_key(models, answe
         openai_api_key=None,
         **{"llm_model": "anthropic:claude-opus-5-5"}
         | {"llm_model_resume": None, "llm_model_import": None}
+        | {"llm_model_summary": None}
         | models,
     )
     app.dependency_overrides[get_settings] = lambda: settings

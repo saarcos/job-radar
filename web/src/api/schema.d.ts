@@ -75,6 +75,29 @@ export interface paths {
         patch: operations["mark_job_api_jobs__job_id__patch"];
         trace?: never;
     };
+    "/api/jobs/{job_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Summarize Job
+         * @description What the job is, what it asks for and its conditions, in English.
+         *
+         *     Returns the summary there is, unless the text of the posting has changed. If
+         *     there is none, asks the model, which may cost money and takes a while.
+         */
+        post: operations["summarize_job_api_jobs__job_id__summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/linkedin": {
         parameters: {
             query?: never;
@@ -1444,6 +1467,7 @@ export interface components {
             match: components["schemas"]["Match"] | null;
             /** Spent Usd */
             spent_usd: string | null;
+            summary: components["schemas"]["PostingSummaryOut"] | null;
         };
         /** JobPageOut */
         JobPageOut: {
@@ -1610,6 +1634,7 @@ export interface components {
         ModelsOut: {
             resume: components["schemas"]["ModelOut"];
             import: components["schemas"]["ModelOut"];
+            summary: components["schemas"]["ModelOut"];
         };
         /**
          * PlaceMark
@@ -1646,6 +1671,20 @@ export interface components {
             verdict: "open" | "check" | "no";
             /** Places */
             places: string[];
+        };
+        /**
+         * PostingSummaryOut
+         * @description What a model read in a posting.
+         */
+        PostingSummaryOut: {
+            /** Work */
+            work: string;
+            /** Requirements */
+            requirements: string[];
+            /** Conditions */
+            conditions: string[];
+            /** Model */
+            model: string;
         };
         /**
          * Preview
@@ -2470,6 +2509,58 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    summarize_job_api_jobs__job_id__summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostingSummaryOut"];
+                };
+            };
+            /** @description No such posting */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The posting has no description, or it is already being summarized */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The model gave no answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

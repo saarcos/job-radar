@@ -36,6 +36,7 @@ ALL_TABLES = (
     POSTINGS_TABLES
     | FACTS_TABLES
     | {"resume_versions", "llm_calls", "application_status_changes"}
+    | {"posting_summaries"}
 )
 
 

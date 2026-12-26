@@ -14,4 +14,5 @@ def read_models(settings: AppSettings) -> ModelsOut:
     return ModelsOut(
         resume=ModelOut.of(settings.resume_model),
         import_=ModelOut.of(settings.import_model),
+        summary=ModelOut.of(settings.summary_model),
     )
