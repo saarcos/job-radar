@@ -2,7 +2,12 @@
 
 import pytest
 
-from jobradar.domain.places import PlaceMark, parse_places, place_mark
+from jobradar.domain.places import (
+    PlaceMark,
+    default_places,
+    parse_places,
+    place_mark,
+)
 from jobradar.domain.region import REGIONS, WORLDWIDE, Eligibility
 
 LATAM = ("latam", "south_america")
@@ -268,3 +273,21 @@ def test_every_region_a_profile_can_have_is_in_some_name(region):
 def test_a_file_with_a_mistake_is_refused(toml, error):
     with pytest.raises(ValueError, match=error):
         parse_places(toml)
+
+
+# A country by its name
+
+
+@pytest.mark.parametrize(
+    ("name", "code"),
+    [
+        ("Ecuador", "EC"),
+        ("méxico", "MX"),
+        ("Atlantis", None),
+        # A region is not a country, and a name inside a text is not the text.
+        ("Latin America", None),
+        ("Remote in Ecuador", None),
+    ],
+)
+def test_country_named(name, code):
+    assert default_places().country_named(name) == code
