@@ -67,6 +67,18 @@ def matches(
     return all(failed.rule in ignore for failed in _failures(posting, profile, now))
 
 
+def is_elsewhere(posting: StoredPosting, profile: SearchProfile, now: datetime) -> bool:
+    """Whether the profile would show this posting if it hired where the user is.
+
+    Args:
+        now: The current time, given so the rules stay pure.
+    """
+    but_for_place: tuple[Rule, ...] = ("region",)
+    return _region(posting, profile) is not None and matches(
+        posting, profile, now, ignore=but_for_place
+    )
+
+
 def reasons(
     posting: StoredPosting, profile: SearchProfile, now: datetime
 ) -> list[Rejection]:

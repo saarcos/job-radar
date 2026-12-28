@@ -188,16 +188,55 @@ def test_a_status_lists_only_its_postings(client, one_per_status, status):
 
 
 def test_dismissed_postings_still_have_to_pass_the_other_rules(client, session):
-    add_posting(
-        session,
-        "Elsewhere",
-        status="dismissed",
-        eligible_regions=[],
-        eligible_countries=["US"],
-    )
+    add_posting(session, "Staff Engineer", status="dismissed")
+    profile = add_profile(session, exclude_seniority=["staff"])
+
+    assert titles(client, status="dismissed", profile_id=profile) == []
+
+
+@pytest.fixture
+def only_in_the_us(session) -> dict[str, list[str]]:
+    return {"eligible_regions": [], "eligible_countries": ["US"]}
+
+
+def test_elsewhere_lists_what_only_the_place_leaves_out(
+    client, session, only_in_the_us
+):
+    add_posting(session, "Here", eligible_regions=[], eligible_countries=["EC"])
+    add_posting(session, "Unknown")
+    add_posting(session, "There", **only_in_the_us)
+    add_posting(session, "There, seen", status="seen", **only_in_the_us)
+    add_posting(session, "There, dismissed", status="dismissed", **only_in_the_us)
+    add_posting(session, "Staff, there", **only_in_the_us)
+    ecuador = add_profile(session, country="EC", exclude_seniority=["staff"])
+
+    assert set(titles(client, profile_id=ecuador)) == {"Here", "Unknown"}
+    elsewhere = titles(client, profile_id=ecuador, elsewhere=True)
+    assert set(elsewhere) == {"There", "There, seen"}
+
+
+def test_one_dismissed_out_of_those_elsewhere_can_be_found_again(
+    client, session, only_in_the_us
+):
+    add_posting(session, "There", status="dismissed", **only_in_the_us)
     ecuador = add_profile(session, country="EC")
 
-    assert titles(client, status="dismissed", profile_id=ecuador) == []
+    assert titles(client, status="dismissed", profile_id=ecuador) == ["There"]
+
+
+def test_nothing_is_elsewhere_if_the_profile_does_not_say_where_the_user_is(
+    client, session, only_in_the_us
+):
+    add_posting(session, "There", **only_in_the_us)
+
+    assert titles(client, elsewhere=True) == []
+
+
+@pytest.mark.parametrize("other", [{"handpicked": True}, {"status": "new"}])
+def test_elsewhere_is_a_list_of_its_own(client, other):
+    response = client.get("/api/jobs", params={"elsewhere": True} | other)
+
+    assert response.status_code == 422
 
 
 def test_an_unknown_status_is_a_422(client):

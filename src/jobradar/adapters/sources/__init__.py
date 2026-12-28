@@ -1,4 +1,6 @@
+from jobradar.adapters.sources.ashby import AshbySource
 from jobradar.adapters.sources.getonboard import GetOnBoardSource
+from jobradar.adapters.sources.greenhouse import GreenhouseSource
 from jobradar.adapters.sources.himalayas import HimalayasSource
 from jobradar.adapters.sources.weworkremotely import WeWorkRemotelySource
 from jobradar.ports.job_source import JobSource
@@ -19,4 +21,10 @@ def sources_for(country: str | None) -> tuple[JobSource, ...]:
             other sources list everything they have, and the prefilter compares
             it with each profile.
     """
-    return (GetOnBoardSource(), WeWorkRemotelySource(), HimalayasSource(country))
+    return (
+        GetOnBoardSource(),
+        WeWorkRemotelySource(),
+        HimalayasSource(country),
+        GreenhouseSource(),
+        AshbySource(),
+    )

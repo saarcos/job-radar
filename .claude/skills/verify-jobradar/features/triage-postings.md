@@ -7,6 +7,8 @@ back, and see only what a search profile matches.
 
 - `triage-open` (**driven**): opening a new posting shows it and makes it seen.
 - `triage-tabs` (**driven**): All, New, Seen and Dismissed list what their name says.
+- `triage-abroad`: Abroad, only for a profile with a country or regions, lists what it leaves
+  out only for the place. Its tests are in `tests/integration/test_jobs_api.py`.
 - `triage-dismiss` (**driven**): Dismiss takes it out of the list and opens the next one.
 - `triage-undo` (**driven**): Undo, in the notice at the foot, brings it back.
 - `triage-restore` (**driven**): Restore, on a dismissed posting, brings it back later.

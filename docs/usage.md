@@ -54,7 +54,8 @@ list. Next to its name, **Edit** changes all it filters by, and **+ Add a profil
 last option of that list, makes another one. Mark every region you belong to: they are
 not deduced from your country.
 
-Press **Check sources** to fetch the postings of Get on Board and Himalayas. Himalayas has
+Press **Check sources** to fetch the postings of Get on Board, Himalayas and the job pages
+of some 130 companies. Himalayas has
 over 100,000, so it is asked only for those of software that take the country of your
 **default** profile, or the whole world if it has none. It keeps its answers for some four
 hours: checking again before that brings nothing new from it. Your resume is under **Resume**,
@@ -64,6 +65,18 @@ on A4, with all of it, in the language you wrote it in.
 **Open in Himalayas** takes you to the posting there, and from it to the company, often on
 its own site. Anyone with a company can post, so look at the address before you give your
 data, and leave if it asks for money or to install something.
+
+The companies, such as Anthropic, OpenAI, SpaceX, Stripe or GitLab, are in
+[`companies.toml`](../src/jobradar/adapters/sources/companies.toml): add or remove one there,
+and build the app again. Only their software jobs are kept.
+
+**Abroad**, the last tab of the list, has what matches your profile in everything but the
+place: it hires only where you are not, so it may ask you to move or to have a visa. It is
+there only if the profile says where you are. What you dismiss goes to **Dismissed**, as from
+any other tab. The place is read from the name of an office or a city, and can be wrong.
+
+These companies leave some postings open for months or years, and a profile hides those older
+than its days. To see them, raise the days under **Edit**.
 
 With a country in the profile, the list also says what a posting that is open to the
 whole world tells of it in its text. Only those of We Work Remotely say it in a way that it

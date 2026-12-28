@@ -26,6 +26,7 @@ def read_jobs(
     session: DbSession,
     profile_id: int | None = None,
     handpicked: bool = False,
+    elsewhere: bool = False,
     status: Status | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     # The screen asks for the whole list at once: marking postings moves them
@@ -38,8 +39,15 @@ def read_jobs(
     it, those that may hire only elsewhere, and those that say they do; the most
     recent first in each.
     With `handpicked`, those you sent from LinkedIn, which no profile filters.
+    With `elsewhere`, those the profile leaves out only because they do not hire where
+    the user is.
     Dismissed postings are hidden; `status=dismissed` lists them.
     """
+    if elsewhere and (handpicked or status is not None):
+        raise HTTPException(
+            http.HTTP_422_UNPROCESSABLE_CONTENT,
+            "elsewhere goes with neither handpicked nor status: it is its own list",
+        )
     if handpicked:
         if profile_id is not None:
             raise HTTPException(
@@ -53,6 +61,7 @@ def read_jobs(
             session,
             profile_id=profile_id,
             status=status,
+            elsewhere=elsewhere,
             page=page,
             size=size,
         )

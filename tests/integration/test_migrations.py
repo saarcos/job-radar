@@ -110,7 +110,7 @@ def test_upgrade_at_head_does_nothing(empty_database: URL):
     assert "Running upgrade" in first
     assert "Running upgrade" not in second
     with connect(empty_database) as conn:
-        assert conn.scalar(text("SELECT count(*) FROM sources")) == 5
+        assert conn.scalar(text("SELECT count(*) FROM sources")) == 7
         assert conn.scalar(text("SELECT count(*) FROM search_profiles")) == 1
 
 
@@ -286,6 +286,28 @@ def test_going_back_from_015_drops_what_himalayas_brought(empty_database: URL):
     assert (runs, sightings, postings) == (1, 0, 1)
 
 
+def test_going_back_from_017_drops_what_the_company_boards_brought(
+    empty_database: URL,
+):
+    alembic(empty_database, "upgrade", "head")
+    with connect(empty_database) as conn:
+        conn.execute(
+            text(
+                "INSERT INTO sync_runs (source_id, status) SELECT id, 'ok'"
+                " FROM sources WHERE slug IN ('greenhouse', 'ashby', 'getonboard')"
+            )
+        )
+        conn.commit()
+
+    alembic(empty_database, "downgrade", "016")
+
+    with connect(empty_database) as conn:
+        slugs = set(conn.scalars(text("SELECT slug FROM sources")))
+        runs = conn.scalar(text("SELECT count(*) FROM sync_runs"))
+    assert slugs.isdisjoint({"greenhouse", "ashby"})
+    assert runs == 1
+
+
 def test_016_closes_what_only_we_work_remotely_listed(empty_database: URL):
     alembic(empty_database, "upgrade", "015")
     listed_by = {
@@ -370,6 +392,8 @@ def test_seed_has_the_five_sources_and_the_default_profile(empty_database: URL):
         ("linkedin", "LinkedIn", False, 3),
         ("himalayas", "Himalayas", True, 4),
         ("weworkremotely", "We Work Remotely", False, 5),
+        ("greenhouse", "Greenhouse", True, 6),
+        ("ashby", "Ashby", True, 7),
     ]
     # Neutral since 004 (IMPLEMENTATION.md §6): whoever clones the repo sees
     # every open posting until they write their own filters.

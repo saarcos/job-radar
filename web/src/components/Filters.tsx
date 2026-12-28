@@ -4,12 +4,17 @@ import type { JobStatus } from '../api/client'
 import { useProfiles } from '../api/queries'
 import { formOfProfile, searchFor, useFilters } from '../filters'
 
-const TABS: { label: string; status?: JobStatus }[] = [
+type Tab = { label: string; status?: JobStatus; elsewhere?: true }
+
+const TABS: Tab[] = [
   { label: 'All' },
   { label: 'New', status: 'new' },
   { label: 'Seen', status: 'seen' },
   { label: 'Dismissed', status: 'dismissed' },
 ]
+
+/** What hires only in other places: only for a profile that says where the user is. */
+const ABROAD: Tab = { label: 'Abroad', elsewhere: true }
 
 /** The option for the postings sent from LinkedIn: no profile, whose options are numbers. */
 const HANDPICKED = 'handpicked'
@@ -27,6 +32,9 @@ export function Filters() {
     ? HANDPICKED
     : (filters.profile ?? profiles.find((profile) => profile.is_default)?.id)
   const shown = profiles.find((profile) => profile.id === selected)
+
+  const placed = shown && (shown.country !== null || shown.regions.length > 0)
+  const tabs = placed || filters.elsewhere ? [...TABS, ABROAD] : TABS
 
   return (
     <>
@@ -68,11 +76,13 @@ export function Filters() {
         )}
       </div>
       <nav aria-label="Status" className="mt-0.5 flex justify-between gap-2">
-        {TABS.map(({ label, status }) => (
+        {tabs.map(({ label, status, elsewhere }) => (
           <Link
             key={label}
-            to={`/${searchFor({ ...filters, status })}`}
-            aria-current={filters.status === status ? 'page' : undefined}
+            to={`/${searchFor({ ...filters, status, elsewhere })}`}
+            aria-current={
+              filters.status === status && filters.elsewhere === elsewhere ? 'page' : undefined
+            }
             className="flex min-h-8 items-center decoration-[3px] underline-offset-[6px] hover:underline aria-[current]:underline"
           >
             {label}

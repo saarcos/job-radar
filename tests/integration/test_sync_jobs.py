@@ -56,6 +56,16 @@ def himalayas(*postings: tuple[str, JobData], error: Exception | None = None):
     return FakeSource("himalayas", postings, error)
 
 
+def test_a_sync_can_bring_more_than_a_statement_takes(session):
+    # 65,535 values: the job pages of companies bring some 6,000 postings.
+    many = [(str(n), job(f"Engineer {n}")) for n in range(4500)]
+
+    summary = sync(session, [getonboard(*many)])
+
+    assert summary.new_postings == 4500
+    assert count(session, "job_posting_sources") == 4500
+
+
 def count(session: Session, table: str) -> int:
     return session.scalar(text(f"SELECT count(*) FROM {table}"))
 

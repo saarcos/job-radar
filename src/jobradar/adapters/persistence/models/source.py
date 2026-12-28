@@ -13,8 +13,8 @@ class SourceRow(Base):
     Attributes:
         id: Surrogate key.
         slug: Stable identifier used by the code and by search profiles:
-            'getonboard', 'himalayas', 'linkedin', 'remotive' or
-            'weworkremotely'.
+            'ashby', 'getonboard', 'greenhouse', 'himalayas', 'linkedin',
+            'remotive' or 'weworkremotely'.
         name: Display name.
         enabled: Whether the sync fetches from this source. It never does from
             LinkedIn: the user sends those postings by hand. Nor anymore from
