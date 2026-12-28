@@ -1723,14 +1723,15 @@ Lo que se decidió al implementarlo:
 Lo que se decidió al implementarlo:
 - **La lista es un archivo**, `adapters/sources/companies.toml`. Editarla en la pantalla queda para cuando haga falta.
 - **Solo puestos de software, por el título.** De unas 20.000 ofertas quedan 5.700. `engineer` solo no alcanza: en SpaceX la mayoría hace cohetes.
-- **Lo que contrata en otro país va aparte, en Abroad**, y no se esconde: es casi todo lo que publican. Es una regla del prefiltro (`is_elsewhere`), sin nada guardado. Dismissed ignora desde ahora la región, o lo descartado ahí no se encontraría.
+- **Lo que contrata en otro país va aparte, en Abroad**, con una regla del prefiltro (`is_elsewhere`) y sin nada guardado. Dismissed ignora desde ahora la región, o lo descartado ahí no se encontraría.
+- **Abroad muestra solo lo que puede admitir a alguien de afuera** (`domain/moving.py`). Con todo lo que encajaba menos el lugar eran 1.453 y no se podía leer. Pide que el texto diga que patrocinan la visa o ayudan con la mudanza, que no exija ciudadanía ni permiso, y que ni el título ni los años pasen de los niveles del perfil. Callar cuenta como no: se pierde a quien ayuda y no lo dice, y es lo que hace legible la lista.
 - **Un título en varias oficinas es una oferta que contrata en todas.** Se guarda una sola por empresa y título; con los lugares de la primera, la de Colombia quedaría escondida detrás de la de Texas.
 - **La prioridad más baja.** El lugar se deduce del nombre de una ciudad, y Himalayas da la lista de países: si están las dos, manda ella.
 - **Una página que ya no existe (404) no es una falla**: la empresa se mudó, y sus ofertas se cierran. Cualquier otro error se reintenta una vez y después falla la fuente entera.
 - **El `INSERT` va de a 1000 filas**: Postgres admite 65.535 valores por sentencia.
 - **Sin SpaceXAI**: el tablero que tenía xAI en Greenhouse da 404 desde antes de este bloque. En el de SpaceX, 50 ofertas la nombran.
 
-*Medido* el 28-dic, sobre una copia de los datos y con todas las fuentes: 48 segundos, ninguna oferta perdida de la lista, 14 más en ella y 1.453 en Abroad. Otras 66 que admiten al usuario tienen más de 60 días, el límite de su perfil.
+*Medido* el 28-dic, sobre una copia de los datos y con todas las fuentes: 48 segundos, ninguna oferta perdida de la lista, 14 más en ella y 48 en Abroad, de las 1.453 que solo dejaba fuera el lugar. Otras 66 que admiten al usuario tienen más de 60 días, el límite de su perfil.
 
 *Listo:* las ofertas de esas empresas en la lista o en Abroad, y descartarlas desde ahí. *Falta* que un lugar que no se reconoce avise en el log.
 

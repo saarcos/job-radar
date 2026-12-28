@@ -154,9 +154,7 @@ describe('the filters', () => {
       api.elsewhere = []
       renderScreen('/?elsewhere=1')
 
-      expect(
-        await screen.findByText('Nothing else matches this profile in other places.'),
-      ).toBeDefined()
+      expect(await screen.findByText('Nobody abroad offers to help you move.')).toBeDefined()
     })
 
     test('do not offer it for a profile that does not say', async () => {

@@ -56,8 +56,8 @@ def list_jobs(
         status: Only postings with this status. 'dismissed' lists the
             dismissed postings that pass every other rule, wherever they hire;
             None lists what the profile shows, which never includes them.
-        elsewhere: Instead of what the profile shows, what it leaves out only
-            because it does not hire where the user is.
+        elsewhere: Instead of what the profile shows, what does not hire where
+            the user is but may take them, as prefilter.is_elsewhere tells.
         page: From 1. A page past the end is empty.
 
     Raises:

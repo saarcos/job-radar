@@ -377,7 +377,7 @@ export class FakeApi {
   jobs: JobDetail[] = []
   /** The postings each profile shows; a profile not listed shows all. */
   shownBy: Record<number, number[]> = {}
-  /** The postings that hire where the user is not: no profile shows them. */
+  /** The postings that hire abroad and help to move: no profile shows them. */
   elsewhere: number[] = []
   /** The profiles whose country gives the postings their `place`; the rest get none. */
   marksPlacesFor: number[] = []

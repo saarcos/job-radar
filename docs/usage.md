@@ -70,9 +70,11 @@ The companies, such as Anthropic, OpenAI, SpaceX, Stripe or GitLab, are in
 [`companies.toml`](../src/jobradar/adapters/sources/companies.toml): add or remove one there,
 and build the app again. Only their software jobs are kept.
 
-**Abroad**, the last tab of the list, has what matches your profile in everything but the
-place: it hires only where you are not, so it may ask you to move or to have a visa. It is
-there only if the profile says where you are. What you dismiss goes to **Dismissed**, as from
+**Abroad**, the last tab of the list, has what hires only where you are not and may take you
+all the same: its text says that they sponsor visas or help with the move, it does not ask
+for a citizenship or a permit you would need to have already, and neither its title nor the
+years it asks for are above the levels of your profile. One that says nothing of it is left
+out, even if the company does help. The tab is there only if the profile says where you are. What you dismiss goes to **Dismissed**, as from
 any other tab. The place is read from the name of an office or a city, and can be wrong.
 
 These companies leave some postings open for months or years, and a profile hides those older

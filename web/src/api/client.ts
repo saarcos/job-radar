@@ -79,7 +79,7 @@ export type ItemBody<S extends Section> = Sections[S]['body']
 export type Filters = {
   profile?: number
   handpicked?: true
-  /** What the profile leaves out only for where it hires. It has no status. */
+  /** What hires in other places and helps to move there. It has no status. */
   elsewhere?: true
   status?: JobStatus
 }

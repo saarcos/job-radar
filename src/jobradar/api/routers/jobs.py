@@ -39,8 +39,8 @@ def read_jobs(
     it, those that may hire only elsewhere, and those that say they do; the most
     recent first in each.
     With `handpicked`, those you sent from LinkedIn, which no profile filters.
-    With `elsewhere`, those the profile leaves out only because they do not hire where
-    the user is.
+    With `elsewhere`, those that do not hire where the user is, but say that they help
+    with the visa or the move, and ask for no more than the levels of the profile.
     Dismissed postings are hidden; `status=dismissed` lists them.
     """
     if elsewhere and (handpicked or status is not None):

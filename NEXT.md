@@ -390,7 +390,8 @@ and what was measured. Checked on 2026-12-26 with real syncs, on a throwaway cop
 
 **B41 · The job pages of companies — done.** `adapters/sources/greenhouse.py` and `ashby.py`
 read those of the companies in `companies.toml`, with what they share in `company_boards.py`
-(migration 017). The tab Abroad has what a profile leaves out only for the place. B41 in
+(migration 017). The tab Abroad has what hires elsewhere
+and says that it helps with the visa or the move (`domain/moving.py`). B41 in
 `IMPLEMENTATION.md` has what was decided and what was measured. Checked on 2026-12-28 with
 real syncs, on a throwaway copy.
 

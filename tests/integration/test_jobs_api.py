@@ -199,16 +199,24 @@ def only_in_the_us(session) -> dict[str, list[str]]:
     return {"eligible_regions": [], "eligible_countries": ["US"]}
 
 
-def test_elsewhere_lists_what_only_the_place_leaves_out(
+def test_elsewhere_lists_what_may_take_whoever_is_abroad(
     client, session, only_in_the_us
 ):
+    only_in_the_us["description_md"] = "We build with Python. We sponsor visas."
     add_posting(session, "Here", eligible_regions=[], eligible_countries=["EC"])
     add_posting(session, "Unknown")
     add_posting(session, "There", **only_in_the_us)
     add_posting(session, "There, seen", status="seen", **only_in_the_us)
     add_posting(session, "There, dismissed", status="dismissed", **only_in_the_us)
     add_posting(session, "Staff, there", **only_in_the_us)
-    ecuador = add_profile(session, country="EC", exclude_seniority=["staff"])
+    add_posting(session, "Senior, there", **only_in_the_us)
+    add_posting(session, "No help", **only_in_the_us | {"description_md": "Python."})
+    ecuador = add_profile(
+        session,
+        country="EC",
+        exclude_seniority=["staff"],
+        seniority_levels=["junior", "semi_senior"],
+    )
 
     assert set(titles(client, profile_id=ecuador)) == {"Here", "Unknown"}
     elsewhere = titles(client, profile_id=ecuador, elsewhere=True)
@@ -227,7 +235,8 @@ def test_one_dismissed_out_of_those_elsewhere_can_be_found_again(
 def test_nothing_is_elsewhere_if_the_profile_does_not_say_where_the_user_is(
     client, session, only_in_the_us
 ):
-    add_posting(session, "There", **only_in_the_us)
+    text = {"description_md": "We sponsor visas."}
+    add_posting(session, "There", **only_in_the_us, **text)
 
     assert titles(client, elsewhere=True) == []
 
