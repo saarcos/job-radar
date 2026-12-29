@@ -17,7 +17,7 @@ const TABS: Tab[] = [
 const ABROAD: Tab = { label: 'Abroad', apart: 'elsewhere' }
 
 /** What the user would only start in: only for a profile that says what that is. */
-const WEAK: Tab = { label: 'Weak match', apart: 'weak' }
+const WEAK: Tab = { label: 'Weak', apart: 'weak' }
 
 /** The option for the postings sent from LinkedIn: no profile, whose options are numbers. */
 const HANDPICKED = 'handpicked'
@@ -83,7 +83,7 @@ export function Filters() {
           </Link>
         )}
       </div>
-      <nav aria-label="Status" className="mt-0.5 flex justify-between gap-2">
+      <nav aria-label="Status" className="mt-0.5 flex justify-between gap-1.5">
         {tabs.map(({ label, status, apart }) => (
           <Link
             key={label}

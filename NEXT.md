@@ -395,6 +395,13 @@ and says that it helps with the visa or the move (`domain/moving.py`). B41 in
 `IMPLEMENTATION.md` has what was decided and what was measured. Checked on 2026-12-28 with
 real syncs, on a throwaway copy.
 
+**B42 · Weak — done.** A tab with what the user would only start in: postings in the fields that
+the profile names, or with too few of the technologies in the resume, unless they take
+beginners (`domain/weak_match.py`, `domain/level.py`, migration 018). Both rules belong to each
+profile and are off by default. B42 in `IMPLEMENTATION.md` has what was decided and what was
+measured. Checked on 2026-12-29 in the browser, on a throwaway copy, and by reading the real
+postings.
+
 ## Next
 
 **B33, many applications marked as ghosted at

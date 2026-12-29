@@ -174,11 +174,11 @@ describe('the filters', () => {
         const { user, currentAddress } = renderScreen('/?status=seen')
         expect((await rows())[0]).toContain('Seen one')
 
-        await user.click(await screen.findByRole('link', { name: 'Weak match' }))
+        await user.click(await screen.findByRole('link', { name: 'Weak' }))
 
         expect(currentAddress()).toBe('/?apart=weak')
         await waitFor(async () => expect((await rows())[0]).toContain('New one'))
-        const tab = screen.getByRole('link', { name: 'Weak match' })
+        const tab = screen.getByRole('link', { name: 'Weak' })
         expect(tab.getAttribute('aria-current')).toBe('page')
       },
     )
@@ -193,7 +193,7 @@ describe('the filters', () => {
       renderScreen()
       await rows()
 
-      expect(screen.queryByRole('link', { name: 'Weak match' })).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Weak' })).toBeNull()
     })
   })
 

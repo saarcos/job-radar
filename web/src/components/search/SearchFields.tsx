@@ -246,7 +246,7 @@ export function MoreSearchFields({
         />
       </fieldset>
       <fieldset className="space-y-5 border-t border-hover pt-4">
-        <legend className="pr-3 font-semibold">Move to Weak match, unless they take beginners</legend>
+        <legend className="pr-3 font-semibold">Move to Weak, unless they take beginners</legend>
         <ListField
           optional
           label="Titles in fields where you would start from zero"
