@@ -46,7 +46,7 @@ powershell = { names = ["PowerShell"] }
 sql = { names = ["SQL"] }
 graphql = { names = ["GraphQL"] }
 html = { names = ["HTML", "HTML5"] }
-css = { names = ["CSS", "CSS3"] }
+css = { names = ["CSS", "CSS3"], implies = ["html"] }
 sass = { names = ["Sass", "SCSS"], implies = ["css"] }
 
 # Backend
