@@ -52,4 +52,6 @@ def to_search_profile(row: SearchProfileRow) -> SearchProfile:
         max_age_days=row.max_age_days,
         country=row.country,
         regions=frozenset(row.regions),
+        beginner_keywords=tuple(row.beginner_keywords),
+        min_tech_match=row.min_tech_match,
     )

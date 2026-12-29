@@ -1,10 +1,10 @@
 import { Link, useNavigate } from 'react-router'
 
-import type { JobStatus } from '../api/client'
+import type { Apart, JobStatus } from '../api/client'
 import { useProfiles } from '../api/queries'
 import { formOfProfile, searchFor, useFilters } from '../filters'
 
-type Tab = { label: string; status?: JobStatus; elsewhere?: true }
+type Tab = { label: string; status?: JobStatus; apart?: Apart }
 
 const TABS: Tab[] = [
   { label: 'All' },
@@ -14,7 +14,10 @@ const TABS: Tab[] = [
 ]
 
 /** What hires only in other places: only for a profile that says where the user is. */
-const ABROAD: Tab = { label: 'Abroad', elsewhere: true }
+const ABROAD: Tab = { label: 'Abroad', apart: 'elsewhere' }
+
+/** What the user would only start in. There while a profile sets nothing apart, to say how. */
+const WEAK: Tab = { label: 'Weak', apart: 'weak' }
 
 /** The option for the postings sent from LinkedIn: no profile, whose options are numbers. */
 const HANDPICKED = 'handpicked'
@@ -34,7 +37,12 @@ export function Filters() {
   const shown = profiles.find((profile) => profile.id === selected)
 
   const placed = shown && (shown.country !== null || shown.regions.length > 0)
-  const tabs = placed || filters.elsewhere ? [...TABS, ABROAD] : TABS
+  const tabs = [
+    ...TABS,
+    // No profile filters what was sent from LinkedIn.
+    ...(handpicked ? [] : [WEAK]),
+    ...(placed || filters.apart === 'elsewhere' ? [ABROAD] : []),
+  ]
 
   return (
     <>
@@ -75,13 +83,13 @@ export function Filters() {
           </Link>
         )}
       </div>
-      <nav aria-label="Status" className="mt-0.5 flex justify-between gap-2">
-        {tabs.map(({ label, status, elsewhere }) => (
+      <nav aria-label="Status" className="mt-0.5 flex justify-between gap-1.5">
+        {tabs.map(({ label, status, apart }) => (
           <Link
             key={label}
-            to={`/${searchFor({ ...filters, status, elsewhere })}`}
+            to={`/${searchFor({ ...filters, status, apart })}`}
             aria-current={
-              filters.status === status && filters.elsewhere === elsewhere ? 'page' : undefined
+              filters.status === status && filters.apart === apart ? 'page' : undefined
             }
             className="flex min-h-8 items-center decoration-[3px] underline-offset-[6px] hover:underline aria-[current]:underline"
           >

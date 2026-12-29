@@ -10,7 +10,7 @@ from jobradar.domain.facts import (
     Project,
     Skill,
 )
-from jobradar.domain.match import Match, match
+from jobradar.domain.match import Match, TechOnFile
 from jobradar.domain.tech_vocabulary import default_vocabulary
 
 NOTHING = FactsBundle(
@@ -60,7 +60,7 @@ FACTS = replace(
 
 
 def found(text: str, *, company: str = "Globex", facts: FactsBundle = FACTS):
-    return match(company, text, facts, default_vocabulary())
+    return TechOnFile(facts, default_vocabulary()).match(company, text)
 
 
 def test_splits_what_the_posting_names_in_the_order_it_names_it() -> None:
@@ -115,3 +115,9 @@ def test_facts_that_name_no_technology_match_nothing() -> None:
     assert found("React", facts=replace(NOTHING, profile=PROFILE)) == Match(
         on_file=(), not_on_file=("React",)
     )
+
+
+def test_whoever_writes_css_has_html_on_file() -> None:
+    facts = replace(NOTHING, skills=(Skill(1, "Web", "Tailwind"),))
+
+    assert found("HTML and CSS.", facts=facts) == Match(("HTML", "CSS"), ())

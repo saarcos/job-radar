@@ -16,6 +16,9 @@ say whether they seem to take the user.
 - `search-sentence` (**driven**): the sentence behind the mark is highlighted in the posting.
 - `search-line` (**driven**): with no such sentence, the location line is highlighted.
 - `search-leave-out` (**driven**): titles that mention a word are not listed.
+- `search-weak` (**driven**, by `weak-match`): what the user would only start in goes to
+  **Weak**, unless it takes beginners. The tab is always there, and leads to **Edit** while the
+  profile sets nothing apart. The welcome asks for both rules too (`first-resume`).
 - `search-default` (**driven**): Job Radar opens with the profile marked, which has no Delete.
 - `search-delete` (**driven**): deleting asks first, and goes to the default one.
 - `search-roles`: By role adds every spelling, and From your resume its titles.
@@ -55,6 +58,9 @@ Run it whole with `verify.mjs drive search-profiles`. Its steps, where `profile`
   opening `/` shows this profile.
 - **Delete.** Edit `Ten words`, `Delete`, and `Delete it`. The list is now that of the default
   one, and `/api/search-profiles` has two.
+- **Weak.** Another journey, `verify.mjs drive weak-match`: `Example 7` and `Example 8` name one
+  technology of the resume out of three, and ask for five years and for one. With `40` in
+  `Technologies in your resume, at least (%)`, only the first goes to `Weak`. A `0` is refused.
 - **Proof.** `new`, `leaving`, `marks`, `sentence`, `line`, `default` and `deleted`,
   with what each profile lists and the profiles stored.
 

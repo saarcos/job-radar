@@ -36,8 +36,10 @@ export interface paths {
          *     it, those that may hire only elsewhere, and those that say they do; the most
          *     recent first in each.
          *     With `handpicked`, those you sent from LinkedIn, which no profile filters.
-         *     With `elsewhere`, those that do not hire where the user is, but say that they help
-         *     with the visa or the move, and ask for no more than the levels of the profile.
+         *     With `apart=elsewhere`, those that do not hire where the user is, but say that they
+         *     help with the visa or the move, and ask for no more than the levels of the profile.
+         *     With `apart=weak`, those in the fields where the user would only start, or that name
+         *     too few technologies of their resume, and do not take beginners.
          *     Dismissed postings are hidden; `status=dismissed` lists them.
          */
         get: operations["read_jobs_api_jobs_get"];
@@ -2032,6 +2034,13 @@ export interface components {
              * @default []
              */
             regions: ("worldwide" | "americas" | "north_america" | "latam" | "central_america" | "south_america" | "europe" | "emea" | "asia" | "africa" | "oceania")[];
+            /**
+             * Beginner Keywords
+             * @default []
+             */
+            beginner_keywords: string[];
+            /** Min Tech Match */
+            min_tech_match?: number | null;
         };
         /**
          * SearchProfileIn
@@ -2074,6 +2083,13 @@ export interface components {
              * @default []
              */
             regions: ("worldwide" | "americas" | "north_america" | "latam" | "central_america" | "south_america" | "europe" | "emea" | "asia" | "africa" | "oceania")[];
+            /**
+             * Beginner Keywords
+             * @default []
+             */
+            beginner_keywords: string[];
+            /** Min Tech Match */
+            min_tech_match?: number | null;
             /** Name */
             name: string;
             /**
@@ -2109,6 +2125,10 @@ export interface components {
             country: string | null;
             /** Regions */
             regions: string[];
+            /** Beginner Keywords */
+            beginner_keywords: string[];
+            /** Min Tech Match */
+            min_tech_match: number | null;
             /** Is Default */
             is_default: boolean;
         };
@@ -2456,7 +2476,7 @@ export interface operations {
             query?: {
                 profile_id?: number | null;
                 handpicked?: boolean;
-                elsewhere?: boolean;
+                apart?: ("elsewhere" | "weak") | null;
                 status?: ("new" | "seen" | "dismissed") | null;
                 page?: number;
                 size?: number;

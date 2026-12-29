@@ -140,9 +140,9 @@ describe('the filters', () => {
 
       await user.click(await screen.findByRole('link', { name: 'Abroad' }))
 
-      expect(currentAddress()).toBe('/?elsewhere=1')
+      expect(currentAddress()).toBe('/?apart=elsewhere')
       await waitFor(async () => expect((await rows())[0]).toContain('New one'))
-      expect(api.requests).toContain('GET /api/jobs?elsewhere=true&size=2000')
+      expect(api.requests).toContain('GET /api/jobs?apart=elsewhere&size=2000')
       expect(screen.getByRole('link', { name: 'Abroad' }).getAttribute('aria-current')).toBe('page')
       expect(screen.getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBeNull()
 
@@ -152,7 +152,7 @@ describe('the filters', () => {
 
     test('say so when there is nothing in other places', async () => {
       api.elsewhere = []
-      renderScreen('/?elsewhere=1')
+      renderScreen('/?apart=elsewhere')
 
       expect(await screen.findByText('Nobody abroad offers to help you move.')).toBeDefined()
     })
@@ -162,6 +162,52 @@ describe('the filters', () => {
       await rows()
 
       expect(screen.queryByRole('link', { name: 'Abroad' })).toBeNull()
+    })
+  })
+
+  describe('with weak matches', () => {
+    test.each([{ min_tech_match: 40 }, { beginner_keywords: ['devops'] }])(
+      'keep them apart for a profile with %o',
+      async (asks) => {
+        api.profiles = [profile(1, 'Mine', true, asks)]
+        api.weak = [1]
+        const { user, currentAddress } = renderScreen('/?status=seen')
+        expect((await rows())[0]).toContain('Seen one')
+
+        await user.click(await screen.findByRole('link', { name: 'Weak' }))
+
+        expect(currentAddress()).toBe('/?apart=weak')
+        await waitFor(async () => expect((await rows())[0]).toContain('New one'))
+        const tab = screen.getByRole('link', { name: 'Weak' })
+        expect(tab.getAttribute('aria-current')).toBe('page')
+      },
+    )
+
+    test('say so when there are none', async () => {
+      api.profiles = [profile(1, 'Mine', true, { min_tech_match: 40 })]
+      renderScreen('/?apart=weak')
+
+      expect(await screen.findByText('No weak matches.')).toBeDefined()
+      expect(screen.queryByRole('link', { name: 'Choose what goes here' })).toBeNull()
+    })
+
+    test('lead to say what they are, for a profile that sets nothing apart', async () => {
+      api.profiles = [profile(1, 'Mine', true), profile(2, 'Other')]
+      const { user, currentAddress } = renderScreen('/?profile=2')
+
+      await user.click(await screen.findByRole('link', { name: 'Weak' }))
+      expect(await screen.findByText(/^Nothing is set apart yet\./)).toBeDefined()
+      await user.click(screen.getByRole('link', { name: 'Choose what goes here' }))
+
+      expect(currentAddress()).toBe('/searches/2?profile=2')
+      expect(await screen.findByRole('group', { name: /^Set apart/ })).toBeDefined()
+    })
+
+    test('are not offered for what was sent from LinkedIn, which no profile filters', async () => {
+      renderScreen('/?handpicked=1')
+      await screen.findByRole('link', { name: 'Dismissed' })
+
+      expect(screen.queryByRole('link', { name: 'Weak' })).toBeNull()
     })
   })
 

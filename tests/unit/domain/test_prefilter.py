@@ -19,12 +19,15 @@ SEEDED = SearchProfile(
     max_age_days=60,
     country=None,
     regions=frozenset(),
+    beginner_keywords=(),
+    min_tech_match=None,
 )
 
 
 def posting(**fields) -> StoredPosting:
     base = StoredPosting(
         id=1,
+        company="Acme",
         title="Backend Engineer",
         description_md="We build our API with Python and FastAPI.",
         posted_at=NOW - timedelta(days=5),

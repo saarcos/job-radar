@@ -33,7 +33,7 @@
           "jobs"
         ],
         "summary": "Read Jobs",
-        "description": "The open postings a search profile shows, the default one if none is given.\n\nFirst those that say they hire where the user is, then those that say nothing of\nit, those that may hire only elsewhere, and those that say they do; the most\nrecent first in each.\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nWith `elsewhere`, those that do not hire where the user is, but say that they help\nwith the visa or the move, and ask for no more than the levels of the profile.\nDismissed postings are hidden; `status=dismissed` lists them.",
+        "description": "The open postings a search profile shows, the default one if none is given.\n\nFirst those that say they hire where the user is, then those that say nothing of\nit, those that may hire only elsewhere, and those that say they do; the most\nrecent first in each.\nWith `handpicked`, those you sent from LinkedIn, which no profile filters.\nWith `apart=elsewhere`, those that do not hire where the user is, but say that they\nhelp with the visa or the move, and ask for no more than the levels of the profile.\nWith `apart=weak`, those in the fields where the user would only start, or that name\ntoo few technologies of their resume, and do not take beginners.\nDismissed postings are hidden; `status=dismissed` lists them.",
         "operationId": "read_jobs_api_jobs_get",
         "parameters": [
           {
@@ -63,13 +63,23 @@
             }
           },
           {
-            "name": "elsewhere",
+            "name": "apart",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Elsewhere"
+              "anyOf": [
+                {
+                  "enum": [
+                    "elsewhere",
+                    "weak"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apart"
             }
           },
           {
@@ -5089,6 +5099,28 @@
             "type": "array",
             "title": "Regions",
             "default": []
+          },
+          "beginner_keywords": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Beginner Keywords",
+            "default": []
+          },
+          "min_tech_match": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Tech Match"
           }
         },
         "additionalProperties": false,
@@ -5212,6 +5244,28 @@
             "title": "Regions",
             "default": []
           },
+          "beginner_keywords": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Beginner Keywords",
+            "default": []
+          },
+          "min_tech_match": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Tech Match"
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -5319,6 +5373,24 @@
             "type": "array",
             "title": "Regions"
           },
+          "beginner_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Beginner Keywords"
+          },
+          "min_tech_match": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Tech Match"
+          },
           "is_default": {
             "type": "boolean",
             "title": "Is Default"
@@ -5337,6 +5409,8 @@
           "source_slugs",
           "country",
           "regions",
+          "beginner_keywords",
+          "min_tech_match",
           "is_default"
         ],
         "title": "SearchProfileOut",

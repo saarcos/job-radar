@@ -7,7 +7,8 @@ is a no: only one that says it helps with the visa or the move is worth reading.
 import re
 from functools import lru_cache
 
-from jobradar.domain.entities import SearchProfile, Seniority
+from jobradar.domain.entities import SearchProfile
+from jobradar.domain.level import MOST_YEARS, named_level
 from jobradar.domain.normalize import fold
 from jobradar.domain.sentences import lines_with, lower, sentences_of
 from jobradar.domain.years import years_asked
@@ -60,21 +61,6 @@ def helps_to_move(description_md: str | None) -> bool:
     return helps
 
 
-_LEVELS: tuple[tuple[Seniority, re.Pattern[str]], ...] = (
-    (
-        "expert",
-        # A 'Member of Technical Staff' can be of any level.
-        re.compile(
-            r"(?<!technical )\bstaff\b|\b(?:principal|lead|manager|director|head|vp"
-            r"|vice president|chief|distinguished|lider|jefe|jefa|gerente)\b"
-        ),
-    ),
-    ("senior", re.compile(r"(?<!semi )(?<!semi-)\b(?:senior|sr|snr)\b")),
-)
-# The most years that a level is asked for; no more than these for the higher ones.
-_MOST_YEARS: dict[Seniority, int] = {"no_experience": 1, "junior": 2, "semi_senior": 4}
-
-
 def is_within_reach(
     title: str, description_md: str | None, profile: SearchProfile
 ) -> bool:
@@ -86,11 +72,10 @@ def is_within_reach(
     levels = profile.seniority_levels
     if not levels:
         return True
-    folded = fold(title)
-    named = next((level for level, words in _LEVELS if words.search(folded)), None)
+    named = named_level(title)
     if named is not None and named not in levels:
         return False
-    if any(level not in _MOST_YEARS for level in levels):
+    if any(level not in MOST_YEARS for level in levels):
         return True
     asked = years_asked(description_md)
-    return asked is None or asked.most <= max(_MOST_YEARS[level] for level in levels)
+    return asked is None or asked.most <= max(MOST_YEARS[level] for level in levels)

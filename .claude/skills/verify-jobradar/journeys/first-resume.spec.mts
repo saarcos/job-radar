@@ -57,10 +57,17 @@ test('first-resume', async ({ page, request, proof }) => {
   })
 
   await test.step('search: the app opens with it', async () => {
+    await page.getByRole('textbox', { name: /^Titles in fields/ }).fill('data engineer')
+    await page.getByRole('spinbutton', { name: /^Technologies in your resume/ }).fill('40')
+    await proof.screen('apart')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await step('Your search is saved')
     const profiles = await proof.stored('profiles', '/api/search-profiles')
-    expect(profiles.find((profile: any) => profile.is_default).name).toBe('My search')
+    expect(profiles.find((profile: any) => profile.is_default)).toMatchObject({
+      name: 'My search',
+      beginner_keywords: ['data engineer'],
+      min_tech_match: 40,
+    })
     await page.getByRole('link', { name: 'Open it now' }).click()
     await expect(page.getByRole('combobox', { name: 'Profile' }).locator('option:checked')).toHaveText('My search')
     await proof.screen('postings')

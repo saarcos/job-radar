@@ -110,6 +110,11 @@ class SearchProfile:
         country: Where the user lives, as an ISO 3166-1 alpha-2 code; None if
             the profile does not say.
         regions: The regions the user belongs to.
+        beginner_keywords: Words of the fields where the user would only start. A
+            posting whose title mentions one of them is weak (domain/weak_match.py)
+            unless it takes beginners.
+        min_tech_match: Of the technologies a posting names, the percentage that must
+            be in the user's facts; below it, it is weak too. None turns it off.
     """
 
     include_keywords: tuple[str, ...]
@@ -120,6 +125,8 @@ class SearchProfile:
     max_age_days: int
     country: str | None
     regions: frozenset[Region]
+    beginner_keywords: tuple[str, ...]
+    min_tech_match: int | None
 
 
 @dataclass(frozen=True)
@@ -128,6 +135,7 @@ class StoredPosting:
 
     Attributes:
         id: The posting's id in job_postings.
+        company: Company name as the source wrote it.
         title: Title as the source wrote it.
         description_md: Description as markdown.
         posted_at: When the source published it.
@@ -140,6 +148,7 @@ class StoredPosting:
     """
 
     id: int
+    company: str
     title: str
     description_md: str | None
     posted_at: datetime | None

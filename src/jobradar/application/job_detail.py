@@ -26,7 +26,7 @@ from jobradar.adapters.persistence.repositories.search_profiles import (
 from jobradar.application.errors import NotFoundError
 from jobradar.application.search_profiles import chosen_profile
 from jobradar.domain.entities import SearchProfile, Status
-from jobradar.domain.match import Match, match
+from jobradar.domain.match import Match, TechOnFile
 from jobradar.domain.places import PlaceMark, place_mark
 from jobradar.domain.tech_vocabulary import default_vocabulary
 from jobradar.domain.years import YearsAsked, years_asked
@@ -99,11 +99,8 @@ def get_job(
         place_of(posting, profile),
         years_asked(posting.description_md),
         application_to(session, posting_id),
-        match(
-            posting.company,
-            f"{posting.title}\n{posting.description_md or ''}",
-            load_facts(session),
-            default_vocabulary(),
+        TechOnFile(load_facts(session), default_vocabulary()).match(
+            posting.company, f"{posting.title}\n{posting.description_md or ''}"
         ),
         spent_on(session, posting_id),
         current_summary(session, posting_id, posting.description_md or ""),

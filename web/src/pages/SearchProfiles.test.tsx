@@ -18,7 +18,9 @@ const NEUTRAL = {
   source_slugs: null,
   country: null,
   regions: [],
-  is_default: false,
+  beginner_keywords: [],
+  min_tech_match: null,
+    is_default: false,
 }
 /** With something in every field. */
 const BACKEND = {
@@ -31,7 +33,9 @@ const BACKEND = {
   source_slugs: ['getonboard'],
   country: 'PE',
   regions: ['americas', 'latam'],
-}
+  beginner_keywords: ['devops'],
+  min_tech_match: 40,
+  }
 
 beforeEach(() => {
   api = new FakeApi()
@@ -41,6 +45,8 @@ beforeEach(() => {
 })
 
 const field = (name: string | RegExp) => screen.findByRole<HTMLInputElement>('textbox', { name })
+const percentage = () =>
+  screen.findByRole<HTMLInputElement>('spinbutton', { name: /^Technologies in your resume/ })
 const days = () =>
   screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Days since it was published' })
 const country = () => screen.getByRole<HTMLSelectElement>('combobox', { name: /^Country/ })
@@ -105,7 +111,8 @@ describe('next to the profile', () => {
 })
 
 describe('a new profile', () => {
-  test('is stored whole and chosen, and saving it again edits it', async () => {
+  // It fills in the whole form: too long for the usual 5 s on a busy computer.
+  test('is stored whole and chosen, and saving it again edits it', { timeout: 15_000 }, async () => {
     const { user, currentAddress } = renderScreen('/?profile=2')
     await add(user)
     expect(await screen.findByRole('heading', { name: 'New search profile' })).toBeDefined()
@@ -122,6 +129,8 @@ describe('a new profile', () => {
     await user.click(box('Languages of the posting', 'Spanish'))
     await user.type(await field(/^Levels or positions/), 'lead, líder')
     await user.type(await field(/^Other words/), 'sales, customer support')
+    await user.type(await field(/^Titles in fields/), 'devops, data engineer')
+    await user.type(await percentage(), '40')
     await user.clear(days())
     await user.type(days(), '45')
     await user.click(await screen.findByRole('checkbox', { name: 'Himalayas' }))
@@ -138,7 +147,9 @@ describe('a new profile', () => {
       source_slugs: ['himalayas'],
       country: 'PE',
       regions: ['latam', 'south_america'],
-      is_default: false,
+      beginner_keywords: ['devops', 'data engineer'],
+      min_tech_match: 40,
+            is_default: false,
     }
     expect(api.saves).toEqual([{ request: 'POST /api/search-profiles', body }])
     await waitFor(() => expect(currentAddress()).toBe('/searches/3?profile=3'))
@@ -424,7 +435,9 @@ describe('the count', () => {
       source_slugs: null,
       country: null,
       regions: [],
-    })
+      beginner_keywords: [],
+      min_tech_match: null,
+          })
     expect(api.saves).toEqual([])
   })
 

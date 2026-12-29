@@ -43,6 +43,11 @@ class SearchProfileRow(Base):
         regions: The regions the user belongs to, as values of
             domain.region.Region. A country does not imply its regions: the
             profile lists them.
+        beginner_keywords: A posting whose title mentions any of them is listed
+            apart unless it takes beginners (domain/weak_match.py).
+        min_tech_match: Of the technologies a posting names, the percentage that
+            must be in the user's facts for it not to be listed apart too; None
+            turns the rule off.
         is_default: Whether this is the profile used when none is chosen.
     """
 
@@ -53,6 +58,7 @@ class SearchProfileRow(Base):
         Index(None, "is_default", unique=True, postgresql_where=text("is_default")),
         CheckConstraint("country ~ '^[A-Z]{2}$'", name="country"),
         CheckConstraint(f"regions <@ ARRAY[{_REGIONS}]", name="regions"),
+        CheckConstraint("min_tech_match BETWEEN 1 AND 100", name="min_tech_match"),
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
@@ -72,4 +78,8 @@ class SearchProfileRow(Base):
     regions: Mapped[list[Region]] = mapped_column(
         ARRAY(Text), server_default=text("'{}'")
     )
+    beginner_keywords: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'")
+    )
+    min_tech_match: Mapped[int | None]
     is_default: Mapped[bool] = mapped_column(server_default=text("false"))

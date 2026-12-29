@@ -137,6 +137,8 @@ export function profile(
     source_slugs: null,
     country: null,
     regions: [],
+    beginner_keywords: [],
+    min_tech_match: null,
     is_default,
     ...fields,
   }
@@ -379,6 +381,8 @@ export class FakeApi {
   shownBy: Record<number, number[]> = {}
   /** The postings that hire abroad and help to move: no profile shows them. */
   elsewhere: number[] = []
+  /** The postings that are a weak match: no profile shows them either. */
+  weak: number[] = []
   /** The profiles whose country gives the postings their `place`; the rest get none. */
   marksPlacesFor: number[] = []
   total: number | null = null
@@ -718,11 +722,12 @@ export class FakeApi {
     if (!this.profiles.some((p) => p.id === id)) {
       return { status: 404, body: { detail: `search profile ${id} not found` } }
     }
-    const elsewhere = params.get('elsewhere') === 'true'
+    const apart = params.get('apart')
     return this.listOf(
       params,
       (job) =>
-        this.elsewhere.includes(job.id) === elsewhere &&
+        this.elsewhere.includes(job.id) === (apart === 'elsewhere') &&
+        this.weak.includes(job.id) === (apart === 'weak') &&
         (this.shownBy[id]?.includes(job.id) ?? true),
     )
   }

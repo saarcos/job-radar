@@ -189,6 +189,8 @@ search_profiles
   source_slugs      text[] null    -- null o vacía = todas; se aplica en SQL, no en el prefiltro (§6)
   country           text null check -- ISO 3166-1 alfa-2: dónde vive el usuario
   regions           text[] default '{}' check -- a qué regiones pertenece (domain.region.Region, sin 'worldwide')
+  beginner_keywords text[] default '{}' -- campos en los que el usuario recién empezaría; se buscan en el título (B42)
+  min_tech_match    int null check -- 1 a 100: qué parte de las tecnologías de una oferta tiene que estar en los facts; null = apagada
   is_default        bool default false
   unique index (is_default) where is_default   -- a lo sumo un perfil por defecto
 
@@ -1478,7 +1480,7 @@ Lo que se decidió al implementarlo, además de §6, §7.4 y §8:
 - **Sin key, las dos formas que usan el modelo solo dicen "Switched off: it needs the key."**, sin descripción ni placa: así las tres entran sin scroll en 1280x650.
 - **La revisión va en seis pasos, una hoja por cosa:** cada trabajo, proyecto o título es una hoja con sus flechas, su botón de borrar y sus preguntas. Cada paso se sella con "On record" antes del siguiente, y por cada uno se coloca un tramo del ducto; el paso anterior queda debajo, como una pestaña sellada. El sello se ve caer 820 ms (350 ms con movimiento reducido, sin animación) y "Saved" se lee 3,6 s antes de la búsqueda (`welcome/pauses.ts`).
 - **Salir con algo sin guardar se pregunta en una hoja sobre las demás**, que dice qué se pierde: lo escrito, una lectura del modelo ya pagada o los seis formularios. Toma el foco y lo devuelve; Escape es quedarse. Es `useLeaving`, el mismo bloqueo de siempre: `LeaveQuestion` lo usa con su barra.
-- **La búsqueda va en tres hojas:** el nombre, las palabras con su contador fijo arriba y el resto. Lo que el diseño ponía en una cuarta (títulos excluidos, días, fuentes) queda solo en **Edit profile**. Al guardar, la hoja dice "Your search is saved" con lo que mostrará Job Radar, y espera el clic.
+- **La búsqueda va en tres hojas:** el nombre, las palabras con su contador fijo arriba y el resto. Lo que el diseño ponía en una cuarta (títulos excluidos, días, fuentes) queda solo en **Edit profile**. Desde B42, la tercera pide también lo que va a Weak. Al guardar, la hoja dice "Your search is saved" con lo que mostrará Job Radar, y espera el clic.
 - **Los campos que comparte con Postings cambian solo en la oficina**, con la variante `office:` (`data-office` en su raíz). Con `relay:` también cambiaba la hoja de postulación de Postings.
 - **Un link pide solo su dirección**, en la bienvenida y en Resume > Profile, con un ejemplo. La etiqueta no se imprime ni va al modelo (B14) y confundía al probar la bienvenida: la pantalla guarda el dominio (`github.com`). Una etiqueta que ya estaba, también la de un import, se queda mientras su dirección no cambie. La API no cambió.
 - **En la bienvenida el ducto es un progreso de verdad; en Postings, un chiste.** Son siete tramos, los seis pasos y la búsqueda, y el último dice cuánto va: de `0% done` a `100% done`, que sale al guardar la búsqueda. Antes decía "18% to go" todo el tiempo, copiado de Postings, y al probarlo parecía un progreso detenido. En Postings el aviso y el hueco avanzan juntos, de 82% a 99%, y vuelven a 82% (`works.ts`, 21 s la vuelta): nunca se termina. No se anuncia, y con movimiento reducido queda en 82%.
@@ -1734,6 +1736,26 @@ Lo que se decidió al implementarlo:
 *Medido* el 28-dic, sobre una copia de los datos y con todas las fuentes: 48 segundos, ninguna oferta perdida de la lista, 14 más en ella y 48 en Abroad, de las 1.453 que solo dejaba fuera el lugar. Otras 66 que admiten al usuario tienen más de 60 días, el límite de su perfil.
 
 *Listo:* las ofertas de esas empresas en la lista o en Abroad, y descartarlas desde ahí. *Falta* que un lugar que no se reconoce avise en el log.
+
+**B42 · Weak: lo que el usuario recién empezaría** — en una pestaña aparte, las ofertas de otros campos o con pocas tecnologías del CV, salvo que acepten principiantes. Migración 018.
+
+Lo que se decidió al implementarlo:
+- **Nada del autor está en el código.** Los campos ajenos y el porcentaje son de cada perfil, y vienen apagados, también en los perfiles que ya existían.
+- **Alguien puede ser senior y principiante a la vez**, según el campo. Por eso el límite para lo ajeno es siempre el mismo, dos años o menos, y no un nivel del perfil.
+- **Quien no busca puestos de principiante no los recibe.** Si el perfil marca niveles y ninguno es `no_experience` ni `junior`, la excepción no vale.
+- **Los años del texto mandan** sobre el título y sobre el nivel de la fuente (`domain/level.py`). Himalayas llama `semi_senior` a casi todo. No decir el nivel cuenta como no aceptar principiantes.
+- **Sin nada que comparar no hay regla**: una oferta que no nombra tecnologías, o un CV que no nombra ninguna.
+- **Aparte, y no escondido.** El porcentaje cuenta igual Git que el lenguaje principal y se equivoca; en Weak se puede revisar. Dismissed muestra lo descartado desde cualquier lista.
+- **CSS implica HTML** en el vocabulario, también para el validador: quien declara CSS o Tailwind no suele declarar HTML, y contaba como faltante.
+- **La lista pide `apart=weak` o `apart=elsewhere`**, un solo parámetro en vez de un booleano por pestaña: no se pueden pedir las dos.
+- **Abroad no pasa por esta regla**: ya exige ayuda para mudarse y un nivel dentro del perfil.
+- **La bienvenida también pide las dos reglas**, vacías y opcionales, en la última hoja. Es la misma sección que en Edit (`ApartFields`).
+- **La pestaña se ve siempre**, menos en lo enviado desde LinkedIn. Al principio solo salía con alguna regla puesta, y el autor no la encontró. Sin reglas, dice para qué es y lleva a Edit.
+- **La pestaña dice `Weak`**: con `Weak match`, seis no entran en una ventana de 1366 px.
+
+*Medido* el 29-dic sobre la base del autor, con diez campos ajenos y 40%: de 219 ofertas quedan 151 y van 68 a Weak. Ninguna de las 13 a las que se postuló iría ahí. Con 50% quedan 133, y con 60% se pierden 3 de esas 13. El porcentaje se eligió mirando esas mismas ofertas, así que es un punto de partida. La lista tarda unos 0,3 s la primera vez y después nada; con un perfil sin filtros, que compara 2.533, la primera tarda 3,7 s.
+
+*Listo:* las dos reglas en el formulario del perfil, el conteo de antes de guardar y la pestaña. *Falta* ocultar una empresa, y separar lo temporal o pagado por proyecto.
 
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 

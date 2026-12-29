@@ -70,6 +70,25 @@ The companies, such as Anthropic, OpenAI, SpaceX, Stripe or GitLab, are in
 [`companies.toml`](../src/jobradar/adapters/sources/companies.toml): add or remove one there,
 and build the app again. Only their software jobs are kept.
 
+**Weak** has what you would only start in, so that you can see what was set aside. It is
+empty until you fill in either of these, in the welcome or under **Edit**. Each profile has its
+own:
+
+- **Titles in fields where you would start from zero**, such as `devops`: a posting whose
+  title mentions one goes to Weak, whatever technologies it names.
+- **Technologies in your resume, at least (%)**: out of those a posting names, as in
+  **Match**. With 40, one that names five needs two of yours. One that names none stays in the
+  list, and so does everything if your resume names none.
+
+A posting that takes beginners stays in the list all the same: it asks for two years or fewer
+or, if it gives no years, its title or its source calls it junior, an internship or similar.
+That is only for a profile that looks for such jobs: one with levels marked, and neither
+**No experience** nor **Junior** among them, sends those to Weak too. A posting that does not
+say its level counts as one that does not take beginners.
+
+The percentage counts Git as much as the main language of the job, so some end up on the
+wrong side. Start low, look at Weak from time to time, and change it.
+
 **Abroad**, the last tab of the list, has what hires only where you are not and may take you
 all the same: its text says that they sponsor visas or help with the move, it does not ask
 for a citizenship or a permit you would need to have already, and neither its title nor the

@@ -50,6 +50,8 @@ export type SearchDraft = {
   languages: string[]
   exclude_seniority: string
   exclude_keywords: string
+  beginner_keywords: string
+  min_tech_match: string
   max_age_days: string
   source_slugs: string[]
   is_default: boolean
@@ -66,6 +68,8 @@ export const searchDraft = (profile: SearchProfile | null): SearchDraft => ({
   languages: profile?.languages ?? [],
   exclude_seniority: profile?.exclude_seniority.join(', ') ?? '',
   exclude_keywords: profile?.exclude_keywords.join(', ') ?? '',
+  beginner_keywords: profile?.beginner_keywords.join(', ') ?? '',
+  min_tech_match: String(profile?.min_tech_match ?? ''),
   max_age_days: String(profile?.max_age_days ?? 60),
   source_slugs: profile?.source_slugs ?? [],
   is_default: profile?.is_default ?? false,
@@ -82,6 +86,8 @@ export const searchBody = (draft: SearchDraft): SearchProfileIn => ({
   languages: anyAsNull(marked(draft.languages)) as Languages,
   exclude_seniority: splitList(draft.exclude_seniority),
   exclude_keywords: splitList(draft.exclude_keywords),
+  beginner_keywords: splitList(draft.beginner_keywords),
+  min_tech_match: draft.min_tech_match === '' ? null : Number(draft.min_tech_match),
   max_age_days: Number(draft.max_age_days),
   source_slugs: anyAsNull(marked(draft.source_slugs)),
   is_default: draft.is_default,
@@ -207,6 +213,36 @@ export function WhereFields({ draft, onChange: change }: Props) {
   )
 }
 
+/** What the user would only start in, which goes to a tab of its own. */
+export const ApartFields = ({ draft, onChange: change }: Props) => (
+  <fieldset className="space-y-5 border-t border-hover pt-4">
+    <legend className="pr-3 font-semibold">Set apart what you would only start in</legend>
+    <p className="-mt-5">
+      It goes to a tab of its own, Weak. What takes beginners stays in the list. Leave both empty
+      to set nothing apart.
+    </p>
+    <ListField
+      optional
+      label="Titles in fields where you would start from zero"
+      name="beginner_keywords"
+      hint="Separated by commas: devops, data engineer."
+      value={draft.beginner_keywords}
+      onChange={(beginner_keywords) => change({ beginner_keywords })}
+    />
+    <TextField
+      optional
+      kind="number"
+      min={1}
+      max={100}
+      label="Technologies in your resume, at least (%)"
+      name="min_tech_match"
+      hint="Out of those a posting names. With 40, one that names five needs two of yours."
+      value={draft.min_tech_match}
+      onChange={(min_tech_match) => change({ min_tech_match })}
+    />
+  </fieldset>
+)
+
 /** The rest of a search profile: what narrows a list that is already seen. */
 export function MoreSearchFields({
   draft,
@@ -239,6 +275,7 @@ export function MoreSearchFields({
           onChange={(exclude_keywords) => change({ exclude_keywords })}
         />
       </fieldset>
+      <ApartFields draft={draft} onChange={change} />
       <TextField
         kind="number"
         min={1}
