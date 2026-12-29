@@ -1,4 +1,4 @@
-import type { components } from './schema'
+import type { components, operations } from './schema'
 
 type Schemas = components['schemas']
 export type JobSummary = Schemas['JobSummaryOut']
@@ -72,6 +72,10 @@ export type Section = keyof Sections
 export type Item<S extends Section> = Sections[S]['item']
 export type ItemBody<S extends Section> = Sections[S]['body']
 
+type JobsQuery = NonNullable<operations['read_jobs_api_jobs_get']['parameters']['query']>
+/** What a profile lists apart from what it shows. */
+export type Apart = NonNullable<JobsQuery['apart']>
+
 /**
  * What the list shows. An undefined profile is the default one. `handpicked` is
  * for the postings sent from LinkedIn, which no profile filters.
@@ -79,8 +83,8 @@ export type ItemBody<S extends Section> = Sections[S]['body']
 export type Filters = {
   profile?: number
   handpicked?: true
-  /** What hires in other places and helps to move there. It has no status. */
-  elsewhere?: true
+  /** One of the lists apart from what the profile shows. They have no status. */
+  apart?: Apart
   status?: JobStatus
 }
 
@@ -157,11 +161,11 @@ export function messageOf(error: Error): string {
 
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function getJobs({ profile, handpicked, elsewhere, status }: Filters): Promise<JobPage> {
+export function getJobs({ profile, handpicked, apart, status }: Filters): Promise<JobPage> {
   const params = new URLSearchParams()
   if (handpicked) params.set('handpicked', 'true')
   if (profile !== undefined) params.set('profile_id', String(profile))
-  if (elsewhere) params.set('elsewhere', 'true')
+  if (apart) params.set('apart', apart)
   if (status !== undefined) params.set('status', status)
   params.set('size', String(EVERY_JOB))
   return request(`/jobs?${params}`)

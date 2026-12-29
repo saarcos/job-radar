@@ -26,6 +26,8 @@ NEUTRAL = {
     "source_slugs": None,
     "country": None,
     "regions": [],
+    "beginner_keywords": [],
+    "min_tech_match": None,
     "is_default": False,
 }
 FULL = {
@@ -39,6 +41,8 @@ FULL = {
     "source_slugs": ["getonboard"],
     "country": "EC",
     "regions": ["latam", "south_america"],
+    "beginner_keywords": ["devops"],
+    "min_tech_match": 40,
     "is_default": False,
 }
 SEEDED = {**NEUTRAL, "id": 1, "name": "All postings", "is_default": True}
@@ -259,6 +263,9 @@ def test_an_unknown_profile_is_a_404(client):
         {"regions": ["latm"]},
         {"regions": ["worldwide"]},
         {"source_slugs": ["getonbord"]},
+        {"beginner_keywords": [" "]},
+        {"min_tech_match": 0},
+        {"min_tech_match": 101},
     ],
     ids=str,
 )

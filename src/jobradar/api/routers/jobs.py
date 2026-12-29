@@ -14,7 +14,7 @@ from jobradar.api.schemas import (
 )
 from jobradar.application.handpick import handpick_linkedin, remove_linkedin
 from jobradar.application.job_detail import get_job, set_status
-from jobradar.application.list_jobs import list_handpicked, list_jobs
+from jobradar.application.list_jobs import Apart, list_handpicked, list_jobs
 from jobradar.application.summarize_posting import summarize_posting
 from jobradar.domain.entities import Status
 
@@ -26,7 +26,7 @@ def read_jobs(
     session: DbSession,
     profile_id: int | None = None,
     handpicked: bool = False,
-    elsewhere: bool = False,
+    apart: Apart | None = None,
     status: Status | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     # The screen asks for the whole list at once: marking postings moves them
@@ -39,14 +39,16 @@ def read_jobs(
     it, those that may hire only elsewhere, and those that say they do; the most
     recent first in each.
     With `handpicked`, those you sent from LinkedIn, which no profile filters.
-    With `elsewhere`, those that do not hire where the user is, but say that they help
-    with the visa or the move, and ask for no more than the levels of the profile.
+    With `apart=elsewhere`, those that do not hire where the user is, but say that they
+    help with the visa or the move, and ask for no more than the levels of the profile.
+    With `apart=weak`, those in the fields where the user would only start, or that name
+    too few technologies of their resume, and do not take beginners.
     Dismissed postings are hidden; `status=dismissed` lists them.
     """
-    if elsewhere and (handpicked or status is not None):
+    if apart and (handpicked or status is not None):
         raise HTTPException(
             http.HTTP_422_UNPROCESSABLE_CONTENT,
-            "elsewhere goes with neither handpicked nor status: it is its own list",
+            "apart goes with neither handpicked nor status: each is its own list",
         )
     if handpicked:
         if profile_id is not None:
@@ -61,7 +63,7 @@ def read_jobs(
             session,
             profile_id=profile_id,
             status=status,
-            elsewhere=elsewhere,
+            apart=apart,
             page=page,
             size=size,
         )

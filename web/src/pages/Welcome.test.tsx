@@ -1078,6 +1078,8 @@ describe('what they are looking for', () => {
         source_slugs: null,
         country: 'PE',
         regions: ['latam'],
+        beginner_keywords: [],
+        min_tech_match: null,
         is_default: true,
       },
     })

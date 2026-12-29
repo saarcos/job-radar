@@ -142,6 +142,7 @@ def eligibility_of(row: JobPostingRow) -> Eligibility | None:
 def _to_stored_posting(row: JobPostingRow, applied: bool) -> StoredPosting:
     return StoredPosting(
         id=row.id,
+        company=row.company,
         title=row.title,
         description_md=row.description_md,
         posted_at=row.posted_at,

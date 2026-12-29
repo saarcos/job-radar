@@ -11,7 +11,7 @@ ANTHROPIC = (
 
 
 def profile(*levels) -> SearchProfile:
-    return SearchProfile((), (), (), levels, (), 60, "EC", frozenset())
+    return SearchProfile((), (), (), levels, (), 60, "EC", frozenset(), (), None)
 
 
 @pytest.mark.parametrize(

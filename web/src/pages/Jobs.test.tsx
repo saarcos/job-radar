@@ -140,9 +140,9 @@ describe('the filters', () => {
 
       await user.click(await screen.findByRole('link', { name: 'Abroad' }))
 
-      expect(currentAddress()).toBe('/?elsewhere=1')
+      expect(currentAddress()).toBe('/?apart=elsewhere')
       await waitFor(async () => expect((await rows())[0]).toContain('New one'))
-      expect(api.requests).toContain('GET /api/jobs?elsewhere=true&size=2000')
+      expect(api.requests).toContain('GET /api/jobs?apart=elsewhere&size=2000')
       expect(screen.getByRole('link', { name: 'Abroad' }).getAttribute('aria-current')).toBe('page')
       expect(screen.getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBeNull()
 
@@ -152,7 +152,7 @@ describe('the filters', () => {
 
     test('say so when there is nothing in other places', async () => {
       api.elsewhere = []
-      renderScreen('/?elsewhere=1')
+      renderScreen('/?apart=elsewhere')
 
       expect(await screen.findByText('Nobody abroad offers to help you move.')).toBeDefined()
     })
@@ -162,6 +162,38 @@ describe('the filters', () => {
       await rows()
 
       expect(screen.queryByRole('link', { name: 'Abroad' })).toBeNull()
+    })
+  })
+
+  describe('with weak matches', () => {
+    test.each([{ min_tech_match: 40 }, { beginner_keywords: ['devops'] }])(
+      'keep them apart for a profile with %o',
+      async (asks) => {
+        api.profiles = [profile(1, 'Mine', true, asks)]
+        api.weak = [1]
+        const { user, currentAddress } = renderScreen('/?status=seen')
+        expect((await rows())[0]).toContain('Seen one')
+
+        await user.click(await screen.findByRole('link', { name: 'Weak match' }))
+
+        expect(currentAddress()).toBe('/?apart=weak')
+        await waitFor(async () => expect((await rows())[0]).toContain('New one'))
+        const tab = screen.getByRole('link', { name: 'Weak match' })
+        expect(tab.getAttribute('aria-current')).toBe('page')
+      },
+    )
+
+    test('say so when there are none', async () => {
+      renderScreen('/?apart=weak')
+
+      expect(await screen.findByText('No weak matches.')).toBeDefined()
+    })
+
+    test('do not offer them for a profile that asks for nothing', async () => {
+      renderScreen()
+      await rows()
+
+      expect(screen.queryByRole('link', { name: 'Weak match' })).toBeNull()
     })
   })
 

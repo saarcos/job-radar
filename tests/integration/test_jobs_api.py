@@ -114,6 +114,7 @@ def test_an_unknown_profile_is_a_404(client):
         ({"seniority_levels": ["junior"]}, {"seniority_hint": "senior"}),
         ({"languages": ["es"]}, {}),
         ({"country": "EC"}, {"eligible_regions": [], "eligible_countries": ["US"]}),
+        ({"beginner_keywords": ["devops"]}, {"title": "DevOps Engineer"}),
         (
             {"regions": ["latam"]},
             {"eligible_regions": ["europe"], "eligible_countries": []},
@@ -219,7 +220,7 @@ def test_elsewhere_lists_what_may_take_whoever_is_abroad(
     )
 
     assert set(titles(client, profile_id=ecuador)) == {"Here", "Unknown"}
-    elsewhere = titles(client, profile_id=ecuador, elsewhere=True)
+    elsewhere = titles(client, profile_id=ecuador, apart="elsewhere")
     assert set(elsewhere) == {"There", "There, seen"}
 
 
@@ -238,12 +239,56 @@ def test_nothing_is_elsewhere_if_the_profile_does_not_say_where_the_user_is(
     text = {"description_md": "We sponsor visas."}
     add_posting(session, "There", **only_in_the_us, **text)
 
-    assert titles(client, elsewhere=True) == []
+    assert titles(client, apart="elsewhere") == []
 
 
+@pytest.fixture
+def python_on_file(client) -> None:
+    client.put("/api/skills", json=[{"category": "Backend", "name": "Python"}])
+
+
+def test_weak_matches_are_listed_apart(client, session, python_on_file):
+    ruby = {"description_md": "Ruby and Vue. At least 3 years of experience."}
+    add_posting(session, "Python Developer")
+    add_posting(session, "Ruby Developer", **ruby)
+    add_posting(session, "Ruby Developer, seen", status="seen", **ruby)
+    add_posting(session, "Ruby Developer, dismissed", status="dismissed", **ruby)
+    add_posting(session, "Junior Ruby Developer", description_md="Ruby and Vue.")
+    add_posting(session, "DevOps Engineer")
+    add_posting(session, "Staff DevOps Engineer")
+    picky = {
+        "beginner_keywords": ["devops"],
+        "min_tech_match": 40,
+        "exclude_seniority": ["staff"],
+    }
+    profile = add_profile(session, **picky)
+
+    shown = {"Python Developer", "Junior Ruby Developer"}
+    weak = {"Ruby Developer", "Ruby Developer, seen", "DevOps Engineer"}
+    assert set(titles(client, profile_id=profile)) == shown
+    assert set(titles(client, profile_id=profile, apart="weak")) == weak
+    assert set(titles(client, profile_id=profile, status="new")) == shown
+    # Wherever it was dismissed from, it has to be found again.
+    assert titles(client, profile_id=profile, status="dismissed") == [
+        "Ruby Developer, dismissed"
+    ]
+    counted = client.post("/api/search-profiles/preview", json=picky).json()
+    assert counted == {"matching": 2, "total": 6}
+
+
+def test_nothing_is_weak_for_a_profile_that_does_not_ask_for_it(
+    client, session, python_on_file
+):
+    add_posting(session, "DevOps Engineer", description_md="Ruby. 9+ years.")
+
+    assert titles(client) == ["DevOps Engineer"]
+    assert titles(client, apart="weak") == []
+
+
+@pytest.mark.parametrize("apart", ["elsewhere", "weak"])
 @pytest.mark.parametrize("other", [{"handpicked": True}, {"status": "new"}])
-def test_elsewhere_is_a_list_of_its_own(client, other):
-    response = client.get("/api/jobs", params={"elsewhere": True} | other)
+def test_what_is_apart_is_a_list_of_its_own(client, apart, other):
+    response = client.get("/api/jobs", params={"apart": apart} | other)
 
     assert response.status_code == 422
 

@@ -8,11 +8,15 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import SearchProfileRow
+from jobradar.adapters.persistence.repositories.facts import load_facts
 from jobradar.adapters.persistence.repositories.posting_queries import open_postings
 from jobradar.adapters.persistence.repositories.search_profiles import (
     to_search_profile,
 )
 from jobradar.domain import prefilter
+from jobradar.domain.match import TechOnFile
+from jobradar.domain.tech_vocabulary import default_vocabulary
+from jobradar.domain.weak_match import is_weak
 
 
 @dataclass(frozen=True)
@@ -48,7 +52,10 @@ def preview_profile(session: Session, filters: Mapping[str, Any]) -> Preview:
         languages=(),
         country=None,
         regions=frozenset(),
+        beginner_keywords=(),
+        min_tech_match=None,
     )
+    on_file = TechOnFile(load_facts(session), default_vocabulary())
     now = datetime.now(UTC)
     candidates = open_postings(
         session,
@@ -60,6 +67,10 @@ def preview_profile(session: Session, filters: Mapping[str, Any]) -> Preview:
     stored = (candidate.stored for candidate in candidates)
     shown = [one for one in stored if prefilter.matches(one, everything, now)]
     return Preview(
-        matching=sum(prefilter.matches(posting, profile, now) for posting in shown),
+        matching=sum(
+            prefilter.matches(posting, profile, now)
+            and not is_weak(posting, profile, on_file)
+            for posting in shown
+        ),
         total=len(shown),
     )

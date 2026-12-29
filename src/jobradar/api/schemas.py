@@ -290,6 +290,8 @@ class SearchFiltersIn(BaseModel):
     source_slugs: list[str] | None = None
     country: Annotated[str, StringConstraints(pattern="^[A-Z]{2}$")] | None = None
     regions: list[Region] = []
+    beginner_keywords: list[Word] = []
+    min_tech_match: Annotated[int, Field(ge=1, le=100)] | None = None
 
     @field_validator("regions")
     @classmethod
@@ -332,6 +334,8 @@ class SearchProfileOut(BaseModel):
     source_slugs: list[str] | None
     country: str | None
     regions: list[str]
+    beginner_keywords: list[str]
+    min_tech_match: int | None
     is_default: bool
 
 

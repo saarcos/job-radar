@@ -1,10 +1,13 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
 from jobradar.adapters.persistence.models import JobPostingRow
+from jobradar.adapters.persistence.repositories.facts import load_facts
 from jobradar.adapters.persistence.repositories.posting_queries import (
+    OpenPosting,
     open_postings,
     postings_of,
     sightings_by_posting,
@@ -17,7 +20,13 @@ from jobradar.application.job_detail import Job, place_of
 from jobradar.application.search_profiles import chosen_profile
 from jobradar.domain import prefilter
 from jobradar.domain.entities import SearchProfile, Status
+from jobradar.domain.match import TechOnFile
+from jobradar.domain.tech_vocabulary import default_vocabulary
+from jobradar.domain.weak_match import is_weak
 from jobradar.domain.years import years_asked
+
+# What a profile lists apart from what it shows, each in a list of its own.
+Apart = Literal["elsewhere", "weak"]
 
 
 @dataclass(frozen=True)
@@ -38,7 +47,7 @@ def list_jobs(
     *,
     profile_id: int | None,
     status: Status | None,
-    elsewhere: bool = False,
+    apart: Apart | None = None,
     page: int,
     size: int,
 ) -> JobPage:
@@ -54,10 +63,12 @@ def list_jobs(
     Args:
         profile_id: None uses the default profile.
         status: Only postings with this status. 'dismissed' lists the
-            dismissed postings that pass every other rule, wherever they hire;
-            None lists what the profile shows, which never includes them.
-        elsewhere: Instead of what the profile shows, what does not hire where
-            the user is but may take them, as prefilter.is_elsewhere tells.
+            dismissed postings that pass every other rule, wherever they hire
+            and weak or not; None lists what the profile shows, which never
+            includes them.
+        apart: Instead of what the profile shows, 'elsewhere' for what does not
+            hire where the user is but may take them, as prefilter.is_elsewhere
+            tells, or 'weak' for what weak_match.is_weak tells.
         page: From 1. A page past the end is empty.
 
     Raises:
@@ -66,10 +77,20 @@ def list_jobs(
     row = chosen_profile(session, profile_id)
     profile = to_search_profile(row)
     now = datetime.now(UTC)
-    # One can be dismissed out of those elsewhere too, and has to be found again.
-    ignore: tuple[prefilter.Rule, ...] = (
-        ("status", "region") if status == "dismissed" else ()
-    )
+    on_file = TechOnFile(load_facts(session), default_vocabulary())
+
+    def belongs(candidate: OpenPosting) -> bool:
+        posting = candidate.stored
+        if apart == "elsewhere":
+            return prefilter.is_elsewhere(posting, profile, now)
+        # One can be dismissed out of any list, and has to be found again.
+        if status == "dismissed":
+            ignore: tuple[prefilter.Rule, ...] = ("status", "region")
+            return prefilter.matches(posting, profile, now, ignore=ignore)
+        return prefilter.matches(posting, profile, now) and (
+            is_weak(posting, profile, on_file) == (apart == "weak")
+        )
+
     candidates = open_postings(
         session,
         now=now,
@@ -77,15 +98,7 @@ def list_jobs(
         source_slugs=row.source_slugs,
         status=status,
     )
-    matched = [
-        candidate.row
-        for candidate in candidates
-        if (
-            prefilter.is_elsewhere(candidate.stored, profile, now)
-            if elsewhere
-            else prefilter.matches(candidate.stored, profile, now, ignore=ignore)
-        )
-    ]
+    matched = [candidate.row for candidate in candidates if belongs(candidate)]
     # Sorting keeps the order of those that tie: by date, as SQL gives them.
     ranked = sorted(matched, key=lambda posting: _against(posting, profile))
     return _page_of(session, ranked, page, size, profile)
