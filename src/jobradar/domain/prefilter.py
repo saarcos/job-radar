@@ -12,6 +12,7 @@ from functools import cache, lru_cache
 from typing import Literal, NamedTuple
 
 from jobradar.domain.entities import SENIORITIES, SearchProfile, StoredPosting
+from jobradar.domain.moving import helps_to_move, is_within_reach
 from jobradar.domain.normalize import fold
 from jobradar.domain.region import allows
 
@@ -65,6 +66,25 @@ def matches(
             dismissed postings.
     """
     return all(failed.rule in ignore for failed in _failures(posting, profile, now))
+
+
+def is_elsewhere(posting: StoredPosting, profile: SearchProfile, now: datetime) -> bool:
+    """Whether it does not hire where the user is, but may take them all the same.
+
+    It passes every other rule, says that it helps with the visa or the move, and
+    asks for no more than the levels of the profile.
+
+    Args:
+        now: The current time, given so the rules stay pure.
+    """
+    but_for_place: tuple[Rule, ...] = ("region",)
+    # The keywords last: they are what costs most.
+    return (
+        _region(posting, profile) is not None
+        and is_within_reach(posting.title, posting.description_md, profile)
+        and helps_to_move(posting.description_md)
+        and matches(posting, profile, now, ignore=but_for_place)
+    )
 
 
 def reasons(

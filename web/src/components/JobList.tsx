@@ -42,6 +42,9 @@ export function JobList({ filters, page, error, arrivedAt }: Props) {
     if (runs.data?.length === 0) {
       return <Message>No postings yet. Press Check sources to fetch them.</Message>
     }
+    if (filters.elsewhere) {
+      return <Message>Nobody abroad offers to help you move.</Message>
+    }
     const which = filters.status ? `${filters.status} postings` : 'postings'
     return <Message>No {which} match this profile.</Message>
   }

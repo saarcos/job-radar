@@ -2,6 +2,7 @@ import hashlib
 import json
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
+from itertools import batched
 from typing import Any
 
 from sqlalchemy import (
@@ -25,6 +26,9 @@ from jobradar.adapters.persistence.models import (
     SourceRow,
 )
 from jobradar.domain.entities import JobData, RawJob
+
+# Postgres takes 65,535 values in a statement, and a posting has some 16.
+_ROWS_AT_ONCE = 1000
 
 # The fields of JobData stored as they are, one column each.
 _AS_IS = (
@@ -63,8 +67,18 @@ def upsert_postings(
     Returns:
         The id of each posting by canonical key, and how many were new.
     """
-    if not jobs:
-        return {}, 0
+    key_to_id: dict[str, int] = {}
+    new = 0
+    for some in batched(jobs, _ROWS_AT_ONCE):
+        stored, added = _upsert(session, some, refresh=refresh)
+        key_to_id |= stored
+        new += added
+    return key_to_id, new
+
+
+def _upsert(
+    session: Session, jobs: Sequence[JobData], *, refresh: bool
+) -> tuple[dict[str, int], int]:
     rows = insert(JobPostingRow).values([_columns(job) for job in jobs])
     statement = rows.on_conflict_do_update(
         index_elements=[JobPostingRow.canonical_key],
@@ -125,9 +139,12 @@ def save_sightings(
         }
         for source_id, raw, job in sightings
     ]
-    if not values:
-        return
-    rows = insert(JobPostingSourceRow).values(values)
+    for some in batched(values, _ROWS_AT_ONCE):
+        _upsert_sightings(session, some)
+
+
+def _upsert_sightings(session: Session, values: Sequence[dict[str, Any]]) -> None:
+    rows = insert(JobPostingSourceRow).values(list(values))
     refreshed = ("job_posting_id", "url", "payload_json", "content_hash", "expires_at")
     session.execute(
         rows.on_conflict_do_update(

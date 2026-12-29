@@ -127,6 +127,44 @@ describe('the filters', () => {
     await waitFor(async () => expect((await rows())[0]).toContain('Dismissed one'))
   })
 
+  describe('with a profile that says where the user is', () => {
+    beforeEach(() => {
+      api.profiles = [{ ...profile(1, 'Mine', true), country: 'EC' }, profile(2, 'Anywhere')]
+      api.shownBy = {}
+      api.elsewhere = [1]
+    })
+
+    test('keep apart what hires only in other places', async () => {
+      const { user, currentAddress } = renderScreen('/?status=seen')
+      expect((await rows())[0]).toContain('Seen one')
+
+      await user.click(await screen.findByRole('link', { name: 'Abroad' }))
+
+      expect(currentAddress()).toBe('/?elsewhere=1')
+      await waitFor(async () => expect((await rows())[0]).toContain('New one'))
+      expect(api.requests).toContain('GET /api/jobs?elsewhere=true&size=2000')
+      expect(screen.getByRole('link', { name: 'Abroad' }).getAttribute('aria-current')).toBe('page')
+      expect(screen.getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBeNull()
+
+      await user.click(screen.getByRole('link', { name: 'All' }))
+      expect(currentAddress()).toBe('/')
+    })
+
+    test('say so when there is nothing in other places', async () => {
+      api.elsewhere = []
+      renderScreen('/?elsewhere=1')
+
+      expect(await screen.findByText('Nobody abroad offers to help you move.')).toBeDefined()
+    })
+
+    test('do not offer it for a profile that does not say', async () => {
+      renderScreen('/?profile=2')
+      await rows()
+
+      expect(screen.queryByRole('link', { name: 'Abroad' })).toBeNull()
+    })
+  })
+
   test('come from the address, so that reloading keeps them', async () => {
     renderScreen('/?profile=2&status=seen')
 

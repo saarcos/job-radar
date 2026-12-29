@@ -377,6 +377,8 @@ export class FakeApi {
   jobs: JobDetail[] = []
   /** The postings each profile shows; a profile not listed shows all. */
   shownBy: Record<number, number[]> = {}
+  /** The postings that hire abroad and help to move: no profile shows them. */
+  elsewhere: number[] = []
   /** The profiles whose country gives the postings their `place`; the rest get none. */
   marksPlacesFor: number[] = []
   total: number | null = null
@@ -716,7 +718,13 @@ export class FakeApi {
     if (!this.profiles.some((p) => p.id === id)) {
       return { status: 404, body: { detail: `search profile ${id} not found` } }
     }
-    return this.listOf(params, (job) => this.shownBy[id]?.includes(job.id) ?? true)
+    const elsewhere = params.get('elsewhere') === 'true'
+    return this.listOf(
+      params,
+      (job) =>
+        this.elsewhere.includes(job.id) === elsewhere &&
+        (this.shownBy[id]?.includes(job.id) ?? true),
+    )
   }
 
   private listOf(params: URLSearchParams, belongs: (job: JobDetail) => boolean): Answer {

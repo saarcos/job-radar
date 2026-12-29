@@ -12,8 +12,8 @@ resume to each one, and flags what the model made up.
 
 ## What it does
 
-- **One list.** It reads Get on Board and [Himalayas](https://himalayas.app), joins the
-  postings that are on both, and filters them by words, level, region and language. A Chrome
+- **One list.** It reads Get on Board, [Himalayas](https://himalayas.app) and the job pages of
+  some 130 companies, joins the postings that are in several, and filters them by words, level, region and language. A Chrome
   extension adds the LinkedIn posting you have open.
 - **A summary before you read.** Press a button and a language model says what the work is,
   what it asks for and what could put you off: for free with one that runs on your own
@@ -100,7 +100,7 @@ flowchart TB
         app --> sources(["Port: job source"])
         pdf --> weasy["WeasyPrint"]
         model --> llm["Adapters<br>Anthropic, OpenAI, Ollama"]
-        sources --> boards["Adapters<br>Get on Board, Himalayas"]
+        sources --> boards["Adapters<br>Get on Board, Himalayas,<br>Greenhouse, Ashby"]
     end
 
     llm --> provider["The provider you choose<br>with your key"]

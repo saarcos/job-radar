@@ -45,6 +45,8 @@ Cron / scheduler · deploy en la nube · multiusuario · auth · scoring de ofer
 |---|---|---|---|
 | **Get on Board** | `https://www.getonbrd.com/api/v0/search/jobs?query=...` y `/api/v0/categories/{id}/jobs` | JSON | La mejor del conjunto. Pública, sin auth. Trae descripción completa, modalidad, países, rango salarial y **número de postulaciones**. LATAM + España, ofertas mayormente en español pero también en inglés; su campo `lang` suele venir `lang_not_specified` y tampoco es confiable cuando viene (27 de las 95 ofertas con `en` estaban en español), por eso el idioma siempre se detecta (B3). El nombre de la empresa, el seniority y los países y regiones de una oferta `remote_local` solo vienen pidiendo `expand=["company","seniority","location_tenants","location_regions"]`. **No publica fecha de vencimiento**: su único indicador de cierre es la ausencia. Doc: `api-doc.getonbrd.com` |
 | **Himalayas** | `https://himalayas.app/jobs/api/search?q=...&country=EC` | JSON | Desde B40. Pública, sin auth, y postularse es gratis. Tiene más de 100.000 ofertas de todo tipo: se piden cinco búsquedas (`software engineer`, `developer`, `qa engineer`, `devops engineer`, `data engineer`) y solo las del país del perfil default, o `worldwide=true` si no tiene. Trae el nivel y los países como listas; el sueldo, en 66 de 505. Páginas de 20, que pueden venir cortas: solo una vacía es el final, y `totalCount` es aproximado. `guid` es el id. `pubDate` es la última actualización, y `expiryDate`, la fecha máxima: puede cerrar antes. Sin clave admite unos 70 pedidos por minuto; después responde 429 con `Retry-After`. Guarda sus respuestas unas 4 horas. Pide usar su link (`applicationLink`) sin cambios y nombrarla como fuente. Doc: `himalayas.app/api` |
+| **Greenhouse** | `https://boards-api.greenhouse.io/v1/boards/{empresa}/jobs?content=true` | JSON | Desde B41. Pública, sin auth, un pedido por empresa y sin páginas. `content` es HTML escapado. `absolute_url` puede estar en el sitio de la empresa: el link se arma con el id. La ubicación es texto libre; algunas escriben `Hybrid`, y el lugar solo está en `offices`. Sin fecha de vencimiento |
+| **Ashby** | `https://api.ashbyhq.com/posting-api/job-board/{empresa}?includeCompensation=true` | JSON | Desde B41. Pública, sin auth, un pedido por empresa. Trae el país en `address`, otras ubicaciones, la modalidad y a veces el sueldo. `isListed: false` es solo para quien tiene el link. Rechaza con 403 al cliente `urllib` de Python; con `httpx2` responde |
 | ~~**We Work Remotely**~~ | Apagada en B40: cobra por postularse. Cuatro feeds por categoría: `remote-full-stack-programming-jobs`, `remote-back-end-programming-jobs`, `remote-front-end-programming-jobs`, `remote-devops-sysadmin-jobs` (`.rss`) | RSS | **No** usar `remote-jobs.rss` ni el viejo `remote-programming-jobs.rss`. El general trae los mismos elementos, `expires_at` incluido, pero es una ventana: las últimas 10 ofertas de cada categoría (100 el 13-nov). El viejo no trae `expires_at`, `skills`, `type`, `country` ni `state`. Entre los cuatro de categoría sumaban ~180 ofertas únicas el 14-nov (184) y 732 el 11-dic (412/44/50/226, en el orden de arriba). Se deduplican por `guid` dentro del adaptador, aunque el 14-nov no se repitió ninguna entre feeds. Sin elemento `<company>`: empresa y puesto vienen juntos en `<title>` como `"Empresa: Puesto"`. Elementos propios fuera del estándar RSS: `<region>`, `<country>`, `<state>`, `<skills>`, `<category>`, `<type>`, `<expires_at>` y `<media:content>`. Descripción en HTML, con un `To apply: <url>` al final que es boilerplate del sitio |
 | ~~**Remotive**~~ | `https://remotive.com/api/remote-jobs` | JSON | **Evaluada y descartada en v1** (14-nov). Detalle abajo |
 
@@ -99,9 +101,9 @@ Se exploró el 14-nov y se descartó. El adaptador habría costado poco —con e
 
 Queda sembrada en `sources` con `enabled = false`, sin adaptador. Si algún día recupera volumen, el puerto hace que volver a incluirla sea un archivo y una línea en `sources_for()`.
 
-### La próxima fuente
+### Las páginas de las empresas
 
-**No otro agregador: Greenhouse, Ashby y Lever con una lista curada de empresas** (eran los bloques J y K del spec original). Cada empresa expone su board públicamente y sin auth; verificar las rutas cuando se llegue, que estas cosas cambian.
+**No otro agregador: Greenhouse y Ashby con una lista curada de empresas** (eran los bloques J y K del spec original), desde B41. Falta Lever.
 
 Por qué son mejores que sumar otro agregador:
 
@@ -120,10 +122,10 @@ El costo no es técnico: hay que **armar la lista** de 20-30 empresas. Ese traba
 ```
 sources
   id            int pk identity
-  slug          text unique        -- 'getonboard' | 'himalayas' | 'linkedin' | 'remotive' | 'weworkremotely'
+  slug          text unique        -- 'ashby' | 'getonboard' | 'greenhouse' | 'himalayas' | 'linkedin' | 'remotive' | 'weworkremotely'
   name          text
   enabled       bool default true  -- si un sync la consulta; 'linkedin' no: sus ofertas se mandan a mano (B26); 'weworkremotely' tampoco: cobra (B40)
-  priority      int unique         -- menor gana el merge: getonboard 0, remotive 2, linkedin 3, himalayas 4, wwr 5
+  priority      int unique         -- menor gana el merge: getonboard 0, remotive 2, linkedin 3, himalayas 4, wwr 5, greenhouse 6, ashby 7
 
 sync_runs
   id            bigint pk identity
@@ -1716,6 +1718,23 @@ Lo que se decidió al implementarlo:
 
 *Listo:* las ofertas de Himalayas abiertas al país del perfil, con su nivel y su link; We Work Remotely fuera de la lista; y nada cerrado si Himalayas falla. *Falta comprobar* que las que salen de la lista estén cerradas ahí: ese día no salió ninguna.
 
+**B41 · Las páginas de las empresas, en Greenhouse y Ashby** — la oferta original de unas 130 empresas, entre ellas Anthropic, OpenAI y SpaceX. Migración 017.
+
+Lo que se decidió al implementarlo:
+- **La lista es un archivo**, `adapters/sources/companies.toml`. Editarla en la pantalla queda para cuando haga falta.
+- **Solo puestos de software, por el título.** De unas 20.000 ofertas quedan 5.700. `engineer` solo no alcanza: en SpaceX la mayoría hace cohetes.
+- **Lo que contrata en otro país va aparte, en Abroad**, con una regla del prefiltro (`is_elsewhere`) y sin nada guardado. Dismissed ignora desde ahora la región, o lo descartado ahí no se encontraría.
+- **Abroad muestra solo lo que puede admitir a alguien de afuera** (`domain/moving.py`). Con todo lo que encajaba menos el lugar eran 1.453 y no se podía leer. Pide que el texto diga que patrocinan la visa o ayudan con la mudanza, que no exija ciudadanía ni permiso, y que ni el título ni los años pasen de los niveles del perfil. Callar cuenta como no: se pierde a quien ayuda y no lo dice, y es lo que hace legible la lista.
+- **Un título en varias oficinas es una oferta que contrata en todas.** Se guarda una sola por empresa y título; con los lugares de la primera, la de Colombia quedaría escondida detrás de la de Texas.
+- **La prioridad más baja.** El lugar se deduce del nombre de una ciudad, y Himalayas da la lista de países: si están las dos, manda ella.
+- **Una página que ya no existe (404) no es una falla**: la empresa se mudó, y sus ofertas se cierran. Cualquier otro error se reintenta una vez y después falla la fuente entera.
+- **El `INSERT` va de a 1000 filas**: Postgres admite 65.535 valores por sentencia.
+- **Sin SpaceXAI**: el tablero que tenía xAI en Greenhouse da 404 desde antes de este bloque. En el de SpaceX, 50 ofertas la nombran.
+
+*Medido* el 28-dic, sobre una copia de los datos y con todas las fuentes: 48 segundos, ninguna oferta perdida de la lista, 14 más en ella y 48 en Abroad, de las 1.453 que solo dejaba fuera el lugar. Otras 66 que admiten al usuario tienen más de 60 días, el límite de su perfil.
+
+*Listo:* las ofertas de esas empresas en la lista o en Abroad, y descartarlas desde ahí. *Falta* que un lugar que no se reconoce avise en el log.
+
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 
 **B21 · README** — una portada para quien llega sin conocer el proyecto: qué hace, cómo levantarlo, capturas y decisiones de diseño con lo que cuesta cada una. Sin migración.
@@ -1793,4 +1812,4 @@ Cosas asumidas que todavía no se probaron. No bloquean ningún bloque, pero con
 | La moneda de `min_salary`/`max_salary` en Get on Board | Buscar una oferta cuya descripción declare el sueldo en dólares y comparar | Hoy `salary_raw` no declara unidad, que es lo honesto |
 | Si Remotive recupera volumen | Un `curl` cada tantos meses mirando `total-job-count` | Con 16 ofertas no entra; con cientos y el puerto hecho, el costo sería un archivo |
 | Que una oferta que sale de Himalayas esté cerrada ahí | Pedir a su API, una por una, las que cerró un sync: 410 es cerrada | El 26-dic no salió ninguna entre dos corridas |
-| Las rutas públicas de Greenhouse y Lever | Un `curl` al board de una empresa conocida antes de escribir el adaptador | Es la próxima fuente candidata (§1), y estas rutas cambian |
+| Las rutas públicas de Lever | Un `curl` al board de una empresa conocida antes de escribir el adaptador | Es la próxima fuente candidata (§1), y estas rutas cambian |

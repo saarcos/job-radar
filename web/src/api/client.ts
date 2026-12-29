@@ -79,6 +79,8 @@ export type ItemBody<S extends Section> = Sections[S]['body']
 export type Filters = {
   profile?: number
   handpicked?: true
+  /** What hires in other places and helps to move there. It has no status. */
+  elsewhere?: true
   status?: JobStatus
 }
 
@@ -155,10 +157,11 @@ export function messageOf(error: Error): string {
 
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function getJobs({ profile, handpicked, status }: Filters): Promise<JobPage> {
+export function getJobs({ profile, handpicked, elsewhere, status }: Filters): Promise<JobPage> {
   const params = new URLSearchParams()
   if (handpicked) params.set('handpicked', 'true')
   if (profile !== undefined) params.set('profile_id', String(profile))
+  if (elsewhere) params.set('elsewhere', 'true')
   if (status !== undefined) params.set('status', status)
   params.set('size', String(EVERY_JOB))
   return request(`/jobs?${params}`)

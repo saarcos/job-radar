@@ -388,13 +388,16 @@ with a resume. `adapters/sources/himalayas.py` reads Himalayas, where applying i
 country of the default profile (migration 015). B40 in `IMPLEMENTATION.md` has what was decided
 and what was measured. Checked on 2026-12-26 with real syncs, on a throwaway copy.
 
+**B41 · The job pages of companies — done.** `adapters/sources/greenhouse.py` and `ashby.py`
+read those of the companies in `companies.toml`, with what they share in `company_boards.py`
+(migration 017). The tab Abroad has what hires elsewhere
+and says that it helps with the visa or the move (`domain/moving.py`). B41 in
+`IMPLEMENTATION.md` has what was decided and what was measured. Checked on 2026-12-28 with
+real syncs, on a throwaway copy.
+
 ## Next
 
-**The job pages of the companies**, on Greenhouse, Ashby and Lever, with a list of companies
-that the user edits: the original posting, free to apply to. Each page has to be proved to be of
-its company. On 2026-12-26 they had 91 of 99 matches looked for, most of them of two companies.
-
-Then, **B33, many applications marked as ghosted at
+**B33, many applications marked as ghosted at
 once**, those with 65 days or more. It needs the author's drawing and an endpoint of its own:
 `PUT /api/applications/{id}` replaces the whole application, and the list does not send its
 notes.
@@ -402,6 +405,9 @@ notes.
 ## Pending
 
 Decisions deferred to later blocks, and things worth knowing before them:
+
+- **Lever**, for the companies that are there, such as Palantir; and editing the list of
+  companies on the screen, which today is a file.
 
 - **That a posting which leaves Himalayas is closed there.** On 2026-12-26 none left between two
   checks. Take those the sync closed and ask for each one at

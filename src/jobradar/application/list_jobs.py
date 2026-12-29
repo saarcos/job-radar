@@ -38,6 +38,7 @@ def list_jobs(
     *,
     profile_id: int | None,
     status: Status | None,
+    elsewhere: bool = False,
     page: int,
     size: int,
 ) -> JobPage:
@@ -53,8 +54,10 @@ def list_jobs(
     Args:
         profile_id: None uses the default profile.
         status: Only postings with this status. 'dismissed' lists the
-            dismissed postings that pass every other rule; None lists what the
-            profile shows, which never includes them.
+            dismissed postings that pass every other rule, wherever they hire;
+            None lists what the profile shows, which never includes them.
+        elsewhere: Instead of what the profile shows, what does not hire where
+            the user is but may take them, as prefilter.is_elsewhere tells.
         page: From 1. A page past the end is empty.
 
     Raises:
@@ -63,7 +66,10 @@ def list_jobs(
     row = chosen_profile(session, profile_id)
     profile = to_search_profile(row)
     now = datetime.now(UTC)
-    ignore: tuple[prefilter.Rule, ...] = ("status",) if status == "dismissed" else ()
+    # One can be dismissed out of those elsewhere too, and has to be found again.
+    ignore: tuple[prefilter.Rule, ...] = (
+        ("status", "region") if status == "dismissed" else ()
+    )
     candidates = open_postings(
         session,
         now=now,
@@ -74,7 +80,11 @@ def list_jobs(
     matched = [
         candidate.row
         for candidate in candidates
-        if prefilter.matches(candidate.stored, profile, now, ignore=ignore)
+        if (
+            prefilter.is_elsewhere(candidate.stored, profile, now)
+            if elsewhere
+            else prefilter.matches(candidate.stored, profile, now, ignore=ignore)
+        )
     ]
     # Sorting keeps the order of those that tie: by date, as SQL gives them.
     ranked = sorted(matched, key=lambda posting: _against(posting, profile))
