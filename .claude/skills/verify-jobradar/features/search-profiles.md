@@ -17,7 +17,8 @@ say whether they seem to take the user.
 - `search-line` (**driven**): with no such sentence, the location line is highlighted.
 - `search-leave-out` (**driven**): titles that mention a word are not listed.
 - `search-weak` (**driven**, by `weak-match`): what the user would only start in goes to
-  **Weak**, unless it takes beginners. The tab is there only if the profile asks for it.
+  **Weak**, unless it takes beginners. The tab is always there, and leads to **Edit** while the
+  profile sets nothing apart. The welcome asks for both rules too (`first-resume`).
 - `search-default` (**driven**): Job Radar opens with the profile marked, which has no Delete.
 - `search-delete` (**driven**): deleting asks first, and goes to the default one.
 - `search-roles`: By role adds every spelling, and From your resume its titles.

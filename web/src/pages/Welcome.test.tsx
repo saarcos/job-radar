@@ -1061,6 +1061,8 @@ describe('what they are looking for', () => {
     await user.selectOptions(country(), 'Peru')
     await user.click(box('Latin America'))
     await user.click(box('English'))
+    await user.type(screen.getByRole('textbox', { name: /^Titles in fields/ }), 'devops')
+    await user.type(screen.getByRole('spinbutton', { name: /^Technologies in your/ }), '40')
     await user.click(button('Save'))
 
     await user.click(await screen.findByRole('link', { name: 'Open it now' }))
@@ -1078,8 +1080,8 @@ describe('what they are looking for', () => {
         source_slugs: null,
         country: 'PE',
         regions: ['latam'],
-        beginner_keywords: [],
-        min_tech_match: null,
+        beginner_keywords: ['devops'],
+        min_tech_match: 40,
         is_default: true,
       },
     })
@@ -1105,7 +1107,7 @@ describe('what they are looking for', () => {
     await asked()
 
     expect(screen.queryByRole('group', { name: 'Sources' })).toBeNull()
-    expect(screen.queryByRole('spinbutton')).toBeNull()
+    expect(screen.queryByRole('spinbutton', { name: /^Days since/ })).toBeNull()
     expect(screen.queryByRole('checkbox', { name: /^Open Job Radar/ })).toBeNull()
   })
 

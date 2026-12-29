@@ -16,7 +16,7 @@ const TABS: Tab[] = [
 /** What hires only in other places: only for a profile that says where the user is. */
 const ABROAD: Tab = { label: 'Abroad', apart: 'elsewhere' }
 
-/** What the user would only start in: only for a profile that says what that is. */
+/** What the user would only start in. There while a profile sets nothing apart, to say how. */
 const WEAK: Tab = { label: 'Weak', apart: 'weak' }
 
 /** The option for the postings sent from LinkedIn: no profile, whose options are numbers. */
@@ -37,10 +37,10 @@ export function Filters() {
   const shown = profiles.find((profile) => profile.id === selected)
 
   const placed = shown && (shown.country !== null || shown.regions.length > 0)
-  const picky = shown && (shown.min_tech_match !== null || shown.beginner_keywords.length > 0)
   const tabs = [
     ...TABS,
-    ...(picky || filters.apart === 'weak' ? [WEAK] : []),
+    // No profile filters what was sent from LinkedIn.
+    ...(handpicked ? [] : [WEAK]),
     ...(placed || filters.apart === 'elsewhere' ? [ABROAD] : []),
   ]
 

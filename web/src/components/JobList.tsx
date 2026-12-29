@@ -1,8 +1,8 @@
-import { NavLink } from 'react-router'
+import { Link, NavLink } from 'react-router'
 
 import { type Filters, type JobPage, type JobSummary, messageOf } from '../api/client'
-import { useRuns } from '../api/queries'
-import { searchFor } from '../filters'
+import { useProfiles, useRuns } from '../api/queries'
+import { formOfProfile, searchFor, setsApart } from '../filters'
 import { age, placeText } from '../format'
 
 type Props = {
@@ -26,6 +26,7 @@ export function goToList() {
 
 export function JobList({ filters, page, error, arrivedAt }: Props) {
   const runs = useRuns()
+  const { data: profiles = [] } = useProfiles()
 
   if (error) return <Message alert>{messageOf(error)}</Message>
   if (!page) return <Message>Loading</Message>
@@ -45,7 +46,20 @@ export function JobList({ filters, page, error, arrivedAt }: Props) {
     if (filters.apart === 'elsewhere') {
       return <Message>Nobody abroad offers to help you move.</Message>
     }
-    if (filters.apart === 'weak') return <Message>No weak matches.</Message>
+    if (filters.apart === 'weak') {
+      const profile = profiles.find(({ id, is_default }) =>
+        filters.profile === undefined ? is_default : id === filters.profile,
+      )
+      if (!profile || setsApart(profile)) return <Message>No weak matches.</Message>
+      return (
+        <Message>
+          Nothing is set apart yet. This tab is for what you would only start in.{' '}
+          <Link to={formOfProfile(profile.id, filters)} className="underline">
+            Choose what goes here
+          </Link>
+        </Message>
+      )
+    }
     const which = filters.status ? `${filters.status} postings` : 'postings'
     return <Message>No {which} match this profile.</Message>
   }

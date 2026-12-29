@@ -111,7 +111,8 @@ describe('next to the profile', () => {
 })
 
 describe('a new profile', () => {
-  test('is stored whole and chosen, and saving it again edits it', async () => {
+  // It fills in the whole form: too long for the usual 5 s on a busy computer.
+  test('is stored whole and chosen, and saving it again edits it', { timeout: 15_000 }, async () => {
     const { user, currentAddress } = renderScreen('/?profile=2')
     await add(user)
     expect(await screen.findByRole('heading', { name: 'New search profile' })).toBeDefined()

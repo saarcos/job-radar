@@ -15,6 +15,7 @@ import { KEY, PROBLEM, SHEET } from '../../components/office/paper'
 import { StepTitle } from '../../components/office/StepTitle'
 import { useCount } from '../../components/search/MatchCount'
 import {
+  ApartFields,
   filtersOf,
   NameField,
   searchBody,
@@ -143,6 +144,7 @@ function SearchForm({ suggestions }: { suggestions: WordSuggestions | undefined 
           </section>
           <section aria-label="From where" className={`${SHEET} mt-[15px] space-y-5`}>
             <WhereFields draft={draft} onChange={change} />
+            <ApartFields draft={draft} onChange={change} />
             <div className="flex flex-wrap items-center gap-4 border-t-2 border-sheet-ink pt-[18px]">
               <button
                 type="submit"

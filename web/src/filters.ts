@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router'
 
-import type { Apart, Filters, JobStatus } from './api/client'
+import type { Apart, Filters, JobStatus, SearchProfile } from './api/client'
 
 const STATUSES: readonly string[] = ['new', 'seen', 'dismissed'] satisfies JobStatus[]
 const isStatus = (value: string | null): value is JobStatus => STATUSES.includes(value ?? '')
@@ -38,3 +38,7 @@ export function searchFor({ profile, handpicked, apart, status }: Filters): stri
   if (status !== undefined) params.set('status', status)
   return params.size > 0 ? `?${params}` : ''
 }
+
+/** Whether a profile sets anything apart in Weak. */
+export const setsApart = (profile: SearchProfile) =>
+  profile.min_tech_match !== null || profile.beginner_keywords.length > 0

@@ -184,14 +184,28 @@ describe('the filters', () => {
     )
 
     test('say so when there are none', async () => {
+      api.profiles = [profile(1, 'Mine', true, { min_tech_match: 40 })]
       renderScreen('/?apart=weak')
 
       expect(await screen.findByText('No weak matches.')).toBeDefined()
+      expect(screen.queryByRole('link', { name: 'Choose what goes here' })).toBeNull()
     })
 
-    test('do not offer them for a profile that asks for nothing', async () => {
-      renderScreen()
-      await rows()
+    test('lead to say what they are, for a profile that sets nothing apart', async () => {
+      api.profiles = [profile(1, 'Mine', true), profile(2, 'Other')]
+      const { user, currentAddress } = renderScreen('/?profile=2')
+
+      await user.click(await screen.findByRole('link', { name: 'Weak' }))
+      expect(await screen.findByText(/^Nothing is set apart yet\./)).toBeDefined()
+      await user.click(screen.getByRole('link', { name: 'Choose what goes here' }))
+
+      expect(currentAddress()).toBe('/searches/2?profile=2')
+      expect(await screen.findByRole('group', { name: /^Set apart/ })).toBeDefined()
+    })
+
+    test('are not offered for what was sent from LinkedIn, which no profile filters', async () => {
+      renderScreen('/?handpicked=1')
+      await screen.findByRole('link', { name: 'Dismissed' })
 
       expect(screen.queryByRole('link', { name: 'Weak' })).toBeNull()
     })

@@ -6,19 +6,25 @@ test('weak-match', async ({ page, proof }) => {
   hiresIn(8, 'worldwide', 'Ruby, Vue and Python. At least 1 year of experience.')
 
   const rows = page.getByRole('list', { name: 'Postings' }).getByRole('listitem')
-  const tab = page.getByRole('link', { name: 'Weak' })
   const fields = page.getByRole('textbox', { name: /^Titles in fields/ })
   const percentage = page.getByRole('spinbutton', { name: /^Technologies in your resume/ })
   const save = page.getByRole('button', { name: 'Save', exact: true })
 
-  await test.step('off: nothing is apart until the profile asks for it', async () => {
+  // The testbed has never checked its sources, and the list would only say that.
+  const now = new Date().toISOString()
+  const run = { id: 1, source: 'himalayas', started_at: now, finished_at: now, status: 'ok', fetched: 20, new: 20, error: null }
+  await page.route('**/api/sync/runs*', (route) => route.fulfill({ json: [run] }))
+
+  await test.step('off: nothing is apart, and the tab says how to change that', async () => {
     await page.goto('/')
     await expect(rows).toHaveCount(20)
-    await expect(tab).toBeHidden()
+    await openTab(page, 'Weak')
+    await expect(page.getByText('Nothing is set apart yet.')).toBeVisible()
+    await proof.screen('off')
   })
 
   await test.step('refused: a percentage of 0 is not stored', async () => {
-    await page.getByRole('link', { name: 'Edit profile' }).click()
+    await page.getByRole('link', { name: 'Choose what goes here' }).click()
     await percentage.fill('0')
     await save.click()
     const [profile] = await proof.stored('not-stored', '/api/search-profiles')
@@ -33,10 +39,11 @@ test('weak-match', async ({ page, proof }) => {
     await percentage.scrollIntoViewIfNeeded()
     await proof.screen('asked')
     await save.click()
-    await expect(tab).toBeVisible()
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     const shown = await proof.stored('shown', '/api/jobs?profile_id=1')
     const weak = await proof.stored('weak', '/api/jobs?profile_id=1&apart=weak')
     await expect(count).toHaveText(`${shown.total} of 20 postings match`)
+    await openTab(page, 'All')
     await expect(rows).toHaveCount(shown.total)
     expect(shown.total + weak.total).toBe(20)
     expect(shown.items.some((job: any) => /data engineer|support/i.test(job.title))).toBe(false)
@@ -66,7 +73,9 @@ test('weak-match', async ({ page, proof }) => {
     await percentage.fill('')
     await fields.fill('')
     await save.click()
-    await expect(tab).toBeHidden()
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+    await openTab(page, 'All')
+    await expect(rows).toHaveCount(19)
     const { total } = await proof.stored('off-again', '/api/jobs?profile_id=1')
     expect(total, 'all but the dismissed one').toBe(19)
   })

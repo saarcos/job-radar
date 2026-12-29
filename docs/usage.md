@@ -70,8 +70,9 @@ The companies, such as Anthropic, OpenAI, SpaceX, Stripe or GitLab, are in
 [`companies.toml`](../src/jobradar/adapters/sources/companies.toml): add or remove one there,
 and build the app again. Only their software jobs are kept.
 
-**Weak** has what you would only start in, so that you can see what was set aside. It is off
-until you fill in either of these, under **Edit**, and each profile has its own:
+**Weak** has what you would only start in, so that you can see what was set aside. It is
+empty until you fill in either of these, in the welcome or under **Edit**. Each profile has its
+own:
 
 - **Titles in fields where you would start from zero**, such as `devops`: a posting whose
   title mentions one goes to Weak, whatever technologies it names.

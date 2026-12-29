@@ -398,8 +398,8 @@ real syncs, on a throwaway copy.
 **B42 · Weak — done.** A tab with what the user would only start in: postings in the fields that
 the profile names, or with too few of the technologies in the resume, unless they take
 beginners (`domain/weak_match.py`, `domain/level.py`, migration 018). Both rules belong to each
-profile and are off by default. B42 in `IMPLEMENTATION.md` has what was decided and what was
-measured. Checked on 2026-12-29 in the browser, on a throwaway copy, and by reading the real
+profile and are off by default; the welcome asks for them too, and the empty tab leads to them.
+B42 in `IMPLEMENTATION.md` has what was decided and what was measured. Checked on 2026-12-29 in the browser, on a throwaway copy, and by reading the real
 postings.
 
 ## Next
