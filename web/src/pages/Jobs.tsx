@@ -7,11 +7,12 @@ import { Filters } from '../components/Filters'
 import { Header } from '../components/Header'
 import { COLUMNS } from '../components/Columns'
 import { JobCount, JobList } from '../components/JobList'
+import { ListEvaluator } from '../components/ListEvaluator'
 import { Scene } from '../components/Scene'
 import { SyncButton, SyncFailures } from '../components/SyncButton'
 import { Toast } from '../components/Toast'
 import { REPLIES, type Reply } from '../evaluator'
-import { searchFor, useFilters } from '../filters'
+import { countBySource, fromSource, searchFor, useFilters } from '../filters'
 import { applyMarks, type Marks, useMarks } from '../marks'
 
 type Job = Pick<JobSummary, 'id' | 'title' | 'status'>
@@ -37,17 +38,19 @@ export type JobsContext = {
  */
 export function Jobs() {
   const filters = useFilters()
+  const { source, ...asked } = filters
   const search = searchFor(filters)
   const navigate = useNavigate()
   const sync = useSync()
-  const jobs = useJobs(filters)
+  const jobs = useJobs(asked)
   const { mark, statusOf, failure, clearFailure } = useMarks(filters.profile)
   const [dismissed, setDismissed] = useState<{ job: Job; search: string } | null>(null)
   const [reply, setReply] = useState<Reply | null>(null)
   const open = useMatch('/jobs/:id')?.params.id
   const nothingOpen = useMatch('/') !== null
 
-  const page = jobs.data && applyMarks(jobs.data, statusOf, filters.status)
+  const everySource = jobs.data && applyMarks(jobs.data, statusOf, filters.status)
+  const page = everySource && fromSource(everySource, source)
   const empty = jobs.error !== null || page?.items.length === 0
 
   const say: JobsContext['say'] = (what) => setReply({ says: REPLIES[what] })
@@ -81,26 +84,29 @@ export function Jobs() {
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <Scene posting={open} silent={nothingOpen} statusOf={statusOf} reply={reply} />
         <div className={`absolute inset-0 bottom-2 ${COLUMNS}`}>
-          <section
-            aria-label="List of postings"
-            className="mt-[180px] flex min-h-0 flex-col border-2 border-line bg-scope"
-          >
-            <div className="border-b-2 border-line px-3 pt-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-4xl leading-none max-[1365px]:text-3xl max-[1365px]:leading-none">
-                  Postings
-                </h2>
-                {page && <JobCount page={page} />}
+          <div className="mt-2 flex min-h-0 flex-col">
+            <ListEvaluator />
+            <section
+              aria-label="List of postings"
+              className="paper flex min-h-0 flex-1 flex-col bg-sheet"
+            >
+              <div className="border-b-2 border-ink px-4 pt-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-[40px] leading-none max-[1365px]:text-3xl max-[1365px]:leading-none">
+                    Postings
+                  </h2>
+                  {page && <JobCount page={page} />}
+                </div>
+                <Filters counts={everySource && countBySource(everySource)} />
               </div>
-              <Filters />
-            </div>
-            <JobList
-              filters={filters}
-              page={page}
-              error={jobs.error}
-              arrivedAt={jobs.dataUpdatedAt}
-            />
-          </section>
+              <JobList
+                filters={filters}
+                page={page}
+                error={jobs.error}
+                arrivedAt={jobs.dataUpdatedAt}
+              />
+            </section>
+          </div>
           <Outlet
             context={{ mark, statusOf, dismiss, say, search, empty } satisfies JobsContext}
           />

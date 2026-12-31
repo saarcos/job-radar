@@ -27,15 +27,8 @@ export function Scene({ posting, silent = false, statusOf, reply }: Props) {
     <div className={styles.scene}>
       <div aria-hidden="true" className={styles.counter} />
       <div className={`relative h-full ${COLUMNS}`}>
-        <section
-          aria-label="Notice of works"
-          className="mt-2 max-w-[304px] self-start justify-self-start border-2 border-line bg-scope px-3.5 pt-2 pb-2.5"
-        >
-          <h2 className="text-[23px]">Notice of works</h2>
-          <p className="mt-1">
-            {`The duct is ${installed}% installed. After that, you need not come in.`}
-          </p>
-        </section>
+        {/* Behind the list, which has an evaluator of its own. */}
+        <div />
         <Evaluator reply={reply} posting={posting} />
         <section aria-label="Your drafting assistant" className={styles.assistant}>
           <div className={styles.duct}>

@@ -62,6 +62,11 @@ hours: checking again before that brings nothing new from it. Your resume is und
 where you can change it whenever you want. **Download PDF** there gives it to you
 on A4, with all of it, in the language you wrote it in.
 
+One source can bring far more postings than the rest. The second list, next to the profile,
+leaves only those of the source you choose, and says how many each one has in the tab you are
+in. It stays when you change the tab or the profile, and when you dismiss a posting. To leave a
+source out for good, use **Sources** under **Edit**.
+
 **Open in Himalayas** takes you to the posting there, and from it to the company, often on
 its own site. Anyone with a company can post, so look at the address before you give your
 data, and leave if it asks for money or to install something.

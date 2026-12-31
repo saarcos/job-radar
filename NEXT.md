@@ -402,6 +402,11 @@ profile and are off by default; the welcome asks for them too, and the empty tab
 B42 in `IMPLEMENTATION.md` has what was decided and what was measured. Checked on 2026-12-29 in the browser, on a throwaway copy, and by reading the real
 postings.
 
+**B43 · Filter by source — done.** A list next to the profile leaves only the postings of one
+source. The screen does it, with no request: every posting comes with its sources
+(`filters.ts`). The column of the list is on paper, with an evaluator of its own
+(`ListEvaluator.tsx`). B43 in `IMPLEMENTATION.md` has what was decided.
+
 ## Next
 
 **B33, many applications marked as ghosted at

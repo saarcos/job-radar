@@ -1,12 +1,12 @@
 import { Link, NavLink } from 'react-router'
 
-import { type Filters, type JobPage, type JobSummary, messageOf } from '../api/client'
+import { type JobPage, type JobSummary, messageOf } from '../api/client'
 import { useProfiles, useRuns } from '../api/queries'
-import { formOfProfile, searchFor, setsApart } from '../filters'
-import { age, placeText } from '../format'
+import { formOfProfile, type ListFilters, searchFor, setsApart } from '../filters'
+import { age, placeText, sourceName } from '../format'
 
 type Props = {
-  filters: Filters
+  filters: ListFilters
   /** With the user's marks applied; undefined until it arrives. */
   page: JobPage | undefined
   error: Error | null
@@ -43,6 +43,16 @@ export function JobList({ filters, page, error, arrivedAt }: Props) {
     if (runs.data?.length === 0) {
       return <Message>No postings yet. Press Check sources to fetch them.</Message>
     }
+    if (filters.source !== undefined) {
+      return (
+        <Message>
+          Nothing from {sourceName(filters.source)} in this list.{' '}
+          <Link to={`/${searchFor({ ...filters, source: undefined })}`} className="underline">
+            Show all sources
+          </Link>
+        </Message>
+      )
+    }
     if (filters.apart === 'elsewhere') {
       return <Message>Nobody abroad offers to help you move.</Message>
     }
@@ -70,7 +80,7 @@ export function JobList({ filters, page, error, arrivedAt }: Props) {
       className="min-h-0 flex-1 overflow-y-scroll overscroll-contain [scrollbar-width:thin]"
     >
       {page.items.map((job) => (
-        <li key={job.id} className="border-b border-hover">
+        <li key={job.id} className="border-b border-[#9c9d87]">
           <Row job={job} search={searchFor(filters)} now={arrivedAt} />
         </li>
       ))}
@@ -95,10 +105,10 @@ function Row({ job, search, now }: { job: JobSummary; search: string; now: numbe
     <NavLink
       to={`/jobs/${job.id}${search}`}
       title={job.title}
-      className="relative block py-1 pr-3 pl-7 hover:bg-hover focus-visible:-outline-offset-2 aria-[current]:bg-sheet aria-[current]:text-sheet-ink"
+      className="relative block py-1 pr-3 pl-7 hover:bg-pane focus-visible:-outline-offset-2 aria-[current]:bg-sheet-ink aria-[current]:text-sheet aria-[current]:outline-sheet"
     >
       {job.status === 'new' && (
-        <span className="absolute top-2.5 left-2.5 size-2 bg-blip">
+        <span className="absolute top-2.5 left-2.5 size-2 bg-rejected">
           <span className="sr-only">New</span>
         </span>
       )}

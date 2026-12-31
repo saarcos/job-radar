@@ -13,6 +13,7 @@ back, and see only what a search profile matches.
 - `triage-undo` (**driven**): Undo, in the notice at the foot, brings it back.
 - `triage-restore` (**driven**): Restore, on a dismissed posting, brings it back later.
 - `triage-profile` (**driven**): another profile lists only the postings it matches.
+- `triage-source` (**driven**): another source lists only its postings, and stays chosen.
 
 ## How to get to it (user POV)
 
@@ -36,6 +37,9 @@ Run it whole with `verify.mjs drive triage-postings`. Its steps:
   `getByRole('button', { name: 'Restore' }).click()`. It leaves Dismissed and is in All.
 - **Profile.** `getByRole('combobox', { name: 'Profile' }).selectOption({ label: 'Ten words' })`.
   The address has `profile=2`, and there are as many rows as `/api/jobs?profile_id=2` says.
+- **Source.** It has a journey of its own, `verify.mjs drive filter-source`: it presses **Check
+  sources**, as the seed has only We Work Remotely, and chooses in
+  `getByRole('combobox', { name: 'Source' })`.
 - **Proof.** `list`, `open`, `dismissed`, `restored` and `filtered`, with the status stored
   after opening and after dismissing.
 
