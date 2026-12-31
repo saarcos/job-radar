@@ -1757,6 +1757,17 @@ Lo que se decidió al implementarlo:
 
 *Listo:* las dos reglas en el formulario del perfil, el conteo de antes de guardar y la pestaña. *Falta* ocultar una empresa, y separar lo temporal o pagado por proyecto.
 
+**B43 · Filtrar por fuente** — un selector junto al perfil, y la columna de la lista en papel, como las demás pantallas. Sin migración.
+
+Lo que se decidió al implementarlo:
+- **Filtra la pantalla y no la API.** La lista ya llega entera y cada oferta trae sus fuentes: cambiar de fuente no pide nada, y las cantidades salen de los mismos datos. La fuente va en la dirección, como los otros filtros.
+- **Una oferta en dos fuentes está en las dos**, así que las cantidades pueden sumar más que la lista.
+- **Se mantiene** al cambiar de pestaña o de perfil y al descartar. No sale en lo enviado desde LinkedIn.
+- **Solo cambia la primera columna.** Se dibujó la pantalla entera en dos columnas y el autor prefirió las tres de antes, con la lista de ese dibujo.
+- **El evaluador de la lista es otro**, en la ventana 08, con un ojo cerrado. Está hecho con la cara y los párpados que ya había. Siempre dice lo mismo: el que responde es el del centro. Ocupa el lugar de `Notice of works`, que ya no está.
+
+*Listo:* el selector con cantidades y la columna nueva.
+
 **B33 · Marcar varias como `ghosted`** — para después de la primera versión: las que llevan 65 días o más, de una vez y a mano. Falta el diseño del autor, y pide un endpoint propio: `PUT /api/applications/{id}` reemplaza la postulación entera y la lista no trae las notas.
 
 **B21 · README** — una portada para quien llega sin conocer el proyecto: qué hace, cómo levantarlo, capturas y decisiones de diseño con lo que cuesta cada una. Sin migración.

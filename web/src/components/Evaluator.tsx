@@ -92,6 +92,10 @@ export function EvaluatorWindow({
 }
 
 type FrameProps = {
+  /** Which one it is, for a screen reader: there can be two in a room. */
+  name?: string
+  /** The number of its window. */
+  number?: string
   /** What it has open, as the end of its address. */
   at?: string
   /** What it says, below the glass. */
@@ -106,6 +110,8 @@ type FrameProps = {
 
 /** Its window, whatever it is doing behind the glass. */
 export const EvaluatorFrame = ({
+  name = 'Evaluator',
+  number = '07',
   at = '',
   says,
   alarm = false,
@@ -113,10 +119,10 @@ export const EvaluatorFrame = ({
   glass,
   children,
 }: FrameProps) => (
-  <section aria-label="Evaluator" className={`${styles.window} ${className}`}>
+  <section aria-label={name} className={`${styles.window} ${className}`}>
     <div className={styles.bar}>
       <span>Evaluator</span>
-      <span className={styles.address}>{`system://window-07${at}`}</span>
+      <span className={styles.address}>{`system://window-${number}${at}`}</span>
       <i aria-hidden="true" />
       <i aria-hidden="true" />
     </div>

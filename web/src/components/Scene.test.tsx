@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { Scene } from './Scene'
@@ -14,16 +14,9 @@ afterEach(() => {
 
 const show = () => render(<Scene statusOf={(job) => job.status} reply={null} />)
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
-const notice = () => within(screen.getByRole('region', { name: 'Notice of works' }))
-/** What the notice says is installed, and what the gap in the duct says is left. */
-const works = () => [
-  notice().getByText(/^The duct is/).textContent,
-  screen.getByText(/to go$/).textContent,
-]
-const at = (installed: number) => [
-  `The duct is ${installed}% installed. After that, you need not come in.`,
-  `${100 - installed}% to go`,
-]
+/** What the gap in the duct says is left. */
+const works = () => screen.getByText(/to go$/).textContent
+const at = (installed: number) => `${100 - installed}% to go`
 
 describe('the duct', () => {
   test('is almost installed, and then it is at 82% again', () => {
@@ -50,7 +43,6 @@ describe('the duct', () => {
     show()
 
     expect(screen.getByText(/to go$/).closest('[aria-live], [role=status]')).toBeNull()
-    expect(notice().queryByRole('status')).toBeNull()
   })
 
   test('stays at 82% with reduced motion', () => {

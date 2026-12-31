@@ -32,7 +32,7 @@ export function SearchProfileForm() {
         addressOf={(id) => formOfProfile(id, filters)}
         back={`/${searchFor(filters)}`}
         // The list of the one that was deleted is gone with it.
-        afterDeleting={`/${searchFor({ status: filters.status })}`}
+        afterDeleting={`/${searchFor({ status: filters.status, source: filters.source })}`}
         toDraft={searchDraft}
         toBody={searchBody}
         save={saveSearchProfile}

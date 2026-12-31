@@ -230,6 +230,86 @@ describe('the filters', () => {
   })
 })
 
+describe('the sources', () => {
+  const selector = () => screen.findByRole<HTMLSelectElement>('combobox', { name: 'Source' })
+  const options = async () => [...(await selector()).options].map((option) => option.text)
+
+  beforeEach(() => {
+    api.profiles = [profile(1, 'All postings', true), profile(2, 'Backend')]
+    api.jobs = [
+      posting({ id: 1, title: 'From Himalayas', sources: ['himalayas'] }),
+      posting({ id: 2, title: 'From both', sources: ['getonboard', 'himalayas'] }),
+      posting({ id: 3, title: 'From Get on Board', sources: ['getonboard'], status: 'seen' }),
+      posting({ id: 4, title: 'Also from Himalayas', sources: ['himalayas'] }),
+    ]
+  })
+
+  test('are offered with how many postings each one has in the list', async () => {
+    renderScreen('/?status=new')
+    await rows()
+
+    expect(await options()).toEqual(['All sources', 'Get on Board (1)', 'Himalayas (3)'])
+  })
+
+  test('list only what the chosen one has, also if others list it', async () => {
+    const { user, currentAddress } = renderScreen()
+    await rows()
+
+    await user.selectOptions(await selector(), 'getonboard')
+
+    expect(currentAddress()).toBe('/?source=getonboard')
+    const [both, only, ...rest] = await rows()
+    expect(both).toContain('From both')
+    expect(only).toContain('From Get on Board')
+    expect(rest).toEqual([])
+    expect(screen.getByText('2, all evaluated')).toBeDefined()
+    // The others are still there to be chosen.
+    expect(await options()).toContain('Himalayas (3)')
+
+    await user.selectOptions(await selector(), 'All sources')
+    expect(currentAddress()).toBe('/')
+    expect(await rows()).toHaveLength(4)
+  })
+
+  test('stay when the tab or the profile changes', async () => {
+    const { user, currentAddress } = renderScreen('/?source=getonboard')
+    await rows()
+
+    await user.click(screen.getByRole('link', { name: 'Seen' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), 'Backend')
+
+    expect(currentAddress()).toBe('/?profile=2&status=seen&source=getonboard')
+  })
+
+  test('are kept by dismissing: the next one is of the same source', async () => {
+    const { user, currentAddress } = renderScreen('/jobs/2?source=getonboard')
+    await rows()
+
+    await user.click(await screen.findByRole('button', { name: 'Dismiss' }))
+
+    expect(currentAddress()).toBe('/jobs/3?source=getonboard')
+    expect(await options()).toEqual(['All sources', 'Get on Board (1)', 'Himalayas (2)'])
+  })
+
+  test('say so when the chosen one has nothing, and lead to the rest', async () => {
+    const { user, currentAddress } = renderScreen('/?status=new&source=ashby')
+    expect(await screen.findByText(/^Nothing from Ashby in this list\./)).toBeDefined()
+    expect((await selector()).selectedOptions[0]?.text).toBe('Ashby (0)')
+
+    await user.click(screen.getByRole('link', { name: 'Show all sources' }))
+
+    expect(currentAddress()).toBe('/?status=new')
+    expect(await rows()).toHaveLength(3)
+  })
+
+  test('are not offered for what was sent from LinkedIn', async () => {
+    renderScreen('/?handpicked=1&source=getonboard')
+
+    expect(await screen.findByText('Nothing sent from LinkedIn yet.')).toBeDefined()
+    expect(screen.queryByRole('combobox', { name: 'Source' })).toBeNull()
+  })
+})
+
 describe('whether a posting takes the country of the user', () => {
   const region_hint = 'Anywhere in the World'
   const place = (verdict: 'open' | 'check' | 'no', ...places: string[]) => ({

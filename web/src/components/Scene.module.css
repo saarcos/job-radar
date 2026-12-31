@@ -289,6 +289,20 @@
   display: none;
 }
 
+/* As wide as the list, with its face up close: two pixels for each one drawn. */
+.close.window {
+  flex: none;
+  width: 100%;
+  height: auto;
+  margin-top: 0;
+  padding-bottom: 5px;
+}
+.close .glass {
+  height: 116px;
+  background: #0b0c09 url('../assets/relay/evaluator-one-eye.webp') 50% 0 / 532px 124px no-repeat;
+  image-rendering: pixelated;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .eyelids,
   .screen::after {
